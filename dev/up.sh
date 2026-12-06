@@ -49,8 +49,9 @@
 #         mysql.utf8mb4 = false before app:enable, so the knorke tables are
 #         utf8mb3 and the connection charset is utf8 – a legacy install without
 #         4-byte support, review finding NC-3)
-#         KD_NC_CPUS (4; 0 = no cap) · KD_APP_DIR ($ROOT; relative paths are
-#         relative to $ROOT, e.g. dev/selftest/placeholder)
+#         KD_NC_CPUS (4; 0 = no cap) · KD_APP_DIR ($ROOT, for try
+#         $ROOT/.deploy/try/knorke; relative paths are relative to $ROOT,
+#         e.g. dev/selftest/placeholder)
 #         KD_SKIP_BUILD_CHECK=1 (start without js/knorke-main.mjs)
 #         KD_DNS (empty = Docker default; a host value from the environment or
 #         dev/local.env, dev/lib.sh): --dns for the Nextcloud container. A LAN
@@ -93,6 +94,8 @@
 #         any docker call) that dev/ipad/relay.mjs forwards to 127.0.0.1:18611
 #         during the session; env.json .ipad {profile, lanHost, relayPort}. The
 #         account passwords are random per stack anyway (env.json .userPass)
+# Background worker: KD_WORKER (1 | 0; default 1 for KD_NS=try, else 0) starts
+# dev/worker.sh at the end: AI tasks right away and cron.php every ~5 min.
 set -euo pipefail
 
 # shellcheck source=dev/lib.sh
@@ -207,7 +210,15 @@ display_name() {
 }
 
 # --- 1. refuse ----------------------------------------------------------------
-APP_DIR_IN="${KD_APP_DIR:-$ROOT}"
+# try is the user's stack behind Traefik: it serves the runtime copy that
+# factory/deploy.sh try keeps in .deploy/try/knorke, never the working tree
+# (its .deploy/ dumps, dev/ state and factory/ would be on the web).
+if [ "$NS" = try ] && [ -z "${KD_APP_DIR:-}" ]; then
+    APP_DIR_IN="$ROOT/.deploy/try/knorke"
+    [ -d "$APP_DIR_IN" ] || die "try braucht die Laufzeit-Kopie $APP_DIR_IN (factory/deploy.sh try legt sie an) oder ein ausdrückliches KD_APP_DIR"
+else
+    APP_DIR_IN="${KD_APP_DIR:-$ROOT}"
+fi
 case "$APP_DIR_IN" in
     /*) ;;
     *) APP_DIR_IN="$ROOT/$APP_DIR_IN" ;;
@@ -390,7 +401,7 @@ docker create --name "$NC" --network "$NET" --label "$LABEL" --label "knorke.db=
     "${DB_ENV[@]}" \
     -e REDIS_HOST="$REDIS" -e REDIS_HOST_PORT=6379 -e REDIS_HOST_PASSWORD \
     -e NEXTCLOUD_ADMIN_USER=admin -e NEXTCLOUD_ADMIN_PASSWORD \
-    -e NEXTCLOUD_TRUSTED_DOMAINS="localhost $NC" \
+    -e NEXTCLOUD_TRUSTED_DOMAINS="localhost $NC$([ "$NS" = try ] && [ -n "${KD_TRY_HOST:-}" ] && echo " $KD_TRY_HOST")" \
     -e PHP_MEMORY_LIMIT=1024M \
     -v "$APP_DIR:/var/www/html/custom_apps/knorke:ro" \
     -v "$ROOT/dev/php/zz-knorke-dev.ini:/usr/local/etc/php/conf.d/zz-knorke-dev.ini:ro" \
@@ -398,6 +409,10 @@ docker create --name "$NC" --network "$NET" --label "$LABEL" --label "knorke.db=
     ${STATUS_ARGS[@]+"${STATUS_ARGS[@]}"} \
     "$NC_IMAGE" >/dev/null
 docker network connect "$BACK" "$NC"
+# try behind a reverse proxy (KD_TRY_HOST) joins its network (KD_TRY_PROXY_NET, dev/local.env)
+if [ "$NS" = try ] && [ -n "${KD_TRY_PROXY_NET:-}" ]; then
+    docker network connect "$KD_TRY_PROXY_NET" "$NC"
+fi
 docker start "$NC" >/dev/null
 
 wait_nc "$PORT" 240
@@ -629,6 +644,22 @@ KD_J_ADMIN="$ADMIN_PASS" KD_J_USER="$USER_PASS" KD_J_DB="$DB_PASS" KD_J_REDIS="$
     >"$STATE/env.json.tmp"
 mv "$STATE/env.json.tmp" "$ENV_JSON"
 chmod 600 "$ENV_JSON"
+
+# --- 11b. background worker (AI tasks + cron, dev/worker.sh) -------------------
+WORKER_ON="${KD_WORKER:-}"
+[ -n "$WORKER_ON" ] || { [ "$NS" = try ] && WORKER_ON=1 || WORKER_ON=0; }
+[ "$WORKER_ON" = 1 ] && "$ROOT/dev/worker.sh"
+
+# --- 11c. factory apps on try (KD_FACTORY_DIR) --------------------------------
+if [ "$NS" = try ] && [ -n "$FACTORY_DIR" ] && [ -x "$FACTORY_DIR/factory/try-deploy.sh" ]; then
+    FACTORY_APPS="$(node -e "const a=JSON.parse(require('fs').readFileSync('$FACTORY_DIR/factory/apps.json','utf8')).apps;for(const k of Object.keys(a)){if(k!=='knorke'&&require('fs').existsSync(a[k].repo+'/.git'))console.log(k)}" 2>/dev/null || true)"
+    if [ -n "$FACTORY_APPS" ]; then
+        log "Factory-Apps auf try deployen: $FACTORY_APPS"
+        for app in $FACTORY_APPS; do
+            "$FACTORY_DIR/factory/try-deploy.sh" "$app" || warn "try-deploy $app schlug fehl (Exit $?)"
+        done
+    fi
+fi
 
 # --- 12. summary --------------------------------------------------------------
 log "fertig: NC $NCV / PHP $PHPV / DB $DB_KIND $DBV / Redis $RV, App $(occ app:list --output=json | jq -r '.enabled.knorke // "AUS"') aus $APP_DIR"

@@ -71,10 +71,10 @@ test('check-bundle: extra chunk, missing CSS, forbidden shapes, missing vendor',
 	})
 })
 
-test('check-bundle: gzip budget 506 KiB over the three JS files (350 until factory job 155, 360 until job 172, 370 until job 173, 380 until job 178, 390 until job 182, 400 until job 189, 410 until job 191, 420 until job 195, 434 until job 199, 438 until job 198, 442 until job 200, 452 until job 201, 460 until job 203, 470 until job 204, 476 until job 205, 482 until job 208, 485 until jobs 210 and 211, 486 until job 216, 487 until job 217, whose lazy parts lowered it, 446 until job 219, 447 until job 220, 448 until job 223, 449 until job 225, 453 until job 226, 456 until job 227, 457 until job 228, 459 until job 230, 460 until job 229, 462 until job 231, 464 until job 232, 466 until job 233, 469 until job 240, 470 until job 243, 472 until job 244, 475 until job 253, 476 until job 255, 477 until job 257, 478 until job 259, 479 until job 260, 480 until job 262, 481 until job 264, 482 until job 266, 484 until job 267, 489 until job 268, 491 until job 272, 496 until job 273, 499 until job 274, 500 until job 279, 505 until job 279)', () => {
-	// random bytes do not compress: 506 KiB of them exceed the budget
-	assert.equal(GZIP_BUDGET, 506 * 1024)
-	withTree({ ...GOOD, 'js/vendor-AbC123.chunk.mjs': randomBytes(506 * 1024) }, (dir) => {
+test('check-bundle: gzip budget 535 KiB over the three JS files (350 until factory job 155, 360 until job 172, 370 until job 173, 380 until job 178, 390 until job 182, 400 until job 189, 410 until job 191, 420 until job 195, 434 until job 199, 438 until job 198, 442 until job 200, 452 until job 201, 460 until job 203, 470 until job 204, 476 until job 205, 482 until job 208, 485 until jobs 210 and 211, 486 until job 216, 487 until job 217, whose lazy parts lowered it, 446 until job 219, 447 until job 220, 448 until job 223, 449 until job 225, 453 until job 226, 456 until job 227, 457 until job 228, 459 until job 230, 460 until job 229, 462 until job 231, 464 until job 232, 466 until job 233, 469 until job 240, 470 until job 243, 472 until job 244, 475 until job 253, 476 until job 255, 477 until job 257, 478 until job 259, 479 until job 260, 480 until job 262, 481 until job 264, 482 until job 266, 484 until job 267, 489 until job 268, 491 until job 272, 496 until job 273, 499 until job 274, 500 until job 279, 505 until job 279, 506 until jobs 287 and 290, 507 until job 290, 508 until job 291, 513 until job 292, 514 until job 320, 515 until job 341, 517 until job 360, 518 until job 361, 519 until job 364, 520 until job 365, 522 until job 367, 523 until job 509, 532 until job 513, 533 until the security audit)', () => {
+	// random bytes do not compress: 535 KiB of them exceed the budget
+	assert.equal(GZIP_BUDGET, 535 * 1024)
+	withTree({ ...GOOD, 'js/vendor-AbC123.chunk.mjs': randomBytes(535 * 1024) }, (dir) => {
 		const r = checkBundle(dir)
 		assert.equal(r.ok, false)
 		assert.ok(r.sizes.gzipTotal > GZIP_BUDGET)
@@ -184,7 +184,7 @@ test('job 172 AK7: the marker EmojiIndex (case-insensitive) only in the emoji ch
 
 test('job 217 AK2: one chunk per lazy part, each within LAZY_BUDGET and holding its roots; the same list as vite.config.js uses', () => {
 	assert.equal(LAZY_CHUNKS, LAZY_AREAS)
-	assert.deepEqual(Object.keys(LAZY_CHUNKS), ['vector', 'bpmn', 'csv', 'shapelib', 'admin', 'share', 'shortcuts', 'search', 'outline', 'moderate', 'ai'], 'job 220: csv after bpmn; job 268: ai; job 271: shortcuts and search; job 274: outline; job 275: moderate')
+	assert.deepEqual(Object.keys(LAZY_CHUNKS), ['vector', 'bpmn', 'csv', 'shapelib', 'admin', 'share', 'shortcuts', 'search', 'outline', 'moderate', 'check', 'ptext', 'ai'], 'job 220: csv after bpmn; job 268: ai; job 271: shortcuts and search; job 274: outline; job 275: moderate; job 360: check before ai (its rules serve the preview of ai); job 361: ptext before ai')
 	assert.equal(LAZY_BUDGET, 32 * 1024)
 	withTree(GOOD, (dir) => {
 		const r = checkBundle(dir)

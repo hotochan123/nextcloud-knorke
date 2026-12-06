@@ -87,6 +87,41 @@ class VoteStore {
         return $this->db->lastInsertId('*PREFIX*knorke_vote_sessions');
     }
 
+    /**
+     * (Job 287) The closed session $sid of the board as a board history
+     * state keeps it (config and results as stored text), or null.
+     *
+     * @return array{config: ?string, results: ?string, voters: int, started_by: string, started_at: int, closed_at: ?int}|null
+     */
+    public function closedRow(int $board, int $sid): ?array {
+        $r = $this->select(
+            'SELECT config, results, voters, started_by, started_at, closed_at FROM *PREFIX*knorke_vote_sessions WHERE id = ? AND board_id = ? AND state = ?',
+            [$sid, $board, 'closed'], [self::INT, self::INT, self::STR],
+        )[0] ?? null;
+        return $r === null ? null : [
+            'config' => $r['config'] === null ? null : (string)$r['config'], 'results' => $r['results'] === null ? null : (string)$r['results'],
+            'voters' => (int)$r['voters'], 'started_by' => (string)$r['started_by'], 'started_at' => (int)$r['started_at'],
+            'closed_at' => $r['closed_at'] === null ? null : (int)$r['closed_at'],
+        ];
+    }
+
+    /**
+     * (Job 287) A closed session on board $board from closedRow() (restore
+     * as copy); returns the new sid.
+     */
+    public function insertClosed(int $board, array $row): int {
+        $config = is_string($row['config'] ?? null) ? $row['config'] : null;
+        $results = is_string($row['results'] ?? null) ? $row['results'] : '{}';
+        $closed = is_int($row['closed_at'] ?? null) ? $row['closed_at'] : 0;
+        $this->exec(
+            'INSERT INTO *PREFIX*knorke_vote_sessions (board_id, state, config, seq, voters, results, started_by, started_at, ends_at, closed_at)'
+            . ' VALUES (?, ?, ?, 0, ?, ?, ?, ?, NULL, ?)',
+            [$board, 'closed', $config, (int)($row['voters'] ?? 0), $results, (string)($row['started_by'] ?? ''), (int)($row['started_at'] ?? 0), $closed],
+            [self::INT, self::STR, $config === null ? self::NUL : self::STR, self::INT, self::STR, self::STR, self::INT, self::INT],
+        );
+        return $this->db->lastInsertId('*PREFIX*knorke_vote_sessions');
+    }
+
     /** New end of an open session (extend, SPEC-M1 §4.12.1). */
     public function setEndsAt(int $sid, ?int $endsAt): void {
         $this->exec(

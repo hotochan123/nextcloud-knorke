@@ -12,11 +12,16 @@
  *   empty after trim(); the text trimmed, CRLF/CR as LF. Tables, mind maps,
  *   AI cards, pads, connectors and strokes are left out.
  * - a point belongs to its parent when that is a frame (exportCsv.js
- *   frameOf), else it is loose; frames never lie in frames.
+ *   frameOf), else it is loose.
  * - order: the frames in the reading order of their boxes, each with its
  *   points in reading order (arrangeActions.js readingOrder, as csvRowIds),
  *   every frame even without points; then one section with frame null for
  *   the loose points, only when there are any.
+ * - (job 290) frames lie in frames: right after a frame's section come the
+ *   sections of the frames inside it, in their reading order, at any depth;
+ *   each section has `depth` (0 for a frame on the board and the loose
+ *   section), so the view indents it and Markdown gives it the heading
+ *   level 2 + depth (at most 6).
  * - titles: from `frames` (BoardSession.frames(): the trimmed title, an
  *   empty one as "Frame {n}").
  *
@@ -94,13 +99,29 @@ export function boardOutline(model, frames) {
 	}
 	const order = (ids) => readingOrder(model, typeof model.sortByOrder === 'function' ? model.sortByOrder(ids) : ids)
 	const points = (f) => order(groups.get(f) ?? []).map((id) => ({ id, kind: model.get(id).t, text: texts.get(id) }))
-	const sections = order(frameIds).map((f) => ({
-		frame: f,
-		title: titles.get(f) ?? clean(model.get(f)?.data?.title),
-		items: points(f),
-	}))
+	// (job 290) the frames in tree order: those on the board, each followed by the frames inside it
+	const inner = new Map()
+	const top = []
+	for (const f of frameIds) {
+		const p = frameOf(model, f)
+		if (p === null) top.push(f)
+		else inner.set(p, [...(inner.get(p) ?? []), f])
+	}
+	const sections = []
+	const seen = new Set()
+	const walk = (ids, depth) => {
+		for (const f of order(ids)) {
+			if (seen.has(f)) continue
+			seen.add(f)
+			sections.push({ frame: f, depth, title: titles.get(f) ?? clean(model.get(f)?.data?.title), items: points(f) })
+			walk(inner.get(f) ?? [], depth + 1)
+		}
+	}
+	walk(top, 0)
+	// a frame in a cycle of parents (no frame on the board above it) still gets its section
+	walk(frameIds.filter((f) => !seen.has(f)), 0)
 	if (groups.has(null)) {
-		sections.push({ frame: null, title: '', items: points(null) })
+		sections.push({ frame: null, depth: 0, title: '', items: points(null) })
 	}
 	return { sections }
 }
@@ -142,7 +163,7 @@ function point(text) {
 function render(outline, title, esc, head, sep, looseTitle, pt) {
 	const blocks = [head(esc(clean(title)), 1)]
 	for (const s of outline?.sections ?? []) {
-		const name = head(s.frame === null ? looseTitle : esc(s.title), 2)
+		const name = head(s.frame === null ? looseTitle : esc(s.title), Math.min(6, 2 + (s.depth ?? 0)))
 		blocks.push(s.items.length === 0 ? name : name + sep + s.items.map((p) => point(pt(p.text))).join('\n'))
 	}
 	return blocks.join('\n\n') + '\n'

@@ -57,18 +57,24 @@
  * selection of connectors only has nothing to transform.
  */
 import { rotatedBBox } from '../model/geometry.js'
-import { LANE_FRAME_MIN_W, hasLanes, minColFrameW, minLaneFrameH } from '../model/lanes.js'
+import { LANE_FRAME_MIN_W, hasLanes, laneHeadW, minColFrameW, minLaneFrameH } from '../model/lanes.js'
 import { fieldValue, typeInfo } from '../model/registry.js'
 import { squareOn } from '../model/shapes.js'
+import { isFlatNote } from '../model/flatNote.js'
 import { snapResize } from '../model/snap.js'
 import { mapBoxes, resizeFrame, rotateFrame, rotationOffset, selectionFrame } from '../model/transform.js'
 import { TRANSFORM_LIVE_MAX } from '../model/tokens.js'
+import { isTlShape, snapEdges } from '../model/timeline.js'
+import { timelineAt } from '../model/timelineFrame.js'
+import { isChrono, snapEdges as chronoEdges } from '../model/chronoFrame.js'
 import { topLevel } from './Selection.js'
 
 const CORNERS = new Set(['tl', 'tr', 'br', 'bl'])
 /** (job 199) The handles that move the top edge. */
 const TOP_ANCHORS = new Set(['tl', 't', 'tr'])
 const LEFT_ANCHORS = new Set(['tl', 'l', 'bl'])
+/** (job 291) the handles that move the right edge */
+const RIGHT_ANCHORS = new Set(['tr', 'r', 'br'])
 /** Font size range of text items (registry rule style.fontSize of `text`). */
 const TEXT_FONT = Object.freeze([8, 400])
 /** Smallest uniform factor, so a frame of fixed items never collapses. */
@@ -115,6 +121,16 @@ function freeEnds(it) {
  */
 function sameBox(a, b) {
 	return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && (a.r || 0) === (b.r || 0)
+}
+
+/**
+ * @param {object} model SceneModel
+ * @param {{x:number, y:number, w:number, h:number}} a an item's absolute box
+ * @return {number|null} (job 291) the x0 of the timeline whose rows hold its centre, null for none
+ */
+function axisX0(model, a) {
+	const id = timelineAt(model, a.x + a.w / 2, a.y + a.h / 2)
+	return id === null ? null : model.abs(id).x + laneHeadW(model.get(id), model.abs(id).w)
 }
 
 export class TransformController {
@@ -206,9 +222,16 @@ export class TransformController {
 				storedFont: info.resize === 'text' ? (Number.isFinite(it.style?.fontSize) ? it.style.fontSize : null) : undefined,
 				// (job 240) the tick "1:1" of a shape, as stored at the start
 				square: squareOn(it),
+				// (job 293) a flat note resizes freely (Shift keeps its ratio), like a shape
+				free: isFlatNote(it),
 				// (job 199) a frame with lanes, as stored at the start
 				lanes: hasLanes(it),
 				item: hasLanes(it) ? { ...it } : null,
+				// (job 291) a bar over the rows of a timeline: the x0 of its axis (its edges snap to the units)
+				tl: !multi && it.data?.kind === 'tlBar' && isTlShape(it) && !a.r ? axisX0(m, a) : null,
+				// (job 509) a chronology keeps its height; a period of one snaps its ends to dates
+				chrono: !multi && isChrono(it),
+				chItem: !multi && it.data?.kind === 'chPeriod' && !a.r ? it : null,
 			})
 			all.add(id)
 			for (const d of m.descendantsOf(id)) all.add(d)
@@ -298,7 +321,7 @@ export class TransformController {
 			const info = one.info
 			const corner = CORNERS.has(s.anchor)
 			const textCorner = info.resize === 'text' && corner
-			const keepRatio = corner && (textCorner || one.square || info.keepRatio !== !!shift)
+			const keepRatio = corner && (textCorner || one.square || (info.keepRatio && !one.free) !== !!shift)
 			let [min, max] = info.size
 			if (keepRatio) {
 				const [kMin, kMax] = this.#kRange([s.ids[0]], textCorner)
@@ -315,6 +338,26 @@ export class TransformController {
 			f1 = resizeFrame(f0, s.anchor, d.dx, d.dy, opts)
 			guides = d.guides
 			if (textCorner && f0.w > 0) fontK = f1.w / f0.w
+			if (one.tl !== null && !keepRatio) {
+				const left = LEFT_ANCHORS.has(s.anchor)
+				const right = RIGHT_ANCHORS.has(s.anchor)
+				if (left || right) {
+					const e = snapEdges(f1, { left: left || (!!alt && right), right: right || (!!alt && left) }, one.tl)
+					f1 = { ...f1, x: e.x, w: e.w }
+					guides = guides.filter((g) => g.axis !== 'x')
+				}
+			}
+			// (job 509) a chronology: only its width changes; a period of one: its moved end on a date, its height kept
+			if (one.chrono) {
+				f1 = { ...f1, y: f0.y, h: f0.h }
+				guides = guides.filter((g) => g.axis !== 'y')
+			} else if (one.chItem) {
+				const e = chronoEdges(this.#model, one.chItem, f1, { left: LEFT_ANCHORS.has(s.anchor), right: RIGHT_ANCHORS.has(s.anchor) })
+				if (e !== null) {
+					f1 = { ...f1, x: e.x, w: e.w, y: f0.y, h: f0.h }
+					guides = []
+				}
+			}
 		} else if (CORNERS.has(s.anchor)) {
 			const [kMin, kMax] = this.#kRange(s.ids.filter((id) => !s.fixed.has(id)), true)
 			const opts = { keepRatio: true, centered: !!alt, min: kMin * Math.min(f0.w, f0.h), max: kMax * Math.max(f0.w, f0.h) }

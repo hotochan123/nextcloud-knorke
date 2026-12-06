@@ -88,7 +88,8 @@ export function isMoreTool(id) {
  */
 export function toolIcon(id, options = {}) {
 	if (id === 'sticky' && options?.sticky?.type === 'pad') return OPTION_ICONS.type.pad
-	if (id === 'frame' && options?.frame?.frameKind === 'lanes') return OPTION_ICONS.frameKind.lanes
+	// job 291: and a timeline
+	if (id === 'frame' && ['lanes', 'timeline', 'chrono'].includes(options?.frame?.frameKind)) return OPTION_ICONS.frameKind[options.frame.frameKind]
 	// job 273: the highlighter or the eraser
 	if (id === 'pen' && (options?.pen?.penKind === 'marker' || options?.pen?.penKind === 'eraser')) return OPTION_ICONS.penKind[options.pen.penKind]
 	if (id === 'connector') {

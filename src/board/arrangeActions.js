@@ -36,11 +36,12 @@ import { rotatedBBox } from '../model/geometry.js'
 import { blocksOf, groupOf, movableIds } from '../model/groups.js'
 import { ulid } from '../model/ids.js'
 import { isLocked } from '../model/locks.js'
+import { liesInAny } from '../model/nesting.js'
 import { isCovered } from '../model/privateWriting.js'
 import { checkField, fieldValue, typeInfo, TYPES } from '../model/registry.js'
 import { LIGHT, shownColor } from '../model/tokens.js'
 import { keyBetween } from '../model/zorder.js'
-import { absOf, clampSize, clone, containerFor, isNum, placement, q2, round2 } from './actionsBase.js'
+import { absOf, clampSize, clone, containerFor, frameParentFor, isNum, placement, q2, round2 } from './actionsBase.js'
 
 /** Edges and centre lines of "Align" (alignItems); the context bar reads this list. */
 export const ALIGN_EDGES = Object.freeze(['left', 'center', 'right', 'top', 'middle', 'bottom'])
@@ -111,8 +112,8 @@ export function alignableIds(model, ids) {
 		if (typeInfo(it.t).placement === 'none') {
 			return false
 		}
-		const p = it.parent ?? null
-		return p === null || !sel.has(p)
+		// (job 290) not inside a selected frame at any depth: it moves along with that frame
+		return !liesInAny(model, id, sel)
 	})
 	return blocksOf(model, movableIds(model, top))
 }
@@ -674,7 +675,10 @@ function shiftItem(model, id, a, dx, dy, exclude, out, snap = false) {
 	const oldParent = item.parent ?? null
 	const absPos = { x: a.x + dx, y: a.y + dy }
 	// snapped (near): the parent stays, containerFor is not asked
-	const parent = near ? oldParent : containerFor(model, item.t, absPos.x + a.w / 2, absPos.y + a.h / 2, exclude)
+	// (job 290) a frame: the topmost frame that holds its whole new box
+	const parent = near ? oldParent : typeInfo(item.t).container
+		? frameParentFor(model, { x: absPos.x, y: absPos.y, w: a.w, h: a.h }, id, exclude)
+		: containerFor(model, item.t, absPos.x + a.w / 2, absPos.y + a.h / 2, exclude)
 	const p = placement(model, absPos, parent)
 	if (p.x === item.x && p.y === item.y && p.parent === oldParent) {
 		return

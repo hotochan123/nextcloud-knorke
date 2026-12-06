@@ -257,6 +257,23 @@ final class ShapeLibStoreTest extends TestCase {
         $this->assertFalse(ShapeImage::isUri($svg('<svg xmlns:x="http://www.w3.org/2000/svg"><x:script/></svg>')), 'with a prefix');
         $this->assertFalse(ShapeImage::isUri($svg('<svg><foreignObject/></svg>')));
         $this->assertFalse(ShapeImage::isUri($svg('<html/>')));
+        // audit: active content beyond script and foreignObject (the cases of tests/js/board/shapeImport.test.mjs)
+        foreach ([
+            '<svg onload="alert(1)"/>', "<svg><rect\nONclick = \"x\"/></svg>", '<svg><iframe/></svg>', '<svg><x:embed/></svg>', '<svg><object/></svg>',
+            '<svg><handler/></svg>', '<svg><listener/></svg>', '<!DOCTYPE svg [<!ENTITY x "&lt;script&gt;">]><svg>&x;</svg>',
+            '<svg><a href="javascript:alert(1)"><rect/></a></svg>', "<svg><a xlink:href = '&#x6a;avascript:x'/></svg>", '<svg><use href=https://x.test/a.svg#b /></svg>',
+            '<svg><image href="http://x.test/a.png"/></svg>', '<svg><set attributeName="href" to="javascript:x"/></svg>', '<svg><animate attributeName="xlink:href"/></svg>',
+            '<svg><rect style="fill:url(https://x.test/p)"/></svg>', '<svg><style>@import url("//x.test/a.css")</style></svg>',
+        ] as $bad) {
+            $this->assertFalse(ShapeImage::isUri($svg($bad)), $bad);
+        }
+        foreach ([
+            '<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"/>',
+            '<svg><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use xlink:href="#g"/><use href = "#g"/></svg>',
+            '<svg><image href="data:image/png;base64,AAAA"/><rect style="fill:url( \'#g\')"/></svg>', '<svg><text>Button</text><g font-family="Noto"/></svg>',
+        ] as $good) {
+            $this->assertTrue(ShapeImage::isUri($svg($good)), $good);
+        }
         $this->assertFalse(ShapeImage::isUri('data:image/png;base64,AAA'));
         $this->assertFalse(ShapeImage::isUri('data:image/png;base64,' . str_repeat('A', ShapeImage::MAX)));
         $this->assertSame(self::PNG, ShapeImage::join([substr(self::PNG, 0, 10), substr(self::PNG, 10)]));

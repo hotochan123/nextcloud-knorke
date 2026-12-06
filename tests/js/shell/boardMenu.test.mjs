@@ -78,7 +78,7 @@ const ROLES = Object.freeze({
 /** The export group of a loaded board (job 179: export-csv with canEdit; job 181: download-board). */
 const exportsOf = (props) => ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', ...(props.canEdit ? ['export-csv'] : []), 'download-board']
 /** The insert group while this person edits (jobs 180, 181, 205, 220). */
-const INSERTS = Object.freeze(['insert-template', 'insert-board-file', 'insert-bpmn-file', 'import-csv'])
+const INSERTS = Object.freeze(['insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv'])
 
 const item = (group, key, label, icon) => Object.freeze({ kind: 'action', key, label, icon, group })
 // job 178/200/205/181, job 228: the labels inside "Export" leave out what its name says
@@ -91,8 +91,10 @@ const DOWNLOAD = item('export', 'download-board', 'Download board file', icons.d
 const TEMPLATE_ITEM = item('insert', 'insert-template', 'Template…', icons.frame)
 const BOARD_FILE_ITEM = item('insert', 'insert-board-file', 'Board file…', icons.upload)
 const BPMN_FILE_ITEM = item('insert', 'insert-bpmn-file', 'BPMN file…', icons.upload)
+const PROCESS_TEXT_ITEM = item('insert', 'insert-process-text', 'Process text…', icons.processText)
 const CSV_FILE_ITEM = item('insert', 'import-csv', 'CSV…', icons.table)
 const SHORTCUTS = item('root', 'keyboard-shortcuts', 'Keyboard shortcuts', icons.keyboard)
+const LEAVE = item('root', 'leave-board', 'Leave board', icons.back)
 const LINKS = Object.freeze([
 	{ kind: 'link', key: 'imprint', label: 'Legal notice', href: LEGAL.imprintUrl, group: 'legal' },
 	{ kind: 'link', key: 'privacy', label: 'Privacy policy', href: LEGAL.privacyUrl, group: 'legal' },
@@ -129,27 +131,32 @@ const rootOf = (props, { narrow = false } = {}) => [
 	'submenu:export',
 	...(props.edit ? ['submenu:insert'] : []),
 	...(narrow ? [] : ['action:keyboard-shortcuts']),
+	...(props.isGuest ? ['action:leave-board'] : []),
 	...(props.legal ? ['submenu:legal'] : []),
 ]
 
 test('AK6 boardMenuItems (job 228 groups): the groups and their order; the action keys', () => {
-	assert.deepEqual(BOARD_ACTIONS, ['filter-tags', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'import-csv', 'keyboard-shortcuts'], 'job 182: save-template after download-board; job 191: filter-tags first; job 228: keyboard-shortcuts last (the round "?" button has [data-knorke-action=shortcuts])')
+	assert.deepEqual(BOARD_ACTIONS, ['filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'], 'audit point 9: leave-board last; job 182: save-template after download-board; job 191: filter-tags first; job 287: history after it; job 228: keyboard-shortcuts last (the round "?" button has [data-knorke-action=shortcuts]); job 361: insert-process-text after insert-bpmn-file; job 366: check-board and process-text-board after history')
 	assert.deepEqual(BOARD_SUBMENUS, ['export', 'insert', 'legal'])
 	assert.deepEqual(boardMenuItems(), [])
 	assert.deepEqual(boardMenuItems({ ready: true }), [PNG, SVG, PDF, BPMN, DOWNLOAD])
 	assert.deepEqual(boardMenuItems({ ready: true, shortcuts: true }), [PNG, SVG, PDF, BPMN, DOWNLOAD, SHORTCUTS])
 	assert.deepEqual(boardMenuItems({ ready: true, legal: LEGAL }), [PNG, SVG, PDF, BPMN, DOWNLOAD, ...LINKS], 'job 228: the legal links for accounts too')
-	assert.deepEqual(boardMenuItems({ ready: true, guest: true, legal: LEGAL }), [PNG, SVG, PDF, BPMN, DOWNLOAD, ...LINKS])
+	assert.deepEqual(boardMenuItems({ ready: true, guest: true, legal: LEGAL }), [PNG, SVG, PDF, BPMN, DOWNLOAD, LEAVE, ...LINKS], 'audit point 9: Leave board for guests')
+	assert.deepEqual(boardMenuItems({ ready: true, guest: true, shortcuts: true }).map((e) => e.key).slice(-2), ['keyboard-shortcuts', 'leave-board'], 'the last action of the root')
 	assert.deepEqual(boardMenuItems({ guest: true, legal: LEGAL }).map((e) => e.key), ['imprint', 'privacy'], 'before the board is loaded: the links only')
-	assert.deepEqual(boardMenuItems({ ready: true, guest: true, legal: { imprintUrl: '', privacyUrl: '' } }).map((e) => e.key), exportsOf({}))
+	assert.deepEqual(boardMenuItems({ ready: true, guest: true, legal: { imprintUrl: '', privacyUrl: '' } }).map((e) => e.key), [...exportsOf({}), 'leave-board'])
+	assert.deepEqual(boardMenuItems({ history: true }), [], 'job 287: history once the board is loaded')
+	assert.deepEqual(boardMenuItems({ ready: true, history: true }).map((e) => e.key)[0], 'history', 'job 287: History… for owner and facilitators')
 	assert.deepEqual(boardMenuItems({ ready: true, legal: { imprintUrl: 'javascript:alert(1)', privacyUrl: '' } }).map((e) => e.key), exportsOf({}), 'never a javascript: href')
 	assert.deepEqual(boardMenuItems({ shortcuts: true }), [], 'shortcuts once the board is loaded')
-	const all = boardMenuItems({ ready: true, canEdit: true, edit: true, templateRight: 'suggest', tags: true, shortcuts: true, legal: LEGAL })
-	assert.deepEqual(keysIn(all, 'root'), ['filter-tags', 'save-template', 'keyboard-shortcuts'])
+	const all = boardMenuItems({ ready: true, canEdit: true, edit: true, templateRight: 'suggest', tags: true, shortcuts: true, legal: LEGAL, history: true, guest: true })
+	assert.deepEqual(keysIn(all, 'root'), ['filter-tags', 'history', 'save-template', 'keyboard-shortcuts', 'leave-board'])
 	assert.deepEqual(keysIn(all, 'export'), exportsOf({ canEdit: true }))
 	assert.deepEqual(keysIn(all, 'insert'), INSERTS)
 	assert.deepEqual(keysIn(all, 'legal'), ['imprint', 'privacy'])
-	assert.deepEqual(all.filter((e) => e.kind === 'action').map((e) => e.key), BOARD_ACTIONS, 'BOARD_ACTIONS in list order')
+	// job 366: check-board and process-text-board only without edit (viewerCheck.test.mjs)
+	assert.deepEqual(all.filter((e) => e.kind === 'action').map((e) => e.key), BOARD_ACTIONS.filter((k) => k !== 'check-board' && k !== 'process-text-board'), 'BOARD_ACTIONS in list order')
 })
 
 for (const [role, props] of Object.entries(ROLES)) {
@@ -288,7 +295,7 @@ test('job 205 AK7 wiring: export-bpmn saves the BPMN file of the board; insert-b
 test('jobs 179, 180, 181, 200, 205, 220 conditions (job 228 groups): CSV only with canEdit, the inserts only with edit === true, none before loading', () => {
 	assert.deepEqual(boardMenuItems({ ready: true, canEdit: true }), [PNG, SVG, PDF, BPMN, CSV, DOWNLOAD])
 	for (const canEdit of [false, 'yes', undefined]) assert.deepEqual(boardMenuItems({ ready: true, canEdit }), [PNG, SVG, PDF, BPMN, DOWNLOAD], String(canEdit))
-	assert.deepEqual(boardMenuItems({ ready: true, edit: true }), [PNG, SVG, PDF, BPMN, DOWNLOAD, TEMPLATE_ITEM, BOARD_FILE_ITEM, BPMN_FILE_ITEM, CSV_FILE_ITEM])
+	assert.deepEqual(boardMenuItems({ ready: true, edit: true }), [PNG, SVG, PDF, BPMN, DOWNLOAD, TEMPLATE_ITEM, BOARD_FILE_ITEM, BPMN_FILE_ITEM, PROCESS_TEXT_ITEM, CSV_FILE_ITEM])
 	for (const edit of [false, 'yes']) assert.deepEqual(keysIn(boardMenuItems({ ready: true, edit }), 'insert'), [], String(edit))
 	assert.deepEqual(boardMenuItems({ ready: false, canEdit: true, edit: true, tags: true, templateRight: 'save' }), [], 'not before the board is loaded')
 	const de = JSON.parse(read('l10n/de.json')).translations
@@ -304,4 +311,14 @@ test('job 220 AK1 wiring: import-csv clicks its own hidden file field (no accept
 	assert.match(field, /@change="onCsvFile"/)
 	assert.doesNotMatch(field, /accept/, 'no accept filter: Android greys out extensions it does not know')
 	assert.match(view, /function onCsvFile\(e\) \{\s+return insertPicked\(e, CSV_FILE_MAX_BYTES, \(s, bytes\) => s\.insertCsvFile\(bytes\), async \(file\) => new Uint8Array\(await file\.arrayBuffer\(\)\)\)/)
+})
+
+test('audit point 9 wiring: leave-board of a guest asks, ends the board like a leave, and the guest page forgets the stored identity', () => {
+	const view = read('src/views/BoardView.vue')
+	assert.match(view, /\} else if \(key === 'leave-board' && props\.mode === 'guest'\) \{\s+leaveBoard\(\)/, 'guests only')
+	assert.match(view, /async function leaveBoard\(\) \{\s+const ok = await confirmAsk\(\{[\s\S]*?confirmLabel: t\('knorke', 'Leave board'\),\s+\}\)\s+if \(!ok \|\| !\(await guardLeave\(\)\)\) \{\s+return\s+\}\s+emit\('leave'\)/, 'confirm, then the leave guard (unsaved changes), then leave')
+	assert.match(view, /defineEmits\(\[[^\]]*'leave'\]\)/)
+	const app = read('src/PublicApp.vue')
+	assert.match(app, /@password-required="onPasswordRequired"\s+@leave="onLeave" \/>/)
+	assert.match(app, /function onLeave\(\) \{\s+if \(boardId !== null\) \{\s+removeItem\('local', keys\.guest\(boardId\)\)\s+\}\s+dropClip\(\)\s+guestName\.value = null\s+lastName\.value = ''\s+toName\(\{\}\)/, 'the token and the copy leave this device; the name dialog comes back empty')
 })

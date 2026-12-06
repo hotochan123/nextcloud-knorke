@@ -12,7 +12,7 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-	hasMarks, layoutRich, linkAllowed, linkAtLayout, linksOf, parseRich, plainText, shownText, toggleList, toggleMarks,
+	blockWidths, hasMarks, layoutRich, linkAllowed, linkAtLayout, linksOf, parseRich, plainText, shownText, toggleList, toggleMarks,
 } from '../../../src/model/richText.js'
 import { itemLinks } from '../../../src/model/itemLinks.js'
 import { mdEscape, mdKeep } from '../../../src/board/outline.js'
@@ -231,5 +231,66 @@ describe('job 279 round 1: long texts stay fast', () => {
 		assert.ok(calls <= 2 * 6000 + 10, String(calls))
 		assert.equal(l.lines.map((x) => x.runs.map((r) => r.text).join('')).join(''), 'x'.repeat(6000))
 		for (const line of l.lines) assert.ok(line.w <= 100)
+	})
+})
+
+describe('job 289: list lines at the left edge in centred and right-aligned text', () => {
+	// "• " and "1. " are 10 and 15 wide (5 per code point at 10px)
+	test('AK1: centred bullets stand one below the other at the left edge', () => {
+		const c = lay('- a\n- bbbbbbbb', { align: 'center' })
+		for (const l of c.lines) {
+			assert.equal(l.marker.x, 0)
+			assert.equal(l.runs[0].x, 10)
+			assert.equal(l.list, true)
+		}
+	})
+
+	test('AK2: other lines keep centre and right; list lines left', () => {
+		const c = lay('Titel\n- a\n1. bb', { align: 'center' })
+		assert.equal(c.lines[0].runs[0].x, (100 - 25) / 2, 'the title centred as before')
+		assert.equal(c.lines[0].list, false)
+		assert.equal(c.lines[1].marker.x, 0)
+		assert.equal(c.lines[1].runs[0].x, 10)
+		assert.equal(c.lines[2].marker.x, 0)
+		assert.equal(c.lines[2].runs[0].x, 15)
+		const r = lay('Titel\n- a\n1. bb', { align: 'right' })
+		assert.equal(r.lines[0].runs[0].x, 75, 'the title right-aligned as before')
+		assert.equal(r.lines[1].marker.x, 0)
+		assert.equal(r.lines[2].marker.x, 0)
+		assert.equal(r.lines[2].runs[0].x, 15)
+	})
+
+	test('AK3: a wrapped item in centred text goes on under its text', () => {
+		const c = lay('- aaaa bbbb cccc dddd eeee', { align: 'center', width: 50 })
+		assert.ok(c.lines.length > 1)
+		assert.equal(c.lines[0].marker.x, 0)
+		for (const l of c.lines) assert.equal(l.runs[0].x, 10)
+		assert.equal(c.lines[1].marker, null)
+		assert.equal(c.lines[1].list, true)
+	})
+
+	test('risk: a cut last list line stays at the left edge within the width', () => {
+		const c = lay('- aaaa bbbb cccc dddd eeee ffff gggg', { align: 'center', width: 50, height: 24 })
+		assert.equal(c.cut, true)
+		const last = c.lines[c.lines.length - 1]
+		assert.equal(last.runs[0].x, 10)
+		const end = last.runs[last.runs.length - 1]
+		assert.ok(end.x + end.w <= 50 + 1e-9)
+		assert.match(end.text, /…$/)
+	})
+
+	test('risk: a link in a centred list item is hit where it is drawn', () => {
+		const c = lay('- [ab](https://b.de)', { align: 'center' })
+		assert.equal(c.lines[0].runs[0].x, 10)
+		assert.equal(linkAtLayout(c, 12, 5), 'https://b.de')
+		assert.equal(linkAtLayout(c, 50, 5), null)
+	})
+
+	test('AK5: blockWidths counts list lines of centred or right text with the whole width', () => {
+		const c = lay('Titel\n- a', { align: 'center' })
+		assert.deepEqual(blockWidths(c, 100, 'center'), [25, 100])
+		assert.deepEqual(blockWidths(c, 100, 'right'), [25, 100])
+		assert.deepEqual(blockWidths(lay('Titel\n- a'), 100, 'left'), [25, 15], 'left: unchanged')
+		assert.deepEqual(blockWidths(lay('Titel', { align: 'center' }), 100, 'center'), [25], 'no list: unchanged')
 	})
 })

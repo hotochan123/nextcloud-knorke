@@ -73,7 +73,6 @@ final class OpValidatorTest extends TestCase {
             'put w negative' => [self::put(['w' => -1])],
             'put r over 360' => [self::put(['r' => 361])],
             'put frame rotated' => [self::put(['r' => 5, 'w' => 800, 'h' => 600], 'frame')],
-            'put frame with parent' => [self::put(['parent' => self::F, 'w' => 800, 'h' => 600], 'frame')],
             'put sticky too small' => [self::put(['w' => 10])],
             'put sticky too big' => [self::put(['h' => 2001])],
             'put parent not ulid' => [self::put(['parent' => 'abc'])],

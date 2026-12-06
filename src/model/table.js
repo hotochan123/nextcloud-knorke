@@ -996,13 +996,14 @@ export const CSV_NAME_MAX = 100
  * is cut); without a title "Table.csv".
  *
  * @param {unknown} title board title
+ * @param {string} [what] (job 291) what the file holds: 'Table', 'Timeline'
  * @return {string}
  */
-export function csvFileName(title) {
-	const suffix = ' - Table.csv'
+export function csvFileName(title, what = 'Table') {
+	const suffix = ' - ' + what + '.csv'
 	// eslint-disable-next-line no-control-regex
 	const clean = String(title ?? '').replace(/[\\/:*?"<>|\x00-\x1F\x7F]/g, '_').trim()
-	if (clean === '') return 'Table.csv'
+	if (clean === '') return what + '.csv'
 	const room = CSV_NAME_MAX - suffix.length
 	const cut = Array.from(clean).slice(0, room).join('')
 	return cut + suffix

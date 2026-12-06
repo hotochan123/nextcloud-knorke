@@ -91,7 +91,7 @@ function draw(it, ctx) {
 describe('job 204 AK2: the BPMN kinds of the shape table', () => {
 	test('28 kinds in four groups, after image in the registry; outlines, lines, anchors and text boxes in the box', () => {
 		assert.equal(BPMN.length, 28)
-		assert.deepEqual([...ENUMS.shapeKinds].slice(ENUMS.shapeKinds.indexOf('image') + 1), BPMN)
+		assert.deepEqual([...ENUMS.shapeKinds].slice(ENUMS.shapeKinds.indexOf('image') + 1, ENUMS.shapeKinds.indexOf('tlBar')), BPMN)
 		for (const k of BPMN) {
 			const s = SHAPES[k]
 			for (const v of Array.isArray(s.outline) ? s.outline : []) assert.ok(v >= 0 && v <= 1, k)
@@ -147,7 +147,8 @@ describe('job 204 AK2: the BPMN kinds of the shape table', () => {
 	test('noText exactly for the events and gateways, thick exactly for the end events and the call activity', () => {
 		for (const k of ENUMS.shapeKinds) {
 			const s = SHAPES[k]
-			const textless = BPMN_GROUPS.events.includes(k) || BPMN_GROUPS.gateways.includes(k)
+			// job 291: a milestone's text is a label below, too
+			const textless = BPMN_GROUPS.events.includes(k) || BPMN_GROUPS.gateways.includes(k) || k === 'tlMilestone'
 			assert.equal(s.noText === true, textless, k)
 			assert.equal(s.thick === true, ENDS.includes(k) || k === 'bpmnCallActivity', k)
 			assert.equal(isTextless(k), textless || isSymbolKind(k), k)

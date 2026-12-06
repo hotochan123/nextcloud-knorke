@@ -55,7 +55,51 @@ final class PrivateWriting {
         if ($by === '' || $by === $who || (int)($row['created_at'] ?? 0) < $priv['at']) {
             return false;
         }
-        return $priv['scope'] === 'board' || (string)($row['parent_id'] ?? '') === $priv['frame'];
+        if ($priv['scope'] === 'board') {
+            return true;
+        }
+        $pid = (string)($row['parent_id'] ?? '');
+        // job 290: also in a frame inside the frame (withFrames), at any depth
+        return isset($priv['frames']) ? isset($priv['frames'][$pid]) : $pid === $priv['frame'];
+    }
+
+    /**
+     * (Job 290) Frames lie in frames: a frame scope gets `frames`, the set
+     * (id => true) of its frame and every live frame below it, from the
+     * parents of the board's live frames ($parents id => parent id or null,
+     * ItemStore::liveFrameParents). Chains longer than the server's depth
+     * limit or cycles end the walk.
+     *
+     * @param array $priv state() with scope frame
+     * @param array<string, ?string> $parents
+     */
+    public static function withFrames(array $priv, array $parents): array {
+        $in = [$priv['frame'] => true];
+        foreach (array_keys($parents) as $id) {
+            $id = (string)$id;
+            $chain = [];
+            for ($up = $id, $i = 0; $up !== null && $i <= 8 && !isset($in[$up]) && !isset($chain[$up]); $i++) {
+                $chain[$up] = true;
+                $up = $parents[$up] ?? null;
+            }
+            if ($up !== null && isset($in[$up])) {
+                $in += $chain;
+            }
+        }
+        $priv['frames'] = $in;
+        return $priv;
+    }
+
+    /**
+     * (Job 290) Would a patch giving frame $id the parent $parent take it out
+     * of the frame of private writing? Only for a frame inside that frame
+     * (never the frame itself), with a new parent outside the set.
+     */
+    public static function leavesScope(?array $priv, string $id, mixed $parent): bool {
+        if ($priv === null || $priv['scope'] !== 'frame' || !isset($priv['frames'][$id]) || $id === $priv['frame']) {
+            return false;
+        }
+        return !is_string($parent) || !isset($priv['frames'][$parent]);
     }
 
     /** Paths someone else may patch on a hidden note (job 286): its placement and size. */

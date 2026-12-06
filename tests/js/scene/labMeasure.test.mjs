@@ -149,7 +149,7 @@ describe('wiring of the measurement mode', () => {
 		assert.match(run, /const SETS = \['m1', 'noconn', 'm2notes', 'm2diagrams', 'mdnotes'\]/)
 		assert.match(run, /if \(!SETS\.includes\(SET\)\) return `--set \$\{SET\}`/)
 		assert.match(run, /const standard = IS_CHROMIUM && VIEWPORT\.width === 1920 && VIEWPORT\.height === 1080 && DPR === 1 && SET === 'm1'/)
-		assert.match(run, /const PAGE_QUERY = new URLSearchParams\(\[\.\.\.\(SET === 'm1' \? \[\] : \[\['set', SET\]\]\), \.\.\.\(SHADOWS === 'on' \? \[\] : \[\['shadows', '0'\]\]\)\]\)\.toString\(\)/)
+		assert.match(run, /const PAGE_QUERY = new URLSearchParams\(\[\.\.\.\(SET === 'm1' \? \[\] : \[\['set', SET\]\]\), \.\.\.\(SHADOWS === 'on' \? \[\] : \[\['shadows', '0'\]\]\), \.\.\.\(PICTURES === 'on' \? \[\] : \[\['pictures', '0'\]\]\)\]\)\.toString\(\)/)
 		assert.match(run, /await page\.goto\(PAGE_QUERY \? `\$\{URL_BASE\}\?\$\{PAGE_QUERY\}` : URL_BASE, \{ waitUntil: 'load' \}\)/)
 		assert.match(run, /if \(loadedSet !== SET\) \{[\s\S]*?process\.exit\(2\)/)
 		assert.match(run, /dpr: DPR, gpu: GPU, set: SET,/)
@@ -262,8 +262,12 @@ describe('stage 4 (SPEC-M1 §9.5 WP-S4, WebKit fixes): the measurement rows for 
 		assert.match(run, /\.\.\.stage4\.map\(\(\[name, r\]\) => \[name, r\]\)\]/)
 		assert.match(run, /const SHADOWS = String\(opt\('shadows', 'on'\)\)/)
 		assert.match(run, /if \(!\['on', 'off'\]\.includes\(SHADOWS\)\) return `--shadows \$\{SHADOWS\}`/)
-		assert.match(run, /DPR === 1 && SET === 'm1' && SHADOWS === 'on'\s+if \(MODE !== 'measure' && !standard\)/)
-		assert.match(run, /set: SET, shadows: SHADOWS, label: LABEL,/)
+		assert.match(run, /DPR === 1 && SET === 'm1' && SHADOWS === 'on' && PICTURES === 'on'\s+if \(MODE !== 'measure' && !standard\)/)
+		assert.match(run, /set: SET, shadows: SHADOWS, pictures: PICTURES, label: LABEL,/)
+		// job 292: --pictures on|off, the same way
+		assert.match(run, /const PICTURES = String\(opt\('pictures', 'on'\)\)/)
+		assert.match(run, /if \(!\['on', 'off'\]\.includes\(PICTURES\)\) return `--pictures \$\{PICTURES\}`/)
+		assert.match(lab, /if \(params\.get\('pictures'\) === '0'\) scene\.renderer\.setNotePictures\(false\)/)
 		assert.match(lab, /const shadows = params\.get\('shadows'\) !== '0'/)
 	})
 })
@@ -293,9 +297,9 @@ describe('job 034 (overscan of the stage): lab wiring', () => {
 		assert.match(run, /Zwischen-Draws statisch \$\{d\.touchPan1500\.drawsDuring\.static\}/)
 	})
 
-	test('gates: G20 and the checks "Überstand" and "Überstand bei Größenänderung" before the whole-run steps; 20 gates and 40 checks', () => {
+	test('gates: G20 and the checks "Überstand" and "Überstand bei Größenänderung" before the whole-run steps; 20 gates and 41 checks (job 292: Notizbilder)', () => {
 		assert.equal([...run.matchAll(/await step\('gate'/g)].length, 20)
-		assert.equal([...run.matchAll(/await step\('check'/g)].length, 40)
+		assert.equal([...run.matchAll(/await step\('check'/g)].length, 41)
 		const at = (name) => run.indexOf(name)
 		assert.ok(at("'check', 'Überstand: ") > 0 && at("'check', 'Überstand bei Größenänderung: ") > at("'check', 'Überstand: "))
 		assert.ok(at("'gate', 'G20 Rand ohne Lücke: ") > at("'check', 'Überstand bei Größenänderung: "))

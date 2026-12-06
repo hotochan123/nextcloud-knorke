@@ -40,6 +40,10 @@
  *
  * (Job 279) The text part is nodes/richText.js makeText: the Konva.Text as
  * before, the rich shape for a text with Markdown marks (swapped on update).
+ *
+ * (Job 292) The renderer draws a note at LOD 0 as a cached picture
+ * (KonvaRenderer #syncPictures); update, setLod and setTextHidden set
+ * entry.picDirty, so the picture is drawn again with the change.
  */
 import { fieldValue } from '../../model/registry.js'
 import { COVERED_FILL, isCovered } from '../../model/privateWriting.js'
@@ -282,6 +286,7 @@ export const sticky = {
 		if (fields.has('type')) {
 			return true
 		}
+		entry.picDirty = true
 		const { body, text } = entry.parts
 		if (fields.has('geom')) {
 			body.setAttrs({ width: abs.w, height: abs.h })
@@ -319,6 +324,7 @@ export const sticky = {
 	 */
 	setLod(ctx, entry, item, abs, lod) {
 		entry.lod = lod
+		entry.picDirty = true
 		if (entry.parts.shade) {
 			entry.parts.shade.visible(lod === 0)
 		}
@@ -340,6 +346,7 @@ export const sticky = {
 	 */
 	setTextHidden(entry, hidden) {
 		entry.textHidden = hidden
+		entry.picDirty = true
 		if (entry.parts.text) {
 			entry.parts.text.visible(!hidden && entry.lod === 0)
 		}

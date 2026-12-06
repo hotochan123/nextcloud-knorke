@@ -209,7 +209,7 @@ const PHOSPHOR_OF = {
 	select: 'cursor', hand: 'hand', sticky: 'note', frame: 'frame-corners', undo: 'arrow-u-up-left',
 	redo: 'arrow-u-up-right', fit: 'corners-out', front: 'selection-foreground', back2: 'selection-background',
 	copy: 'copy', refresh: 'arrow-clockwise', link: 'link', board: 'squares-four', cut: 'scissors',
-	duplicate: 'copy-simple', chevronDown: 'caret-down', chevronRight: 'caret-right', check: 'check', lock: 'lock',
+	duplicate: 'copy-simple', chevronDown: 'caret-down', chevronRight: 'caret-right', check: 'check', checkDiagram: 'check-circle', processText: 'text-align-left', lock: 'lock',
 	unlock: 'lock-open', groupItems: 'selection-plus', ungroup: 'selection-slash', alignLeft: 'text-align-left',
 	alignCenter: 'text-align-center', alignRight: 'text-align-right', valignTop: 'arrow-line-up',
 	valignMiddle: 'arrows-in-line-vertical', valignBottom: 'arrow-line-down', alignItemsLeft: 'align-left',
@@ -228,7 +228,7 @@ const PHOSPHOR_OF = {
 	branch: 'git-branch', viewGrid: 'squares-four', viewList: 'list',
 }
 /** The own drawings (job 244): looks Phosphor has nothing fitting for, in its style. */
-const PICTURES = ['mmBoth', 'laser', 'distributeHorizontal', 'distributeVertical', 'dashSolid', 'dashDashed', 'dashDotted', 'routeStraight', 'routeElbow', 'routeCurved', 'capNone', 'capArrow', 'capTriangle', 'capDot', 'capDiamond', 'capCircleOpen', 'capTriangleOpen', 'notePad', 'lanes', 'sparkle', 'marker', 'eraser', 'widthThin', 'widthMedium', 'widthThick', 'listBullets', 'linkOut']
+const PICTURES = ['mmBoth', 'laser', 'distributeHorizontal', 'distributeVertical', 'dashSolid', 'dashDashed', 'dashDotted', 'routeStraight', 'routeElbow', 'routeCurved', 'capNone', 'capArrow', 'capTriangle', 'capDot', 'capDiamond', 'capCircleOpen', 'capTriangleOpen', 'notePad', 'lanes', 'timeline', 'chrono', 'sparkle', 'marker', 'eraser', 'widthThin', 'widthMedium', 'widthThick', 'listBullets', 'linkOut']
 
 /** Every point of path data (absolute, parsed) lies on the 24 × 24 grid. */
 function onGrid(d) {

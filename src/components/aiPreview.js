@@ -17,11 +17,19 @@
  * (Job 276) A workshop (shape workshop, the result {parts}):
  * workshopPreview, one frame per part with its title at the top and a
  * small square for the note, WS_ROW frames per row.
+ * (Job 340) A process (shape process) and a flowchart with lanes (its flow
+ * has lanes): lanePreview, the boxes of aiFlow.js laneLayout in the pool
+ * (pool: the frame, the lanes' borders and their names, turned), BPMN
+ * outlines (bpmnOutline), the text of an event or gateway below it, the
+ * arrows right-angled from right to left (a back arrow above), an
+ * association dashed (dashed).
  */
 import { outlineOfTree } from '../board/actions.js'
-import { flowLayout, GAP_Y } from '../board/aiFlow.js'
+import { flowLayout, GAP_Y, laneLayout } from '../board/aiFlow.js'
 import { WS_FILLS, workshopParts } from '../board/aiWorkshop.js'
 import { mindmapFromOutline, mindmapLayout } from '../model/mindmap.js'
+import { hasLabel } from '../model/shapes.js'
+import { t } from '../util/l10n.js'
 
 /** Characters of a node's label in the preview. */
 export const LABEL_MAX = 24
@@ -42,6 +50,7 @@ export function previewLabel(text) {
  * @return {{w: number, h: number, boxes: object[], lines: string[]}|null} world units from 0/0; null: no tree
  */
 export function aiPreview(tree, shape) {
+	if (shape === 'process' || (shape === 'flowchart' && Array.isArray(tree?.lanes))) return lanePreview(tree, shape)
 	if (shape === 'flowchart') return flowPreview(tree)
 	if (shape === 'workshop') return workshopPreview(tree)
 	const outline = outlineOfTree(tree)
@@ -185,4 +194,94 @@ export function workshopPreview(ws) {
 	const cols = Math.min(parts.length, WS_ROW)
 	const rows = Math.ceil(parts.length / WS_ROW)
 	return { w: cols * WS_W + (cols - 1) * WS_GAP, h: rows * WS_H + (rows - 1) * WS_GAP, boxes, lines: [], frames: parts.length }
+}
+
+/**
+ * (Job 340) The outline of a BPMN box as an SVG path: a circle (an
+ * intermediate event two), a rounded box, a diamond with its mark (× or
+ * +), a sheet with a folded corner.
+ *
+ * @param {string} kind BPMN shape kind (aiFlow.js PROCESS_SHAPES)
+ * @param {number} x left
+ * @param {number} y top
+ * @param {number} w width
+ * @param {number} h height
+ * @return {string} path data
+ */
+export function bpmnOutline(kind, x, y, w, h) {
+	const circle = (rr) => `M${r(x + w / 2 - rr)} ${r(y + h / 2)}a${r(rr)} ${r(rr)} 0 1 0 ${r(2 * rr)} 0a${r(rr)} ${r(rr)} 0 1 0 ${r(-2 * rr)} 0Z`
+	if (kind === 'bpmnIntermediateTimer' || kind === 'bpmnIntermediateMessage') return circle(w / 2) + circle(w / 2 - 4)
+	if (kind.startsWith('bpmnStart') || kind.startsWith('bpmnEnd')) return circle(w / 2)
+	const cx = x + w / 2
+	const cy = y + h / 2
+	if (kind === 'bpmnExclusive' || kind === 'bpmnParallel') {
+		const m = w * 0.18
+		const mark = kind === 'bpmnExclusive'
+			? `M${r(cx - m)} ${r(cy - m)}L${r(cx + m)} ${r(cy + m)}M${r(cx + m)} ${r(cy - m)}L${r(cx - m)} ${r(cy + m)}`
+			: `M${r(cx)} ${r(cy - m)}V${r(cy + m)}M${r(cx - m)} ${r(cy)}H${r(cx + m)}`
+		return `M${r(cx)} ${r(y)}L${r(x + w)} ${r(cy)}L${r(cx)} ${r(y + h)}L${r(x)} ${r(cy)}Z` + mark
+	}
+	if (kind === 'bpmnDataObject') {
+		return `M${r(x)} ${r(y)}H${r(x + w * 0.75)}L${r(x + w)} ${r(y + h * 0.2)}V${r(y + h)}H${r(x)}Z`
+			+ `M${r(x + w * 0.75)} ${r(y)}V${r(y + h * 0.2)}H${r(x + w)}`
+	}
+	const k = 8
+	return `M${r(x + k)} ${r(y)}H${r(x + w - k)}Q${r(x + w)} ${r(y)} ${r(x + w)} ${r(y + k)}V${r(y + h - k)}Q${r(x + w)} ${r(y + h)} ${r(x + w - k)} ${r(y + h)}`
+		+ `H${r(x + k)}Q${r(x)} ${r(y + h)} ${r(x)} ${r(y + h - k)}V${r(y + k)}Q${r(x)} ${r(y)} ${r(x + k)} ${r(y)}Z`
+}
+
+/** (Job 340) Room above the boxes for each back arrow of a preview in lanes. */
+const BACK_DROP = 8
+
+/**
+ * (Job 340) The preview of a process or a flowchart with lanes (see the header).
+ *
+ * @param {unknown} flow {nodes, edges, lanes, title} (route 59)
+ * @param {string} shape process | flowchart
+ * @return {{w: number, h: number, boxes: object[], lines: string[], dashed: string[], labels: object[], arrows: true, pool: object}|null} from 0/0; null: no flow
+ */
+export function lanePreview(flow, shape) {
+	const l = laneLayout(flow, shape, t('knorke', 'Other'))
+	if (!l) return null
+	const process = shape === 'process'
+	const boxes = l.nodes.map((nd, i) => {
+		const below = process && hasLabel(nd.kind)
+		return {
+			key: 'n' + i, x: nd.x, y: nd.y, w: nd.w, h: nd.h, root: false, stroke: '#3d4044', fill: '#ffffff',
+			label: previewLabel(nd.text), ty: below ? nd.y + nd.h + 16 : undefined,
+			sw: nd.kind.startsWith('bpmnEnd') ? 4 : 2,
+			d: process ? bpmnOutline(nd.kind, nd.x, nd.y, nd.w, nd.h) : flowOutline(nd.kind, nd.x, nd.y, nd.w, nd.h),
+		}
+	})
+	const lines = []
+	const dashed = []
+	const labels = []
+	let backs = 0
+	for (const e of l.edges) {
+		const a = boxes[e.from]
+		const b = boxes[e.to]
+		const label = e.label === '' ? '' : previewLabel(e.label)
+		let d
+		if (e.back) {
+			// (round 1) above the boxes: the label of an event or gateway is below it
+			const y = Math.max(2, Math.min(a.y, b.y) - 12 - BACK_DROP * backs++)
+			d = `M${r(a.x + a.w / 2)} ${r(a.y)}V${r(y)}H${r(b.x + b.w / 2)}V${r(b.y)}`
+			if (label) labels.push({ x: r(a.x + a.w / 2 + 4), y: r(a.y - 6), text: label })
+		} else {
+			const x1 = a.x + a.w
+			const y1 = a.y + a.h / 2
+			const x2 = b.x
+			const mid = (x1 + x2) / 2
+			d = `M${r(x1)} ${r(y1)}H${r(mid)}V${r(b.y + b.h / 2)}H${r(x2)}`
+			if (label) labels.push({ x: r(x1 + 4), y: r(y1 - 6), text: label })
+		}
+		// (job 361) a message flow of a process text dashed too
+		const assoc = process && (l.nodes[e.from].type === 'data' || l.nodes[e.to].type === 'data' || e.message === true)
+		;(assoc ? dashed : lines).push(d)
+	}
+	const pool = {
+		w: l.w, h: l.h, head: l.head, title: previewLabel(l.title),
+		lanes: l.lanes.map((ln, i) => ({ key: 'lane' + i, y: ln.y, h: ln.h, label: previewLabel(ln.name), cx: r(l.head / 2), cy: r(ln.y + ln.h / 2) })),
+	}
+	return { w: l.w, h: l.h, boxes, lines, dashed, labels, arrows: true, pool }
 }

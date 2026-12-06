@@ -304,6 +304,9 @@
  * role and mode, guests and view-only tablets too; narrow too, as the icon
  * it always is. It emits comments (the board view toggles the panel).
  *
+ * Job 366: prop hasDiagram (the board holds a diagram) adds "Check diagram"
+ * and "Process text" to the board menu while edit is off (boardMenu.js).
+ *
  * Job 191 (tags): prop hasTags (the board has tags) adds "Filter by tags…"
  * ([data-knorke-action=filter-tags]) as the board menu's first action, for
  * every role and mode; it emits board-action like the others.
@@ -371,6 +374,8 @@ const props = defineProps({
 	legal: { type: Object, default: null },
 	/** stage 3: this client moderates (me.mod, owners included) */
 	canModerate: { type: Boolean, default: false },
+	/** (job 287) "History…" in the board menu (board/history.js mayUseHistory) */
+	history: { type: Boolean, default: false },
 	/** meta.timer (raw): job 233, only for "End timer" in the menu (the clock lives in the session bar) */
 	timer: { type: Object, default: null },
 	/** pid this tab follows */
@@ -401,6 +406,8 @@ const props = defineProps({
 	templateRight: { type: String, default: null },
 	/** (job 191) the board has tags: "Filter by tags…" */
 	hasTags: { type: Boolean, default: false },
+	// job 366: the board holds a diagram ("Check diagram" and "Process text" of the board menu without edit)
+	hasDiagram: { type: Boolean, default: false },
 	/** job 189: the comment panel is open (aria-pressed of "Comments") */
 	commentsOpen: { type: Boolean, default: false },
 	/** (job 271) the board search is open */
@@ -432,7 +439,7 @@ function viewLabel(v) {
 const timerActive = computed(() => timerOf(props.timer) !== null)
 
 /** job 178: the board menu's entries (wide: its own menu; narrow: in the overflow menu) */
-const boardItems = computed(() => boardMenuItems({ ready: props.ready, canEdit: props.canEdit, edit: props.edit, templateRight: props.templateRight, tags: props.hasTags, guest: props.isGuest, legal: props.legal, shortcuts: !props.narrow }))
+const boardItems = computed(() => boardMenuItems({ ready: props.ready, canEdit: props.canEdit, edit: props.edit, templateRight: props.templateRight, tags: props.hasTags, history: props.history, diagram: props.hasDiagram, guest: props.isGuest, legal: props.legal, shortcuts: !props.narrow }))
 /** job 228: "Share" for the owner and moderators, never on the guest page */
 const mayShare = computed(() => (props.isOwner || props.mod) && !props.isGuest)
 /** job 228: the chip "Open by link": accounts while the board is open by link, guests always */

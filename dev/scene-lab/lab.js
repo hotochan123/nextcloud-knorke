@@ -32,7 +32,8 @@
  *   overscan of the stage: G20 "Rand ohne Lücke" (edge*: touch and real
  *   wheel pans and a pinch-out on the CSS path, coverage and item pixels of
  *   the newly exposed strip in every frame), overscanCheck and
- *   overscanResizeCheck)
+ *   overscanResizeCheck); job 292, the note pictures (notePictureCheck:
+ *   counts, renewals and the pixels with and without pictures)
  * - the helpers that compare with the renderer's culled set (visibleCount,
  *   coarsePaintCheck, connectorsInView of measure) use its cull rectangle:
  *   cullRectOf with stats().overscan (null, as with a renderer without an
@@ -299,6 +300,8 @@ const scene = new SceneManager(container, model, {
 		onTool: (t) => log.push(['tool', t]),
 	},
 })
+// job 292: ?pictures=0 draws every note live (run.mjs --pictures off, the A/B of the note pictures)
+if (params.get('pictures') === '0') scene.renderer.setNotePictures(false)
 // job 214: the m2 sets bring the board's tags, the grid and reactions (as a session that may react)
 if (meta.tags) scene.setTags(meta.tags)
 if (meta.reactions) scene.setReactions({ canReact: true, me: null, touch: false })
@@ -1226,6 +1229,164 @@ async function gridCheck() {
 	} finally {
 		scene.setGrid(false)
 		scene.update(model.apply({ removes: [N].filter((id) => model.has(id)) }))
+		await focusItem(meta.centerNoteIds[0], 1)
+		clearLog()
+	}
+	return out
+}
+
+/**
+ * (Job 292) Notes as pictures: a cluster of 8 notes far below the board
+ * (plain, Markdown, rotated, tagged, small with its ear, covered, dark, a
+ * faded one under a tag filter; the turned and the faded one draw live).
+ * Reports what the pictures count (stats()
+ * notePictures) after the first draw, a pan, a zoom from 100 % to 30 %, a
+ * text change and at LOD 2, and compares the static layer's pixels over
+ * the cluster with and without pictures at the scales 1 (also with the
+ * camera between two pixels), 0.6 and 1.7; (round 3) the pace of a zoom
+ * 100 % → 60 % on the board (pictures spread over several frames).
+ *
+ * @return {Promise<object>} the findings (run.mjs judges them)
+ */
+async function notePictureCheck() {
+	const b = model.allBounds()
+	const x0 = Math.round((b.x + 3000) / 100) * 100
+	const y0 = Math.round((b.y + b.h + 30000) / 100) * 100
+	const tags = [{ id: 'tgA', name: 'Alpha', color: '#2f6fdb' }, { id: 'tgB', name: 'Beta', color: '#e05a2b' }]
+	const looks = [
+		{ data: { text: 'A plain note', tags: ['tgA'] }, style: { fill: '#fff3a0' } },
+		{ data: { text: '**Bold** and *italic*\n- one\n- two', tags: ['tgA'] }, style: { fill: '#a8d8f8' } },
+		{ data: { text: 'Turned by 12 degrees', tags: ['tgA'] }, style: { fill: '#c8f0c0' }, r: 12 },
+		{ data: { text: 'Tagged', tags: ['tgA', 'tgB'] }, style: { fill: '#ffd0e0' } },
+		{ data: { text: 'S', tags: ['tgA'] }, style: { fill: '#fff3a0' }, w: 60, h: 60 },
+		{ data: { text: 'secret', covered: true, tags: ['tgA'] }, style: { fill: '#fff3a0' } },
+		{ data: { text: 'White on dark', tags: ['tgA'] }, style: { fill: '#1d3557' } },
+		{ data: { text: 'Faded (no tag)' }, style: { fill: '#ffe0b0' } },
+	]
+	let z = model.maxZ('content')
+	const ids = []
+	const upserts = looks.map((l, i) => {
+		const id = ulid()
+		ids.push(id)
+		z = keyBetween(z, null)
+		return {
+			id, t: 'sticky', x: x0 + (i % 4) * 260, y: y0 + Math.floor(i / 4) * 260, w: l.w ?? 200, h: l.h ?? 200, r: l.r ?? 0, z, parent: null,
+			data: l.data, style: l.style,
+		}
+	})
+	const box = { x: x0 - 40, y: y0 - 40, w: 4 * 260 + 40, h: 2 * 260 + 40 }
+	const R = scene.renderer
+	const pics = () => ({ ...R.stats().notePictures })
+	const look = (scale, off = 0) => {
+		scene.setCamera({ x: box.x + box.w / 2 - vw / 2 / scale + off, y: box.y + box.h / 2 - vh / 2 / scale + off * 1.6, scale })
+	}
+	const out = { n: ids.length }
+	scene.update(model.apply({ upserts }))
+	scene.setTags(tags)
+	scene.setTagFilter(['tgA'])
+	try {
+		scene.setSelection([])
+		look(1)
+		await idle()
+		out.first = pics()
+		out.lod = R.lodLevel()
+		// a pan of 60 world px: every note stays in view
+		const cam = scene.getCamera()
+		scene.setCamera({ ...cam, x: cam.x + 60 })
+		await idle()
+		out.pan = pics()
+		// zoom 100 % → 30 % in 2 % steps, a draw per step
+		look(1)
+		await idle()
+		const z0 = pics().builds
+		let steps = 0
+		for (let s = 1; s >= 0.3; s *= 0.98) {
+			look(s)
+			await frame()
+			steps++
+		}
+		await idle()
+		out.zoom = { steps, builds: pics().builds - z0 }
+		// a text change of one note: its picture alone is drawn again
+		look(1)
+		await idle()
+		const t0 = pics().builds
+		const it = model.get(ids[0])
+		scene.update(model.apply({ upserts: [{ ...it, data: { ...it.data, text: 'Changed text 292' } }] }))
+		await idle()
+		out.text = { builds: pics().builds - t0, count: pics().count }
+		// the look: the static layer over the cluster with and without pictures
+		const canvas = R.stage.getLayers()[0].getNativeCanvasElement()
+		const cx = canvas.getContext('2d')
+		const pr = Konva.pixelRatio
+		out.compare = []
+		// round 2 of the fresh review: also at 100 % with the camera between two pixels
+		for (const [scale, shift] of [[1, 0], [1, 0.37], [0.6, 0], [1.7, 0]]) {
+			look(scale, shift)
+			await idle()
+			const ov = scene.stats().overscan
+			const cam2 = scene.getCamera()
+			const sx = Math.max(0, Math.floor(((box.x - cam2.x) * scale + ov.l) * pr))
+			const sy = Math.max(0, Math.floor(((box.y - cam2.y) * scale + ov.t) * pr))
+			const sw = Math.min(canvas.width - sx, Math.ceil(box.w * scale * pr))
+			const sh = Math.min(canvas.height - sy, Math.ceil(box.h * scale * pr))
+			const on = cx.getImageData(sx, sy, sw, sh).data
+			const count = pics().count
+			R.setNotePictures(false)
+			R.flushDraws()
+			const off = cx.getImageData(sx, sy, sw, sh).data
+			const offCount = pics().count
+			R.setNotePictures(true)
+			R.flushDraws()
+			// mean difference per channel and the share of pixels differing by more than 32, over a part of the region
+			const diff = (x0, y0, x1, y1) => {
+				let sum = 0
+				let big = 0
+				let n = 0
+				for (let y = Math.max(0, y0); y < Math.min(sh, y1); y++) {
+					for (let x = Math.max(0, x0); x < Math.min(sw, x1); x++) {
+						const i = 4 * (y * sw + x)
+						let px = 0
+						for (let c = 0; c < 4; c++) {
+							const d = Math.abs(on[i + c] - off[i + c])
+							sum += d
+							px = Math.max(px, d)
+						}
+						if (px > 32) big++
+						n++
+					}
+				}
+				return { mean: n ? Math.round(1000 * sum / (n * 4)) / 1000 : 0, bigPct: n ? Math.round(1000 * 100 * big / n) / 1000 : 0 }
+			}
+			const notes = ids.map((id) => {
+				const r = scene.itemScreenRect(id)
+				const pad = 30 * scale
+				const x = Math.floor((r.x - pad + ov.l) * pr) - sx
+				const y = Math.floor((r.y - pad + ov.t) * pr) - sy
+				return diff(x, y, x + Math.ceil((r.w + 2 * pad) * pr), y + Math.ceil((r.h + 2 * pad) * pr))
+			})
+			out.compare.push({ scale, shift, region: [sx, sy, sw, sh], count, offCount, ...diff(0, 0, sw, sh), notes })
+		}
+		// LOD 2 frees every picture
+		look(0.05)
+		await idle()
+		out.lod2 = { lod: R.lodLevel(), ...pics() }
+		// round 3 (Galaxy Tab): a zoom 100 % → 60 % on the board renews every note in view; one
+		// draw makes pictures for at most PICTURE_FRAME_MS, the rest follow in the next frames
+		scene.setTagFilter(null)
+		await focusItem(meta.centerNoteIds[0], 1)
+		const p0 = pics()
+		const c0 = scene.getCamera()
+		scene.setCamera({ x: c0.x + vw / 2 - vw / 2 / 0.6, y: c0.y + vh / 2 - vh / 2 / 0.6, scale: 0.6 })
+		await frame()
+		const p1 = pics()
+		await idle()
+		const p2 = pics()
+		out.pace = { before: p0.count, first: p1.builds - p0.builds, paced: p2.paced - p0.paced, after: p2.count, builds: p2.builds - p0.builds, slowest: p2.slowest }
+	} finally {
+		scene.setTagFilter(null)
+		scene.setTags(meta.tags ?? [])
+		scene.update(model.apply({ removes: ids.filter((id) => model.has(id)) }))
 		await focusItem(meta.centerNoteIds[0], 1)
 		clearLog()
 	}
@@ -3128,6 +3289,7 @@ window.__lab = {
 	gapDrag,
 	resizeSnap,
 	gridCheck,
+	notePictureCheck,
 	routeCheck,
 	labelCheck,
 	lod2Gate,

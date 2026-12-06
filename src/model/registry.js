@@ -35,6 +35,7 @@
  *                      order (a note's data.tags; which ids name a tag is model/tags.js's)
  *   ['image', max]     (job 203) a list of pieces whose concatenation is a picture of at
  *                      most max characters (model/shapeImage.js; a shape's data.img)
+ *   ['chdate']         (job 509) a date of a chronology (model/chrono.js checkDate)
  *   ['points', max]    (job 273) a flat list x0, y0, x1, y1, … of 2–max finite numbers,
  *                      |v| ≤ 1e7, even length, kept as sent (a pen stroke's data.points)
  * Reserved: bool, number. A rule without a checker
@@ -45,6 +46,7 @@
  * parent = null (§4.7 rule 8). All tables are frozen: clone defaults before
  * using them for a new item.
  */
+import { checkDate } from './chrono.js'
 import { normalizeEndpoint } from './connectors.js'
 import { deepFreeze } from './freeze.js'
 import { ULID_RE } from './ids.js'
@@ -67,6 +69,10 @@ export const ENUMS = deepFreeze({
 		'bpmnStart', 'bpmnStartMessage', 'bpmnStartTimer', 'bpmnIntermediate', 'bpmnIntermediateMessage', 'bpmnIntermediateTimer', 'bpmnEnd', 'bpmnEndMessage', 'bpmnEndError', 'bpmnEndTerminate',
 		'bpmnTask', 'bpmnUserTask', 'bpmnServiceTask', 'bpmnManualTask', 'bpmnScriptTask', 'bpmnRuleTask', 'bpmnSendTask', 'bpmnReceiveTask', 'bpmnSubprocess', 'bpmnCallActivity',
 		'bpmnExclusive', 'bpmnParallel', 'bpmnInclusive', 'bpmnEventGateway', 'bpmnDataObject', 'bpmnDataInput', 'bpmnDataOutput', 'bpmnDataStore',
+		// job 291: a bar and a milestone of a timeline (model/timeline.js)
+		'tlBar', 'tlMilestone',
+		// job 509: an event and a period of a chronology (model/chrono.js)
+		'chEvent', 'chPeriod',
 	],
 	dashes: ['solid', 'dashed', 'dotted'],
 	aligns: ['left', 'center', 'right'],
@@ -80,6 +86,11 @@ export const ENUMS = deepFreeze({
 	mindLayouts: ['both', 'right', 'org', 'tree'],
 	// job 273: data.kind of a pen stroke (pen line or see-through highlighter)
 	penKinds: ['pen', 'marker'],
+	// job 365: data.labelSide of a symbol, BPMN event or gateway (model/shapes.js LABEL_SIDES; job 367: belowRight
+	// only from stored boards and clients of job 365, it reads as below slid right)
+	labelSides: ['below', 'above', 'right', 'left', 'belowRight'],
+	// job 509: the side of a chronology's event card (data.side)
+	chSides: ['above', 'below'],
 })
 
 /** (job 273) Most numbers in a stroke's data.points: 500 points (= ItemRegistry::POINTS_MAX). */
@@ -96,11 +107,11 @@ export const TYPES = deepFreeze({
 		defaults: { w: 200, h: 200, data: { text: '' }, style: { fill: DEFAULT_STICKY_FILL, fontSize: NOTE_SIZE_M } },
 		textPath: 'data.text', hit: 'box', pad: 'shadow', bindable: true, votable: true, placement: 'box',
 		resize: 'box', keepRatio: true, editor: 'note', required: [],
-		// job 191: the note's tags (ids of meta.tags in the order they were ticked)
-		fields: { 'data.text': ['text', 6000], 'style.fill': ['color'], 'style.fontSize': ['int', 8, 200], 'data.tags': ['tags', 8] },
+		// job 191: the note's tags (ids of meta.tags in the order they were ticked); job 293: style.flat, a flat note (model/flatNote.js)
+		fields: { 'data.text': ['text', 6000], 'style.fill': ['color'], 'style.fontSize': ['int', 8, 200], 'data.tags': ['tags', 8], 'style.flat': ['enum', ENUMS.headers] },
 	},
 	frame: {
-		layer: 'back', container: true, childOf: [], rotatable: false,
+		layer: 'back', container: true, childOf: ['frame'], rotatable: false,
 		size: [50, 100000],
 		defaults: { w: 800, h: 600, data: { title: '' }, style: { fill: FRAME_FILL } },
 		textPath: 'data.title', hit: 'frameEdge', pad: 'title', bindable: false, votable: false, placement: 'box',
@@ -123,6 +134,12 @@ export const TYPES = deepFreeze({
 			'data.img': ['image', IMAGE_MAX],
 			// job 240: the tick "1:1" of "Arrange" (model/shapes.js squareOn), the on/off list of style.header
 			'style.square': ['enum', ENUMS.headers],
+			// job 365: where the label of a symbol, BPMN event or gateway stands, and "chosen by hand" (model/labelSide.js)
+			'data.labelSide': ['enum', ENUMS.labelSides], 'data.labelPin': ['enum', ENUMS.headers],
+			// job 367: the slide of that label along its side (model/shapes.js labelPlace)
+			'data.labelShift': ['int', -20000, 20000],
+			// job 509: the dates of an event and a period, the side of an event's card (model/chrono.js)
+			'data.at': ['chdate'], 'data.from': ['chdate'], 'data.to': ['chdate'], 'data.side': ['enum', ENUMS.chSides],
 		},
 	},
 	text: {
@@ -195,7 +212,7 @@ export const TYPES = deepFreeze({
 		defaults: { w: 360, h: 120, data: {}, style: {} },
 		textPath: null, hit: 'box', pad: 'none', bindable: true, votable: false, placement: 'box',
 		resize: 'none', keepRatio: false, editor: null, required: [],
-		fields: { 'data.md': ['text', 12000], 'data.title': ['text', 200] },
+		fields: { 'data.md': ['text', 6000], 'data.title': ['text', 200] },
 	},
 	// job 273: a freehand stroke of the pen or the highlighter (model/ink.js): data.points relative to x/y,
 	// the box their hull plus half the width at drawing time (rbush padding 'stroke': a wider line set later still
@@ -231,7 +248,7 @@ export const PLACEHOLDER = deepFreeze({
  * stored), data.label of a connector is no label.
  */
 const FIELD_DEFAULTS = deepFreeze({
-	sticky: { 'data.text': '', 'style.fill': DEFAULT_STICKY_FILL, 'style.fontSize': null, 'data.tags': null },
+	sticky: { 'data.text': '', 'style.fill': DEFAULT_STICKY_FILL, 'style.fontSize': null, 'data.tags': null, 'style.flat': null },
 	frame: { 'data.title': '', 'style.fill': FRAME_FILL },
 	shape: {
 		'data.kind': 'rect', 'data.text': '', 'style.fill': '#ffffff', 'style.fillOpacity': 100, 'style.stroke': SHAPE_BORDER,
@@ -239,6 +256,12 @@ const FIELD_DEFAULTS = deepFreeze({
 		'style.align': 'center', 'style.valign': 'middle', 'data.img': null,
 		// job 240: missing = derived from kind and box (model/shapes.js squareOn)
 		'style.square': null,
+		// job 365: missing = below, chosen automatically
+		'data.labelSide': null, 'data.labelPin': null,
+		// job 367: missing = not slid
+		'data.labelShift': null,
+		// job 509: missing = no date (no chronology's child), the card above
+		'data.at': null, 'data.from': null, 'data.to': null, 'data.side': null,
 	},
 	text: { 'data.text': '', 'style.fontSize': 24, 'style.color': SHAPE_STROKE, 'style.align': 'left' },
 	connector: {
@@ -444,6 +467,9 @@ export function checkRule(rule, v) {
 			: { ok: false, norm: null }
 	case 'enum':
 		return typeof v === 'string' && Array.isArray(rule[1]) && rule[1].includes(v) ? { ok: true, norm: v } : { ok: false, norm: null }
+	case 'chdate':
+		// job 509: a date of a chronology
+		return checkDate(v) ? { ok: true, norm: v } : { ok: false, norm: null }
 	case 'endpoint': {
 		const ep = normalizeEndpoint(v)
 		return ep === null ? { ok: false, norm: null } : { ok: true, norm: ep }

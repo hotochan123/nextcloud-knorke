@@ -30,6 +30,7 @@
  * Also here: the width estimate of connector labels (labelGlyphWidth,
  * wrapLabel; SPEC-M1 §6.3, round 1b), deterministic in the same way.
  */
+import { isFlatNote } from './flatNote.js'
 import { hasMarks, shownText } from './richText.js'
 import { FONT_STEPS, LINE_HEIGHT, NOTE_LINE_HEIGHT, NOTE_SIZE_S, STICKY_PADDING } from './tokens.js'
 
@@ -105,6 +106,8 @@ function fitsBox(s, aw, ah, fs) {
  * is shown (shownText) and returned as it is: the rich text node wraps it.
  * (Job 191) reserve is the band at the bottom a note with tags keeps free
  * for its labels (scene/nodes/tags.js tagReserve): the text fits above it.
+ * (Job 293) A flat note (model/flatNote.js) tries no size below NOTE_SIZE_S:
+ * when none fits, NOTE_SIZE_S is drawn and Konva (or the rich text) cuts with "…".
  *
  * @param {object} item WireItem
  * @param {number} [pad] inner padding
@@ -121,7 +124,9 @@ export function noteTextLayout(item, pad = STICKY_PADDING, reserve = 0) {
 	const ah = Math.max(10, Math.max(0, (item?.h ?? 0) - (reserve > 0 ? reserve : 0)) - 2 * pad)
 	const o = item?.style?.fontSize
 	const cap = Number.isInteger(o) && o >= 8 && o <= 200 ? o : noteEstimate(s, aw, ah)
-	const sizes = [cap, ...FONT_STEPS.filter((f) => f < cap).reverse()]
+	// job 293: a flat note never below NOTE_SIZE_S
+	const floor = isFlatNote(item) ? NOTE_SIZE_S : 0
+	const sizes = [Math.max(cap, floor), ...FONT_STEPS.filter((f) => f < cap && f >= floor).reverse()]
 	for (const fs of sizes) {
 		const r = noteLines(s, aw, ah, fs, fs <= NOTE_SIZE_S)
 		if (r.fits) {

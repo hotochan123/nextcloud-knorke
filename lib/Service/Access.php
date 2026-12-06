@@ -55,6 +55,9 @@ use OCP\Security\RateLimiting\IRateLimitExceededException;
 class Access {
     /** Grant origin letter (SPEC-M1 §5.1) → Principal::$origin. */
     private const GRANT_ORIGIN = ['o' => 'owner', 'f' => 'share', 's' => 'share', 'l' => 'link'];
+    /** New guest identities per board, link and network within GUEST_NEW_WINDOW seconds. */
+    public const GUEST_NEW_LIMIT = 300;
+    public const GUEST_NEW_WINDOW = 600;
 
     public function __construct(
         private IUserSession $userSession,
@@ -326,11 +329,7 @@ class Access {
             // still fill the budget of a shared address (venue Wi-Fi), but
             // rotating the link — which also cuts that holder off — gives
             // the new link a fresh budget.
-            try {
-                $this->limiter->registerAnonRequest('knorke-guest-' . $board['id'] . '-' . $link['id'], 300, 600, $ip);
-            } catch (IRateLimitExceededException) {
-                throw new HttpError(429, 'rate_limited');
-            }
+            $this->countNewGuest($board['id'], $link['id'], $ip);
             $gid = 'g' . $this->random->generate(11, ISecureRandom::CHAR_ALPHANUMERIC);
         } else {
             $this->snapshotThrottle('knorke-snap-' . $gid, Limits::SNAPSHOT_LIMIT, Limits::SNAPSHOT_PERIOD, $ip);
@@ -395,6 +394,38 @@ class Access {
         $this->snapshotThrottle('knorke-cmt-' . substr($p->id, 2), Limits::COMMENT_LIST_LIMIT, Limits::COMMENT_LIST_PERIOD, $ip);
     }
 
+    /**
+     * One new guest identity per board, link and network: an atomic counter
+     * (FastCache gn:<board>:<link>:<nh>:<window>) read as a sliding window
+     * over this and the last fixed window, so neither parallel joins nor the
+     * edge of a window get past GUEST_NEW_LIMIT (ILimiter's list of times is
+     * read, changed and written back, and loses parallel updates). A refused
+     * join is not counted. Without Redis the ILimiter stands in.
+     *
+     * @throws HttpError 429 rate_limited
+     */
+    private function countNewGuest(int $board, int $linkId, string $ip): void {
+        $now = $this->time->getTime();
+        $win = intdiv($now, self::GUEST_NEW_WINDOW);
+        $prefix = 'gn:' . $board . ':' . $linkId . ':' . substr(hash('sha256', $this->secrets->netOf($ip)), 0, 16) . ':';
+        $ttl = 2 * self::GUEST_NEW_WINDOW + 60;
+        $n = $this->cache->windowInc($prefix . $win, $ttl, 1);
+        if ($n === null) {
+            try {
+                $this->limiter->registerAnonRequest('knorke-guest-' . $board . '-' . $linkId, self::GUEST_NEW_LIMIT, self::GUEST_NEW_WINDOW, $ip);
+            } catch (IRateLimitExceededException) {
+                throw new HttpError(429, 'rate_limited');
+            }
+            return;
+        }
+        $prev = $this->cache->windowInc($prefix . ($win - 1), $ttl, 0) ?? 0;
+        $weight = 1 - ($now % self::GUEST_NEW_WINDOW) / self::GUEST_NEW_WINDOW;
+        if ($n + $prev * $weight > self::GUEST_NEW_LIMIT) {
+            $this->cache->windowInc($prefix . $win, $ttl, -1);
+            throw new HttpError(429, 'rate_limited');
+        }
+    }
+
     /** One anonymous ILimiter budget (snapshot throttle, guest comment list) → 429 slow_down. */
     private function snapshotThrottle(string $identifier, int $limit, int $period, string $ip): void {
         try {
@@ -431,11 +462,17 @@ class Access {
         if ($password === null || $password === '') {
             throw new HttpError(403, 'password_required');
         }
+        $win = null;
+        $retry = $this->secrets->reserveAttempt($link['id'], $ip, $win);
+        if ($retry !== null) {
+            throw new HttpError(429, 'slow_down', '', ['retryMs' => $retry, 'reason' => 'password']);
+        }
         $stored = null;
         if (!$this->secrets->verify($link, $password, $stored)) {
-            $this->secrets->registerFailure($link['id'], $ip);
+            $this->secrets->registerFailure($link['id'], $ip, true);
             throw new HttpError(403, 'password_wrong');
         }
+        $this->secrets->releaseAttempt($link['id'], $ip, $win);
         return $stored;
     }
 

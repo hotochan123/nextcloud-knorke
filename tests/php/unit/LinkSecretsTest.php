@@ -90,10 +90,51 @@ final class LinkSecretsTest extends TestCase {
         $this->assertSame([], $this->h->throttleCalls, 'with Redis the IThrottler is never asked');
     }
 
+    public function testParallelChecksReserveTheirAttemptBeforeTheHash(): void {
+        // 25 checks in flight at once: each reserves before its slow hash, so
+        // only 20 get a slot although none has failed yet.
+        $slots = 0;
+        for ($i = 0; $i < 25; $i++) {
+            $slots += $this->s->reserveAttempt(5, '10.0.0.1') === null ? 1 : 0;
+        }
+        $this->assertSame(LinkSecrets::PW_FAIL_LIMIT, $slots);
+        $this->assertNotNull($this->s->failuresBlocked(5, '10.0.0.1'));
+        $win = intdiv($this->h->nowMs(), 600000);
+        $this->assertSame(LinkSecrets::PW_FAIL_LIMIT, $this->h->mem->get($this->s->failureKey(5, '10.0.0.1', $win)), 'a refused reservation is given back');
+    }
+
+    public function testTheRightPasswordGivesItsAttemptBack(): void {
+        $link = ['id' => 5, 'password_hash' => 'h:pw'];
+        for ($i = 0; $i < 50; $i++) {
+            $this->h->access->checkPassword($link, 'pw', '10.0.0.1');
+        }
+        $win = intdiv($this->h->nowMs(), 600000);
+        $this->assertSame(0, $this->h->mem->get($this->s->failureKey(5, '10.0.0.1', $win)));
+        $this->assertSame(0, $this->h->mem->get($this->s->linkFailureKey(5, $win)));
+        $this->expectHttp(403, 'password_wrong', fn () => $this->h->access->checkPassword($link, 'nope', '10.0.0.1'));
+        $this->assertSame(1, $this->h->mem->get($this->s->failureKey(5, '10.0.0.1', $win)), 'a wrong password stays counted once');
+        $this->assertSame(1, $this->h->mem->get($this->s->linkFailureKey(5, $win)));
+    }
+
+    public function testFailuresOfALinkOverAllNetworks(): void {
+        // 10 failures from each of 20 networks: no network is at its limit, the link is.
+        for ($n = 0; $n < 20; $n++) {
+            for ($i = 0; $i < 10; $i++) {
+                $this->s->registerFailure(5, '10.0.' . $n . '.1');
+            }
+        }
+        $this->assertNotNull($this->s->failuresBlocked(5, '10.9.9.9'), 'a fresh network is blocked too');
+        $this->assertNotNull($this->s->reserveAttempt(5, '10.9.9.9'));
+        $this->assertNull($this->s->failuresBlocked(6, '10.9.9.9'), 'another link is not');
+        $this->h->time += 600;
+        $this->assertNull($this->s->failuresBlocked(5, '10.9.9.9'), 'the next window starts fresh');
+    }
+
     public function testWithoutRedisTheThrottlerStandsIn(): void {
         $h = $this->harnessWithoutRedis();
         $this->assertNull($h->secrets->failuresBlocked(1, '10.0.0.1'));
-        $h->secrets->registerFailure(1, '10.0.0.1');
+        $this->assertNull($h->secrets->reserveAttempt(1, '10.0.0.1'), 'nothing to reserve without Redis');
+        $h->secrets->registerFailure(1, '10.0.0.1', true);
         $this->assertSame(['check pw', 'register pw'], $h->throttleCalls);
     }
 

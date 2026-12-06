@@ -51,6 +51,8 @@ use OCP\IMemcacheTTL;
  *  w:/wo:/wd:/wu:  fixed-window counters of the write budget and of the
  *                   daily byte quota (P7, SPEC-M1 §33.1 b): windowInc();
  *                   the key forms are WriteBudget's.
+ *  ad:<uh>:<day>   the AI tasks of an account on a UTC day (AiService::reserve),
+ *                   windowInc() with 2 days TTL.
  *
  * Nextcloud's Redis decodeValue() turns every numeric string into an int —
  * a float would be truncated. Nothing here ever stores a float.

@@ -358,6 +358,53 @@
  * marks, "Open link", B, I, S and list in the open editor, B and Ctrl+I set
  * the marks; own board, no instance setting) directly after E100, before E09;
  * its flake gate is --only E101 --repeat 3.
+ * Factory job 287: E102 (board history: "History…" saves a named state, a
+ * deleted frame copied from the state back into the running board, "Restore
+ * as copy" opens a new board; own board, no instance setting) directly after
+ * E101, before E09; its flake gate is --only E102 --repeat 3.
+ * Factory job 291: E104 (timeline: created with the frame tool's option,
+ * a bar from the menu of a row, snapped by a drag, the unit from the context
+ * bar, a milestone and a connector, a row moved with its bar, the CSV; own
+ * board, no instance setting) directly after E103, before E09; its flake gate
+ * is --only E104 --repeat 3.
+ * Factory job 292: E105 (notes as pictures: a note at 100 % drawn from its
+ * picture with the pixels of a live drawing, again after typing, a new fill
+ * and a new tag; own board, no instance setting) directly after E104, before
+ * E09; its flake gate is --only E105 --repeat 3.
+ * Factory job 360: E106 (check a diagram: a deadlock in the panel and as a
+ * mark only on this screen, a click shows the shape, × closes; the preview
+ * of "Change with AI" with stubbed AI routes warns; a tablet with a finger;
+ * own board, no instance setting) directly after E105, before E09; its flake
+ * gate is --only E106 --repeat 3.
+ * Factory job 361: E107 (process text ⇔ diagram: a text inserted as a pool
+ * with lanes, the text of the diagram, copy, a note, Save in Files twice, a
+ * step added through the preview; the comparison after "Create with AI" with
+ * stubbed AI routes; a tablet with a finger; own board, no instance setting)
+ * directly after E106, before E09; its flake gate is --only E107 --repeat 3.
+ * Factory job 363: E108 (labels above lines: the pill of an older connector
+ * lies above the line of a later one, also after a move and a new text;
+ * deleted it goes; own board, no instance setting) directly after E107,
+ * before E09; its flake gate is --only E108 --repeat 3.
+ * Factory job 364: E109 (Change with AI: the AI asks back, the answer goes
+ * with request and question, the understood sentence above the preview,
+ * Apply; a tablet with a finger; stubbed AI routes; own boards, no instance
+ * setting) directly after E108, before E09; its flake gate is --only E109 --repeat 3.
+ * Factory job 369 took E109 out of SCENARIOS: "Change with AI" is frozen.
+ * Factory job 370 put it back, on the window "Process text" (the AI changes
+ * the process text; marks, preview, Apply, undo; a tablet with a finger).
+ * Factory job 365: E110 (the label of a gateway gives way to its own exit at
+ * the bottom, a click on it hits the gateway, "Below" by hand stays; own
+ * board, no instance setting) directly after E109, before E09; its flake
+ * gate is --only E110 --repeat 3.
+ * Factory job 367: E111 (the label of a boundary event slides along its side
+ * until it is free; "Left" by hand slides it below the task; own board, no
+ * instance setting) directly after E110, before E09; its flake gate is
+ * --only E111 --repeat 3.
+ * Factory job 509: E112 (chronology: created with the frame tool's option,
+ * events and a period with typed dates, a drag along the line, logarithmic
+ * spacing and back by undo, a date 65 million years back, the CSV; own
+ * board, no instance setting) directly after E111, before E09; its flake
+ * gate is --only E112 --repeat 3.
  * Factory job 214: M01 (a measurement, no test: the vote list on a phone
  * with 3000 notes against the nearest M1 thresholds; own board, no instance
  * setting) comes last and runs only with --only M01 (measure: true).
@@ -432,7 +479,18 @@ import { E97 } from './boardlist.mjs'
 import { E98 } from './sessionbar.mjs'
 import { E99 } from './search.mjs'
 import { E100 } from './outline.mjs'
+import { E102 } from './history.mjs'
 import { E101 } from './markdown.mjs'
+import { E103 } from './frames.mjs'
+import { E104 } from './timeline.mjs'
+import { E105 } from './notepictures.mjs'
+import { E106 } from './diagramcheck.mjs'
+import { E107 } from './processtext.mjs'
+import { E108 } from './labelsabove.mjs'
+// job 370: E109 back (job 369 had taken it out)
+import { E109 } from './aiquestion.mjs'
+import { E110, E111 } from './labelside.mjs'
+import { E112 } from './chrono.mjs'
 import { M01 } from './votelist.mjs'
 
-export const SCENARIOS = [E01, E02, E03, E04, E04b, E05, E06, E07, E08, E10, E11, E12, E09b, E09c, E13, E14, E15, E17, E18, E19, E20, E21, E22, E23, E24, E25, E26, E31, E31_PHONE, E31_TABLET, E32, E33, E33_PHONE, E33_TABLET, E34, E37, E38, E39, E40, E41, E41_PHONE, E42, E42_PHONE, E43, E44, E45, E46, E47, E48, E48_TABLET, E48_PHONE, E49, E49_TABLET, E50, E51, E52, E52_TABLET, E52_PHONE, E53, E54, E55, E56, E57, E58, E59, E60, E61, E62, E63, E64, E65, E66, E67, E68, E69, E70, E71, E72, E73, E73_TABLET, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E84, E85, E86, E91, E87, E88, E90, E92, E93, E94, E94_TABLET, E94_PHONE, E95, E96, E97, E98, E99, E100, E101, E09, E16, E27, E28, E28_PHONE, E28_TABLET, E29, E30, E35, E36, E89, M01]
+export const SCENARIOS = [E01, E02, E03, E04, E04b, E05, E06, E07, E08, E10, E11, E12, E09b, E09c, E13, E14, E15, E17, E18, E19, E20, E21, E22, E23, E24, E25, E26, E31, E31_PHONE, E31_TABLET, E32, E33, E33_PHONE, E33_TABLET, E34, E37, E38, E39, E40, E41, E41_PHONE, E42, E42_PHONE, E43, E44, E45, E46, E47, E48, E48_TABLET, E48_PHONE, E49, E49_TABLET, E50, E51, E52, E52_TABLET, E52_PHONE, E53, E54, E55, E56, E57, E58, E59, E60, E61, E62, E63, E64, E65, E66, E67, E68, E69, E70, E71, E72, E73, E73_TABLET, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E84, E85, E86, E91, E87, E88, E90, E92, E93, E94, E94_TABLET, E94_PHONE, E95, E96, E97, E98, E99, E100, E101, E102, E103, E104, E105, E106, E107, E108, E109, E110, E111, E112, E09, E16, E27, E28, E28_PHONE, E28_TABLET, E29, E30, E35, E36, E89, M01]

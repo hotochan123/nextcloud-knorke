@@ -101,6 +101,8 @@ class BoardService {
         private LoggerInterface $logger,
         private ICommentsManager $comments,
         private BoardMarks $marks,
+        // job 287: the board history states go with a deleted board (null in tests)
+        private ?HistoryStore $history = null,
     ) {
     }
 
@@ -412,8 +414,16 @@ class BoardService {
      * the link role → nothing written; otherwise the membership is (re)placed
      * with this link and its role (a vote member becomes an editor through
      * the edit link, R2).
+     *
+     * (Security audit, info item "auto-join") $preview: the same checks, but
+     * where a membership would be written it writes nothing and answers 409
+     * join_confirm {title, owner} (the board's title, the owner's display
+     * name), so the app asks the account before it joins a board it has no
+     * role on yet. Owner, share and membership answer the board id as before;
+     * a link with a password still asks for it first (entering it is the
+     * consent).
      */
-    public function joinLinkAsUser(string $uid, #[\SensitiveParameter] string $token, #[\SensitiveParameter] ?string $password = null): int {
+    public function joinLinkAsUser(string $uid, #[\SensitiveParameter] string $token, #[\SensitiveParameter] ?string $password = null, bool $preview = false): int {
         $link = $this->boards->findLinkByToken($token);
         if ($link === null) {
             if ($this->throttle->missBlocked($this->request->getRemoteAddress())) {
@@ -449,7 +459,8 @@ class BoardService {
                 $checked = true;
             }
         }
-        return $this->atomic(function () use ($uid, $user, $isOwner, $token, $board, $now, $linkRank, $checked, $checkedHash): int {
+        $title = (string)$link['board']['title'];
+        return $this->atomic(function () use ($uid, $user, $isOwner, $token, $board, $now, $linkRank, $checked, $checkedHash, $preview, $ownerUid, $title): int {
             $row = $this->boards->lockBoard($board, false, null, $now) ?? throw new HttpError(404, 'not_found');
             $fresh = $this->boards->findLinkByToken($token);
             if ($fresh === null || $fresh['revoked_at'] !== null || $fresh['board_id'] !== $board) {
@@ -479,6 +490,10 @@ class BoardService {
             }
             if ($fresh['password_hash'] !== null && !$checked && ($member === null || $member['member_link'] !== $fresh['id'])) {
                 throw new HttpError(403, 'password_required');
+            }
+            if ($preview) {
+                $owner = $this->users->get($ownerUid);
+                throw new HttpError(409, 'join_confirm', '', ['title' => $title, 'owner' => $owner === null ? $ownerUid : $owner->getDisplayName()]);
             }
             // No row, a row whose link is gone (it grants nothing), or a lower role: replace it.
             $this->boards->deleteMember($board, $uid);
@@ -551,6 +566,12 @@ class BoardService {
         } catch (\Throwable $e) {
             // The board is gone; a mark left behind shows nowhere (the list has visible boards only).
             $this->logger->warning('Knorke: board list marks of a deleted board stayed', ['exception' => $e, 'app' => Application::APP_ID, 'board' => $board]);
+        }
+        try {
+            $this->history?->deleteBoard($board);
+        } catch (\Throwable $e) {
+            // The board is gone; the daily clean-up (HistoryStore::pruneAll) deletes the folder later.
+            $this->logger->warning('Knorke: board history of a deleted board stayed', ['exception' => $e, 'app' => Application::APP_ID, 'board' => $board]);
         }
     }
 

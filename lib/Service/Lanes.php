@@ -18,6 +18,8 @@ namespace OCA\Knorke\Service;
  *   data.cols     {"c<8>": {"o": z key, "w": 100–100000, "t"?: name, "g"?: group}}, 1–30 entries (job 208)
  *   data.lgroups  {"g<8>": name}, 1–30 entries (job 225)
  *   data.cgroups  {"h<8>": name}, 1–30 entries (job 225)
+ *   data.tl       {"start": "YYYY-MM-DD", "unit": "day"|"week"|"month"} (job 291, a timeline:
+ *                 only with data.lanes, without data.cols and groups)
  *
  * A name is a string of 1–200 code points after the cleaning of data.title
  * (empty: absent); a group's name has 0–200 ('' none: an empty map would be
@@ -42,6 +44,28 @@ final class Lanes {
     public const MAX_GROUPS = 30;
     public const LGROUP_KEY_RE = '/^g[0-9a-z]{8}\z/';
     public const CGROUP_KEY_RE = '/^h[0-9a-z]{8}\z/';
+    /** Job 291: the units of a timeline's axis (data.tl.unit). */
+    public const TL_UNITS = ['day', 'week', 'month'];
+
+    /**
+     * Job 291: does data.tl of a timeline have the form {"start": "YYYY-MM-DD" (a real
+     * date of 1900–2199), "unit": "day"|"week"|"month"} and no other key?
+     */
+    public static function checkTimeline(mixed $tl): bool {
+        if (!PathOps::isMap($tl) || array_diff(array_map('strval', array_keys($tl)), ['start', 'unit']) !== []) {
+            return false;
+        }
+        $unit = $tl['unit'] ?? null;
+        if (!is_string($unit) || !in_array($unit, self::TL_UNITS, true)) {
+            return false;
+        }
+        $start = $tl['start'] ?? null;
+        if (!is_string($start) || preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $start, $m) !== 1) {
+            return false;
+        }
+        $y = (int)$m[1];
+        return $y >= 1900 && $y <= 2199 && checkdate((int)$m[2], (int)$m[3], $y);
+    }
 
     /** Does data.lanes of a frame have the form above (job 225: g naming a key of $groups, data.lgroups)? */
     public static function check(mixed $lanes, mixed $groups = null): bool {
@@ -79,6 +103,10 @@ final class Lanes {
      * @param array<string, mixed> $data the frame's data
      */
     public static function checkFrame(array $data): bool {
+        // job 509: a chronology (Chrono::checkFrame)
+        if (!Chrono::checkFrame($data)) {
+            return false;
+        }
         $lg = $data['lgroups'] ?? null;
         $cg = $data['cgroups'] ?? null;
         if (array_key_exists('lanes', $data) && !self::check($data['lanes'], $lg)) {
@@ -88,6 +116,11 @@ final class Lanes {
             return false;
         }
         if (array_key_exists('lgroups', $data) && !self::checkGroups($lg, self::LGROUP_KEY_RE)) {
+            return false;
+        }
+        // job 291: a timeline: data.tl on a frame with lanes, without columns and groups
+        if (($data['tl'] ?? null) !== null && (!self::checkTimeline($data['tl']) || !array_key_exists('lanes', $data)
+            || ($data['cols'] ?? null) !== null || $lg !== null || $cg !== null)) {
             return false;
         }
         return !array_key_exists('cgroups', $data) || self::checkGroups($cg, self::CGROUP_KEY_RE);

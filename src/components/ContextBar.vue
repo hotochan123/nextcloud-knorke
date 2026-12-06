@@ -109,6 +109,39 @@
 						<NcIconSvgWrapper :path="icons.cluster" />
 					</template>
 				</NcButton>
+				<NcButton v-else-if="item === 'check-diagram'"
+					variant="tertiary"
+					:aria-label="t('knorke', 'Check diagram')"
+					:title="t('knorke', 'Check diagram')"
+					data-knorke-action="check-diagram"
+					@click="(e) => $emit('check', e)">
+					<template #icon>
+						<NcIconSvgWrapper :path="icons.checkDiagram" />
+					</template>
+				</NcButton>
+				<NcButton v-else-if="item === 'process-text'"
+					variant="tertiary"
+					:aria-label="t('knorke', 'Process text')"
+					:title="t('knorke', 'Process text')"
+					data-knorke-action="process-text"
+					@click="(e) => $emit('process-text', e)">
+					<template #icon>
+						<NcIconSvgWrapper :path="icons.processText" />
+					</template>
+				</NcButton>
+				<NcButton v-else-if="item === 'ai-change'"
+					class="knorke-ai-mark knorke-contextbar__aichange"
+					variant="tertiary"
+					:aria-label="t('knorke', 'Change with AI')"
+					:aria-disabled="aiChangeHint ? 'true' : undefined"
+					:title="aiChangeHint || t('knorke', 'Change with AI')"
+					aria-haspopup="dialog"
+					data-knorke-action="ai-change"
+					@click="(e) => $emit('ai-change', e)">
+					<template #icon>
+						<NcIconSvgWrapper :path="icons.sparkle" />
+					</template>
+				</NcButton>
 				<NcButton v-else-if="FORMAT_ITEMS.includes(item)"
 					variant="tertiary"
 					class="knorke-contextbar__format"
@@ -349,6 +382,20 @@
 										</template>
 									</NcButton>
 								</div>
+								<div v-if="sections.labelSide" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Label')">
+									<span class="knorke-contextbar__label">{{ t('knorke', 'Label') }}</span>
+									<button v-for="side in sections.labelSide"
+										:key="'ls-' + side"
+										type="button"
+										class="knorke-chip"
+										:class="{ 'knorke-chip--active': current('labelSide', side) }"
+										:aria-pressed="current('labelSide', side) ? 'true' : 'false'"
+										data-knorke-style="data.labelSide"
+										:data-knorke-value="side"
+										@click="(e) => emit('label-side', side, e)">
+										{{ labelSideLabel(side) }}
+									</button>
+								</div>
 								<ColorPicker v-if="sections.textColor"
 									:path="sections.textColor.path"
 									:palette="sections.textColor.palette"
@@ -427,6 +474,87 @@
 							<template #icon>
 								<NcIconSvgWrapper :path="MIND_LAYOUT_ICONS[ly]" />
 							</template>
+						</NcButton>
+					</div>
+					<div v-else-if="panel === 'timeline'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Timeline')">
+						<input type="date"
+							class="knorke-contextbar__date"
+							data-knorke-tl-start
+							min="1900-01-01"
+							max="2199-12-31"
+							:value="tlStart"
+							:aria-label="t('knorke', 'Start date')"
+							:title="t('knorke', 'Start date')"
+							@change="(e) => $emit('timeline', 'start', e.target.value, e)">
+						<NcButton v-for="u in sections.timeline.units"
+							:key="u"
+							variant="tertiary"
+							:pressed="tlUnit === u"
+							:aria-label="tlUnitLabel(u)"
+							:title="tlUnitLabel(u)"
+							data-knorke-action="tl-unit"
+							:data-knorke-value="u"
+							@click="(e) => $emit('timeline', 'unit', u, e)">
+							{{ tlUnitLabel(u) }}
+						</NcButton>
+					</div>
+					<div v-else-if="panel === 'chrono'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Chronology')">
+						<template v-if="chScale === 'even'">
+							<input :key="'s' + chStart"
+								type="text"
+								class="knorke-contextbar__date"
+								data-knorke-ch-start
+								:value="chShow(chStart)"
+								:aria-label="t('knorke', 'Start date')"
+								:title="t('knorke', 'Start date')"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="(e) => chEnter('start', e)">
+							<NcButton v-for="u in sections.chrono.units"
+								:key="u"
+								variant="tertiary"
+								:pressed="chUnit === u"
+								:disabled="u !== 'year' && chBC"
+								:aria-label="tlUnitLabel(u)"
+								:title="tlUnitLabel(u)"
+								data-knorke-action="ch-unit"
+								:data-knorke-value="u"
+								@click="(e) => $emit('chrono', 'unit', u, e)">
+								{{ tlUnitLabel(u) }}
+							</NcButton>
+						</template>
+						<input v-else
+							:key="'r' + chRef"
+							type="text"
+							class="knorke-contextbar__date"
+							data-knorke-ch-ref
+							:value="chRef === '' ? '' : chShow(chRef)"
+							:placeholder="t('knorke', 'Today')"
+							:aria-label="t('knorke', 'Right end')"
+							:title="t('knorke', 'Right end')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@input="chClear"
+							@change="(e) => chEnter('ref', e)">
+					</div>
+					<div v-else-if="panel === 'ch-dates'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Date')">
+						<input v-for="f in sections.chDates.fields"
+							:key="f + (selection.chItem?.[f] ?? '')"
+							type="text"
+							class="knorke-contextbar__date"
+							v-bind="{ ['data-knorke-ch-' + f]: '' }"
+							:value="chShow(selection.chItem?.[f] ?? '')"
+							:aria-label="chFieldLabel(f)"
+							:title="chFieldLabel(f)"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@input="chClear"
+							@change="(e) => chEnter(f, e)">
+						<NcButton v-if="selection.chItem?.kind === 'chEvent'"
+							variant="tertiary"
+							:aria-label="t('knorke', 'Move card to other side')"
+							:title="t('knorke', 'Move card to other side')"
+							data-knorke-action="ch-flip"
+							@click="(e) => $emit('ch-flip', e)">
+							{{ t('knorke', 'Move card to other side') }}
 						</NcButton>
 					</div>
 					<div v-else-if="panel === 'kind'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Shape')">
@@ -756,6 +884,12 @@
  *   in a group of their own after the collaboration group, while selection
  *   v2 ai.summarise / ai.cluster; they emit ai-summarise(event) and
  *   ai-cluster(event).
+ * - Job 360: "Check diagram" ([data-knorke-action=check-diagram], icons.checkDiagram) emits check(event).
+ * - Job 361: "Process text" ([data-knorke-action=process-text], icons.processText) emits process-text(event).
+ * - Job 341: "Change with AI" ([data-knorke-action=ai-change], icons.sparkle)
+ *   after them, for selection v2 ai.change ok, many or locked; many and
+ *   locked: aria-disabled="true" with the hint as its title (the click still
+ *   emits ai-change(event); the session says the hint and opens nothing).
  * - Job 172: "Add reaction" ([data-knorke-action=react], icons.emoticonPlus)
  *   after "Copy" while selection v2 reactable (exactly one note, this person
  *   may react); it emits react(event), and the view opens the reaction
@@ -817,6 +951,7 @@ import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { ALIGN_EDGES, DISTRIBUTE_AXES } from '../board/actions.js'
+import { changeHint } from '../board/aiChangeBase.js'
 import { ENUMS } from '../model/registry.js'
 import { n, t } from '../util/l10n.js'
 import { withShortcut } from '../util/shortcuts.js'
@@ -829,8 +964,9 @@ import {
 	lockBadgeText, menuBlocked, menuLabel, menuShortcut, moreGroups, narrowEntries, parseHex,
 } from './contextbar.js'
 import { icons, OPTION_ICONS } from './icons.js'
+import { chLabel, parseChDate } from '../model/chrono.js'
 import { CANVAS_SELECTOR, closeOnCanvasEscape, closeOnCanvasPress, toggleForEscape } from './panelDismiss.js'
-import { alignLabel, capLabel, dashLabel, distributeLabel, itemAlignLabel, mindLayoutLabel, nodeShapeLabel, routeLabel, shapeKindLabel, valignLabel } from './labels.js'
+import { alignLabel, capLabel, labelSideLabel, dashLabel, distributeLabel, itemAlignLabel, mindLayoutLabel, nodeShapeLabel, routeLabel, shapeKindLabel, tlUnitLabel, valignLabel } from './labels.js'
 
 const props = defineProps({
 	selection: { type: Object, required: true },
@@ -842,7 +978,7 @@ const props = defineProps({
 	apple: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['style', 'mindmap', 'kind', 'arrange', 'align', 'distribute', 'tidy', 'sort-colors', 'sort-frame', 'copy', 'cut', 'duplicate', 'reorder', 'delete', 'connect', 'label', 'rename', 'group', 'ungroup', 'frame-around', 'lock', 'unlock', 'filter', 'filter-tag', 'swap-direction', 'flow', 'react', 'comment', 'tags', 'select-locked', 'away', 'ai-summarise', 'ai-cluster', 'format', 'open-link'])
+const emit = defineEmits(['style', 'label-side', 'mindmap', 'timeline', 'chrono', 'ch-date', 'ch-flip', 'kind', 'arrange', 'align', 'distribute', 'tidy', 'sort-colors', 'sort-frame', 'copy', 'cut', 'duplicate', 'reorder', 'delete', 'connect', 'label', 'rename', 'group', 'ungroup', 'frame-around', 'lock', 'unlock', 'filter', 'filter-tag', 'swap-direction', 'flow', 'react', 'comment', 'tags', 'select-locked', 'away', 'ai-summarise', 'ai-cluster', 'ai-change', 'check', 'process-text', 'format', 'open-link'])
 
 const panel = ref(null)
 const panelId = 'knorke-contextbar-panel'
@@ -916,6 +1052,8 @@ const FLOW_BUTTONS = Object.freeze([
 const CAP_ICONS = OPTION_ICONS.endCap
 
 const sections = computed(() => contextSections(props.selection))
+/** job 341: why "Change with AI" is greyed (null: it is not) */
+const aiChangeHint = computed(() => changeHint(sections.value.aiChange))
 /** (Job 230) The bar's elements in their groups (contextbar.js barGroups), a separator between two groups. */
 const groups = computed(() => barGroups(props.selection))
 /** (Job 279) The links of the one selected item (selection v2 links). */
@@ -981,6 +1119,56 @@ const headerOn = computed(() => isCurrent(props.selection, 'header', 'on'))
 const headerColOn = computed(() => isCurrent(props.selection, 'headerCol', 'on'))
 /** job 198: the layout of the selected mind map (job 195: the colour and shape of its focused node) */
 const mmLayout = computed(() => props.selection.mindmap?.layout ?? 'both')
+/** job 291: the start date and the unit of the one selected timeline */
+const tlStart = computed(() => props.selection.timeline?.start ?? '')
+const tlUnit = computed(() => props.selection.timeline?.unit ?? null)
+/** job 509: the line of the one selected chronology */
+const chStart = computed(() => props.selection.chrono?.start ?? '')
+const chUnit = computed(() => props.selection.chrono?.unit ?? null)
+const chScale = computed(() => props.selection.chrono?.scale ?? 'even')
+const chRef = computed(() => props.selection.chrono?.ref ?? '')
+const chBC = computed(() => chStart.value.startsWith('-'))
+/**
+ * (Job 509) A date as it is typed back: a full date and a year as stored, a year before Christ as shown.
+ *
+ * @param {string} s a chdate
+ * @return {string}
+ */
+const chShow = (s) => (typeof s === 'string' && s.startsWith('-') ? chLabel(s) : (s ?? ''))
+/**
+ * (Job 509) A typed date (parseChDate) of the line (start, ref) or of the event or period (at, from, to);
+ * an invalid one: the field says so (aria-invalid) and nothing is sent.
+ *
+ * @param {string} field what
+ * @param {Event} e the change
+ */
+function chEnter(field, e) {
+	const el = e.target
+	const v = el.value
+	const ok = (field === 'ref' && v.trim() === '') || parseChDate(v) !== null
+	el.setAttribute('aria-invalid', ok ? 'false' : 'true')
+	if (!ok) {
+		// red edge, the forms it takes, and back into the field to type again
+		el.setAttribute('title', t('knorke', 'Not a date. Type e.g. 1989-11-09, 1492 or 44 BC.'))
+		el.focus()
+		return
+	}
+	if (field === 'start' || field === 'ref') emit('chrono', field, v, e)
+	else emit('ch-date', field, v, e)
+}
+/**
+ * (Job 509) Typing again ends the red edge of an invalid date.
+ *
+ * @param {Event} e the input
+ */
+function chClear(e) {
+	if (e.target.getAttribute('aria-invalid') === 'true') e.target.setAttribute('aria-invalid', 'false')
+}
+/**
+ * @param {string} f at, from or to
+ * @return {string} the label of a date field
+ */
+const chFieldLabel = (f) => (f === 'at' ? t('knorke', 'Date') : f === 'from' ? t('knorke', 'Start date') : t('knorke', 'End date'))
 const mmColor = computed(() => parseHex(props.selection.mindmap?.node?.color ?? ''))
 const mmShape = computed(() => props.selection.mindmap?.node?.shape ?? null)
 const textColorKey = computed(() => (sections.value.textColor?.path === 'style.color' ? 'color' : 'textColor'))
@@ -1005,6 +1193,11 @@ const TOGGLES = computed(() => ({
 	header: { panel: 'header', hook: 'data-knorke-section', label: t('knorke', 'Header'), icon: icons.headerRow },
 	'mm-node': { panel: 'mm-node', hook: 'data-knorke-section', label: t('knorke', 'Branch'), icon: icons.branch },
 	'mm-layout': { panel: 'mm-layout', hook: 'data-knorke-section', label: t('knorke', 'Layout'), icon: icons.mmTree },
+	// job 291: the axis of a timeline
+	timeline: { panel: 'timeline', hook: 'data-knorke-section', label: t('knorke', 'Timeline'), icon: icons.timeline },
+	// job 509: the line of a chronology, the dates of its event or period
+	chrono: { panel: 'chrono', hook: 'data-knorke-section', label: t('knorke', 'Chronology'), icon: icons.chrono },
+	'ch-dates': { panel: 'ch-dates', hook: 'data-knorke-section', label: t('knorke', 'Date'), icon: icons.chrono },
 }))
 /**
  * (Job 230) The element the open panel follows in the DOM: its toggle (one
@@ -1013,6 +1206,7 @@ const TOGGLES = computed(() => ({
  */
 const PANEL_AT = Object.freeze({
 	color: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',
+	timeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates',
 	align: 'align', filter: 'chip', arrange: 'more',
 })
 /** (Job 230) The icons of the entries of "…". */
@@ -1040,6 +1234,9 @@ const panelLabel = computed(() => {
 	case 'header': return t('knorke', 'Header')
 	case 'mm-node': return t('knorke', 'Branch')
 	case 'mm-layout': return t('knorke', 'Layout')
+	case 'timeline': return t('knorke', 'Timeline')
+	case 'chrono': return t('knorke', 'Chronology')
+	case 'ch-dates': return t('knorke', 'Date')
 	case 'route': return t('knorke', 'Route')
 	case 'caps': return t('knorke', 'Tips')
 	case 'arrange': return t('knorke', 'Arrange')
@@ -1056,7 +1253,7 @@ watch(() => (props.selection.ids ?? []).join(','), () => {
 watch(sections, (s) => {
 	const open = panel.value
 	if ((open === 'color' && colorTabs(s).length === 0)
-		|| (open === 'kind' && !s.kind) || (open === 'header' && !s.header) || (open === 'mm-node' && !s.mmNode) || (open === 'mm-layout' && !s.mmLayout)
+		|| (open === 'kind' && !s.kind) || (open === 'header' && !s.header) || (open === 'mm-node' && !s.mmNode) || (open === 'mm-layout' && !s.mmLayout) || (open === 'timeline' && !s.timeline) || (open === 'chrono' && !s.chrono) || (open === 'ch-dates' && !s.chDates)
 		|| (open === 'arrange' && !s.arrange)
 		|| (open === 'route' && !s.route)
 		|| (open === 'caps' && !s.startCap && !s.endCap) || (open === 'align' && !s.itemAlign)) {

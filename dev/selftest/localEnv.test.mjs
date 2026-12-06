@@ -122,6 +122,11 @@ test('a broken file stops every script with exit 1 and <file>:<line>, before any
 		['backticks in KD_LAN_HOST', `KD_LAN_HOST=\`touch ${marker}\`\n`, 1, /KD_LAN_HOST='`touch .*`' .* ist ungültig/],
 		['$(…) in KD_PROD_STACK_DIR', `KD_PROD_STACK_DIR=/srv/$(touch ${marker})\n`, 1, /KD_PROD_STACK_DIR='\/srv\/\$\(touch .*\)' .* ist ungültig/],
 		['backticks in KD_PROD_STACK_DIR', `KD_PROD_STACK_DIR=/srv/\`touch ${marker}\`\n`, 1, /KD_PROD_STACK_DIR=.* ist ungültig/],
+		['KD_TRY_HOST one label', 'KD_TRY_HOST=localhost\n', 1, /KD_TRY_HOST='localhost' .* ist ungültig/],
+		['KD_TRY_HOST blank', 'KD_TRY_HOST=try.example.org other.example.org\n', 1, /KD_TRY_HOST=.* ist ungültig/],
+		['$(…) in KD_TRY_HOST', `KD_TRY_HOST=$(touch ${marker}).example.org\n`, 1, /KD_TRY_HOST=.* ist ungültig/],
+		['KD_TRY_PROXY_NET blank', 'KD_TRY_PROXY_NET=proxy net\n', 1, /KD_TRY_PROXY_NET='proxy net' .* ist ungültig/],
+		['backticks in KD_TRY_PROXY_NET', `KD_TRY_PROXY_NET=\`touch ${marker}\`\n`, 1, /KD_TRY_PROXY_NET=.* ist ungültig/],
 	]
 	for (const [what, text, line, re] of cases) {
 		const f = put(sb, 'conf/bad.env', text)

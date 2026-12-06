@@ -27,13 +27,29 @@
 				:key="e.id"
 				class="knorke-admin-templates__row"
 				:data-knorke-suggestion="e.id">
-				<TemplateSketch class="knorke-admin-templates__sketch" :rects="e.rects" />
+				<TemplateSketch class="knorke-admin-templates__sketch" :rects="inspected[e.id]?.rects ?? e.rects" />
 				<div class="knorke-admin-templates__text">
 					<span class="knorke-admin-templates__name">{{ e.name }}</span>
 					<span v-if="e.note" class="knorke-admin-templates__note">{{ e.note }}</span>
 					<span class="knorke-admin-templates__by">{{ t('knorke', 'suggested by {name}', { name: e.by }) }}</span>
+					<span v-if="inspected[e.id] === 'error'" class="knorke-admin-templates__inspect" data-knorke-template-inspect="error">
+						{{ t('knorke', 'The content could not be loaded.') }}
+					</span>
+					<span v-else-if="inspected[e.id]" class="knorke-admin-templates__inspect" data-knorke-template-inspect="ready">
+						{{ n('knorke', '%n item', '%n items', inspected[e.id].items) }} ·
+						{{ inspected[e.id].links.length === 0
+							? t('knorke', 'no links')
+							: t('knorke', 'links: {links}', { links: inspected[e.id].links.join(', ') + (inspected[e.id].more > 0 ? ' …' : '') }) }}
+					</span>
 				</div>
 				<div class="knorke-admin-templates__actions">
+					<NcButton v-if="!inspected[e.id] || inspected[e.id] === 'error'"
+						variant="secondary"
+						:disabled="busy"
+						data-knorke-action="template-inspect"
+						@click="inspect(e)">
+						{{ t('knorke', 'Check content') }}
+					</NcButton>
 					<NcButton variant="primary"
 						:disabled="busy"
 						data-knorke-action="template-adopt"
@@ -134,7 +150,11 @@
  *
  * - "Suggestions" (oldest first): one row [data-knorke-suggestion=<id>]
  *   each with the sketch (TemplateSketch, as in the template dialog), the
- *   name, the note and "suggested by {name}"; "Adopt" (route 33) and "Reject" (asks
+ *   name, the note and "suggested by {name}"; (audit) "Check content" loads
+ *   the suggestion through route 30 (admins may) and shows what it really
+ *   holds: the sketch computed from the content in place of the one sent
+ *   with it, the number of items and its links as text
+ *   ([data-knorke-template-inspect]: ready or error); "Adopt" (route 33) and "Reject" (asks
  *   first, a ConfirmDialog with danger [data-knorke-dialog=template-reject],
  *   then route 32). Empty: "No open suggestions."
  * - "Adopted templates": one row [data-knorke-adopted=<id>] each with sketch
@@ -152,11 +172,11 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import * as templatesApi from '../api/templates.js'
-import { TEMPLATE_NAME_MAX, cleanName, templateTile } from '../board/ownTemplates.js'
+import { TEMPLATE_NAME_MAX, cleanName, inspectTemplate, templateTile } from '../board/ownTemplates.js'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import TemplateSketch from '../components/TemplateSketch.vue'
 import { HttpError } from '../sync/http.js'
-import { t } from '../util/l10n.js'
+import { n, t } from '../util/l10n.js'
 
 const emit = defineEmits(['lists'])
 
@@ -174,6 +194,8 @@ const question = ref(null)
 const renaming = ref(null)
 const renameValue = ref('')
 const renameEl = ref(null)
+/** @type {import('vue').Ref<Object<number, ({items: number, links: string[], more: number, rects: Array}|'error')>>} what "Check content" found per suggestion */
+const inspected = ref({})
 /** The list headings (focus after an action). */
 const headings = {}
 let loads = 0
@@ -255,6 +277,27 @@ async function act(list, fn) {
 	await nextTick()
 	headings[list]?.focus?.()
 	return true
+}
+
+/**
+ * (Audit) Loads a suggestion's content (route 30) and shows what it holds;
+ * its sketch becomes the one computed from the content.
+ *
+ * @param {{id: number}} e a suggestion
+ */
+async function inspect(e) {
+	let found = null
+	try {
+		found = inspectTemplate(await templatesApi.templateContent(e.id))
+	} catch (err) {
+		console.warn('[knorke] template content could not be loaded', err)
+	}
+	if (found === null) {
+		inspected.value = { ...inspected.value, [e.id]: 'error' }
+		return
+	}
+	const rects = templateTile({ id: e.id, name: 'x', sketch: found.sketch })?.rects ?? []
+	inspected.value = { ...inspected.value, [e.id]: { items: found.items, links: found.links, more: found.more, rects } }
 }
 
 /** @param {{id: number}} e a suggestion */

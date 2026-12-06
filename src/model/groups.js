@@ -42,6 +42,7 @@
  */
 import { isLocked } from './locks.js'
 import { canBeChildOf, isGroupable, typeInfo } from './registry.js'
+import { DEPTH_MAX, depthOf, frameMayLieIn, heightOf, holds } from './nesting.js'
 
 /**
  * @param {object} model SceneModel
@@ -302,45 +303,46 @@ export const FRAME_AROUND_MARGIN = 40
 /**
  * (Job 278) What "Frame around" would do with a selection:
  * - ids: expandGroups(ids), only items the model knows (whole groups)
- * - frames: the selected frames among them (they stay frames of their own,
- *   frames cannot lie in frames; the new frame goes behind them)
+ * - frames: the selected frames among them
  * - movers: the items that get the new frame as their parent: every item of
- *   ids that may be a frame's child and is not a child of a selected frame
- *   (those stay with their frame)
+ *   ids that may be a frame's child and does not lie in a selected frame
+ *   (those stay with their frame); (job 290) selected frames too, frames
+ *   lie in frames
+ * - parent: the parent of the new frame, the movers' common parent when it
+ *   is a frame that holds the box completely and may hold the new frame
+ *   (model/nesting.js frameMayLieIn), else null (the movers leave it)
  * - box: the union of the (rotated) boxes of ids (connectors with their
  *   route), FRAME_AROUND_MARGIN on every side; null when there is none or
  *   it would pass the frame's largest size (then nothing is offered)
  * - blocked, the first reason wins: a locked mover ('locked': it could not
- *   be moved into the frame); movers with different parents ('parent'), a
- *   selected frame counting as outside frames
+ *   be moved into the frame); movers with different parents ('parent');
+ *   (job 290) the new frame with the levels below it would lie deeper than
+ *   DEPTH_MAX ('depth')
  *
  * @param {object} model SceneModel
  * @param {string[]} ids selected item ids
  * @return {{ids: string[], frames: string[], movers: string[], box: ({x: number, y: number, w: number, h: number}|null),
- *   blocked: (null|'locked'|'parent')}}
+ *   parent: (string|null), blocked: (null|'locked'|'parent'|'depth')}}
  */
 export function frameAroundPlan(model, ids) {
 	const known = model ? expandGroups(model, ids).filter((id) => model.has(id)) : []
 	const frames = known.filter((id) => typeInfo(model.get(id).t).container)
 	const inFrame = new Set(frames)
-	const movers = known.filter((id) => {
-		const it = model.get(id)
-		return !typeInfo(it.t).container && canBeChildOf(it.t, 'frame') && !inFrame.has(it.parent ?? null)
-	})
-	// the parents of the movers; a selected frame (and so its children) counts as outside frames
+	// (job 290) below a selected frame at any depth: it stays with that frame
+	const underSelected = (id) => {
+		const seen = new Set([id])
+		for (let p = model.get(id).parent ?? null; p !== null && model.has(p) && !seen.has(p); p = model.get(p).parent ?? null) {
+			if (inFrame.has(p)) return true
+			seen.add(p)
+		}
+		return false
+	}
+	const movers = known.filter((id) => canBeChildOf(model.get(id).t, 'frame') && !underSelected(id))
+	// the parents of the movers
 	const parents = new Set(movers.map((id) => {
 		const p = model.get(id).parent ?? null
 		return p !== null && model.has(p) ? p : null
 	}))
-	if (frames.length > 0) {
-		parents.add(null)
-	}
-	let blocked = null
-	if (movers.some((id) => isLocked(model.get(id)))) {
-		blocked = 'locked'
-	} else if (parents.size > 1) {
-		blocked = 'parent'
-	}
 	let box = known.length > 0 && typeof model.boundsOf === 'function' ? model.boundsOf(known) : null
 	if (box !== null) {
 		const m = FRAME_AROUND_MARGIN
@@ -350,7 +352,24 @@ export function frameAroundPlan(model, ids) {
 			box = null
 		}
 	}
-	return { ids: known, frames, movers, box, blocked }
+	// (job 290) the new frame lies in the movers' frame when it fits there
+	const common = parents.size === 1 ? [...parents][0] : null
+	const height = 1 + Math.max(0, ...movers.map((id) => heightOf(model, id)))
+	const ca = common === null ? null : model.abs(common)
+	const fits = common !== null && box !== null && !!ca && holds(ca, box)
+	const parent = fits && frameMayLieIn(model, null, common, height) ? common : null
+	// a plain frame that holds the box but not that many levels: blocked, the items do not leave it
+	const laned = fits && model.get(common).data?.lanes !== undefined && model.get(common).data?.lanes !== null
+	const tooDeep = fits && !laned ? depthOf(model, common) + 1 + height > DEPTH_MAX : height > DEPTH_MAX
+	let blocked = null
+	if (movers.some((id) => isLocked(model.get(id)))) {
+		blocked = 'locked'
+	} else if (parents.size > 1) {
+		blocked = 'parent'
+	} else if (tooDeep) {
+		blocked = 'depth'
+	}
+	return { ids: known, frames, movers, box, parent, blocked }
 }
 
 /** The item kinds of "Filter selection" (job 144), in list order; 'group' follows them. */

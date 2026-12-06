@@ -40,7 +40,7 @@
 			</NcAppContent>
 		</template>
 		<NcAppContent v-else-if="route.name === 'board'" class="knorke-app__board">
-			<BoardView :key="'board-' + route.id"
+			<BoardView :key="'board-' + route.id + (shownState ? '-state-' + shownState.id : '')"
 				mode="user"
 				:board-id="route.id"
 				:debug="state.debug === true"
@@ -48,6 +48,9 @@
 				:privacy="state.privacy || null"
 				:legal="state.legal || null"
 				:known-source="listSourceOf(boards, route.id)"
+				:history-state="shownState"
+				@history-view="(s) => { historyState = s ? { ...s, board: route.id } : null }"
+				@open-board="(id) => push({ name: 'board', id })"
 				@back="push({ name: 'list' })" />
 		</NcAppContent>
 		<NcAppContent v-else class="knorke-app__join">
@@ -73,6 +76,22 @@
 			<NcEmptyContent v-else-if="joinState === 'error'"
 				:name="t('knorke', 'Could not join the board')"
 				:description="t('knorke', 'Something went wrong. Please try again.')" />
+			<NcEmptyContent v-else-if="joinState === 'confirm'"
+				data-knorke-banner="join-confirm"
+				:name="t('knorke', 'Join this board?')"
+				:description="joinConfirmText">
+				<template #action>
+					<NcButton data-knorke-action="join-cancel" @click="push({ name: 'list' })">
+						{{ t('knorke', 'Cancel') }}
+					</NcButton>
+					<NcButton variant="primary"
+						data-knorke-action="join-confirm"
+						:disabled="joinBusy"
+						@click="join(route.token, null, true)">
+						{{ t('knorke', 'Join board') }}
+					</NcButton>
+				</template>
+			</NcEmptyContent>
 			<NcEmptyContent v-else-if="joinState === 'password'"
 				:name="t('knorke', 'Join board')"
 				:description="t('knorke', 'Enter the password for this board.')">
@@ -200,7 +219,7 @@ import * as templatesApi from './api/templates.js'
 import { patchBoard, startPick, startWith, useFavorites } from './components/boardList.js'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { icons } from './components/icons.js'
-import { accountJoinState } from './components/join.js'
+import { accountJoinState, joinConfirmInfo } from './components/join.js'
 import LinkPasswordDialog from './components/LinkPasswordDialog.vue'
 import { errorText, listSourceOf } from './components/share.js'
 import TemplateGrid from './components/TemplateGrid.vue'
@@ -219,6 +238,9 @@ const state = inject('knorke-state', {})
 // job 226: the menus' container and the dark mark on <body>
 useTheme()
 const route = ref(current())
+/** (job 287) the board history state shown read-only ({board, id, at, kind, name}); any route change ends it */
+const historyState = ref(null)
+const shownState = computed(() => (route.value.name === 'board' && historyState.value?.board === route.value.id ? historyState.value : null))
 const boards = ref([])
 const loading = ref(false)
 const listError = ref('')
@@ -234,6 +256,16 @@ const draft = ref('')
 const target = ref(null)
 const busy = ref(false)
 const joinState = ref('pending')
+/** (Security audit, info item "auto-join") The board the preview asks about: {title, owner}. */
+const joinConfirm = ref({ title: '', owner: '' })
+const joinConfirmText = computed(() => {
+	const { title, owner } = joinConfirm.value
+	const who = t('knorke', 'The owner and the people on the board will see your name.')
+	if (title !== '' && owner !== '') {
+		return t('knorke', 'You opened a link to "{title}" by {owner}.', { title, owner }) + ' ' + who
+	}
+	return t('knorke', 'You opened a link to a board.') + ' ' + who
+})
 const maxTitle = computed(() => state.limits?.maxTitle || 200)
 const features = FEATURES.voting ? 'voting' : ''
 /** Board list filter (R13; job 219: favorites): 'all' | 'favorites' | 'mine' | 'shared'. */
@@ -257,7 +289,10 @@ const { busy: favoriteBusy, toggle: toggleFavorite } = useFavorites(boards, {
 let unsubscribe = null
 
 onMounted(() => {
-	unsubscribe = onRouteChange((r) => { route.value = r })
+	unsubscribe = onRouteChange((r) => {
+		historyState.value = null
+		route.value = r
+	})
 	enter(route.value)
 })
 
@@ -314,10 +349,15 @@ function pickFilter(e, id) {
 }
 
 /**
+ * (Security audit, info item "auto-join") Opening /join/{token} only asks
+ * (preview): another site can send a signed-in account here, so a new
+ * membership waits for "Join board" (confirmed) or the typed link password.
+ *
  * @param {string} token link token from the URL
  * @param {string|null} [password] link password (LinkPasswordDialog)
+ * @param {boolean} [confirmed] the account pressed "Join board"
  */
-async function join(token, password = null) {
+async function join(token, password = null, confirmed = false) {
 	if (joinBusy.value) {
 		return
 	}
@@ -326,13 +366,15 @@ async function join(token, password = null) {
 	}
 	joinBusy.value = true
 	try {
-		const id = await boardsApi.joinLink(token, password)
+		const id = await boardsApi.joinLink(token, password, password === null && !confirmed)
 		passwordOpen.value = false
 		replace({ name: 'board', id })
 	} catch (e) {
 		// final states, no retry (components/join.js; U12: links_disabled; M1: expired)
 		joinState.value = accountJoinState(e)
-		if (joinState.value === 'password') {
+		if (joinState.value === 'confirm') {
+			joinConfirm.value = joinConfirmInfo(e)
+		} else if (joinState.value === 'password') {
 			// the first ask carries no hint; a wrong password or the lock-out does
 			const x = password === null && e instanceof HttpError && e.code === 'password_required' ? null : errorText(e)
 			passwordError.value = x ? x.text : ''

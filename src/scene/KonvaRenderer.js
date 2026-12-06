@@ -52,6 +52,17 @@
  *   overscan, per side at least CULL_MARGIN of the viewport), then cached.
  *   Dragged and previewed nodes live in activeGroup and are never culled.
  * - an empty overlay layer is not redrawn on camera changes
+ * - labels (job 363): an entry may have a second group, entry.labels (a
+ *   connector's label pill and text, the label below a symbol, BPMN event or
+ *   gateway), which place() keeps where the root is. Right before the static
+ *   layer draws, ONE label group gets the label groups of the entries whose
+ *   roots are attached there, in their order, and is appended as the layer's
+ *   last child; right after the draw it comes off again (the layer's
+ *   children stay the entry roots: culling, ordering and stats unchanged).
+ *   The activeGroup does the same before the overlay draws (below the
+ *   uiGroup, with the activeGroup's transform). So every label lies above
+ *   every line and item of its layer; the exports add the labels after all
+ *   items as well
  * - connectors (SPEC-M1 §6.3, round 1b) are routed specs: built and placed
  *   from SceneModel.routeOf (no place(), root at (0, 0)); their selection
  *   outline is a halo line along the route; the connectors attached to a
@@ -216,6 +227,32 @@
  *   more}, nodes/tags.js tagStat; [] at LOD 2), stats().tagFilter is
  *   {chosen, faded} (faded: every note of the model the filter fades) or
  *   null.
+ * - note pictures (job 292, notePictures.js): every note attached to the
+ *   static layer at LOD 0 with shadows is drawn once, with its shadows, into
+ *   a cached bitmap (Konva Node.cache on its root, the frame pictureFrame,
+ *   the ratio pictureRatio of camera scale · pixel ratio) and then only
+ *   placed. A turned note and one the tag filter fades draw live (a turned
+ *   bitmap would be resampled, a faded picture fade as one). The picture
+ *   starts on a whole device pixel (the note's sub-pixel position is drawn
+ *   into it) and is drawn 1 : 1 (drawPicture). #syncPictures runs right
+ *   before every draw of a layer: it frees the pictures that no longer hold
+ *   (entry rebuilt, culled, not LOD 0, the builder marked it picDirty,
+ *   rotation, fade or size changed) and draws the missing ones of the
+ *   static layer within PICTURE_BUDGET_PX, for at most PICTURE_FRAME_MS per
+ *   draw (the notes left draw live and get theirs in the next frames, made
+ *   without a draw: drawn live they look the same). While the camera moves a picture
+ *   holds while it is not enlarged nor shrunk by more than PICTURE_MOVING_SHRINK,
+ *   and a new one takes the step pictureRatio (zooming in: of PICTURE_ZOOM_ROOM
+ *   times the sharpness, room before it would be enlarged); at rest (the camera of the last draw) only an
+ *   exact picture holds (ratio = camera scale · pixel ratio, the same
+ *   sub-pixel position), so the frame after a move draws them again and
+ *   the note looks exactly as drawn live. A note in the activeGroup keeps a valid picture; one
+ *   that goes stale there draws live until it is back on the static layer.
+ *   The option
+ *   notePictures: false (setNotePictures) draws every note live, as before.
+ *   Exports build their own nodes and never use a picture.
+ *   stats().notePictures is {count, px, builds, paced, slowest}: paced counts the draws
+ *   whose time ran out, slowest is the longest time one draw spent on pictures (ms).
  */
 import Konva from 'konva/lib/Core'
 import { SceneCanvas } from 'konva/lib/Canvas'
@@ -223,7 +260,7 @@ import { Line } from 'konva/lib/shapes/Line'
 import { Rect } from 'konva/lib/shapes/Rect'
 import { Text } from 'konva/lib/shapes/Text'
 import {
-	CONNECTOR_END_PX, DROP_TARGET_COLOR, DROP_TARGET_STROKE_PX, SEARCH_HIT_COLOR, SEARCH_HIT_GAP_PX, SEARCH_HIT_STROKE_PX, FONT_FAMILY, FRAME_TITLE_HINT_WEIGHT, FRAME_TITLE_SIZE, FRAME_TITLE_WEIGHT, GAP_MARKER_TICK_PX,
+	CONNECTOR_END_PX, DROP_TARGET_COLOR, DROP_TARGET_STROKE_PX, SEARCH_HIT_COLOR, SEARCH_HIT_GAP_PX, CHECK_ERROR_COLOR, CHECK_HINT_COLOR, CHECK_MARK_PX, SEARCH_HIT_STROKE_PX, FONT_FAMILY, FRAME_TITLE_HINT_WEIGHT, FRAME_TITLE_SIZE, FRAME_TITLE_WEIGHT, GAP_MARKER_TICK_PX,
 	HANDLE_FILL, HANDLE_STROKE_PX, HANDLE_VIEW_PX, HANDLE_VIEW_TOUCH_PX, LINE_HEIGHT, TRANSFORM_HANDLE_PX, TRANSFORM_HANDLE_TOUCH_PX, MARQUEE_FILL, MARQUEE_STROKE, MULTI_FRAME_DASH, SELECTION_COLOR,
 	SELECTION_STROKE_PX, SNAP_GUIDE_COLOR, SNAP_GUIDE_DASH, SNAP_GUIDE_STROKE_PX, STICKY_RADIUS, TAG_FADE_OPACITY, shownColor,
 } from '../model/tokens.js'
@@ -235,6 +272,7 @@ import { isLocked } from '../model/locks.js'
 import { gapFrame } from '../model/transform.js'
 import { cssTransformFor, cullRectOf, needsGestureRedraw, overscanLayout, overscanResize } from './Camera.js'
 import { diffVisible } from './culling.js'
+import { PICTURE_FRAME_MS, PICTURE_MOVING_SHRINK, PICTURE_ZOOM_ROOM, fitsBudget, pictureFrame, pictureRatio } from './notePictures.js'
 import { EXPORT_BACKGROUND, EXPORT_BADGE_SCALE } from './exportImage.js'
 import { gridLines, paintGrid } from './grid.js'
 import { BADGES_NONE, badgeAt, buildBadges, paintBadges, planBadges } from './nodes/badges.js'
@@ -251,7 +289,7 @@ import { dropMark, nodeTextAttrs } from './nodes/mindmap.js'
 import { textItemAttrs } from './nodes/text.js'
 import { aiCardHeight } from './nodes/ai.js'
 import { isRich, richLayout, textLinkAt } from './nodes/richText.js'
-import { hasMarks } from '../model/richText.js'
+import { blockWidths, hasMarks } from '../model/richText.js'
 import { previewTable } from '../model/table.js'
 import { previewMindmap } from '../model/mindmap.js'
 import { previewLanes } from '../model/lanes.js'
@@ -491,6 +529,29 @@ export function handleLook(name, touch = false, color = SELECTION_COLOR) {
 	return look(touch ? TRANSFORM_HANDLE_TOUCH_PX : TRANSFORM_HANDLE_PX, HANDLE_FILL, color)
 }
 
+/** @param {number} v a number @return {number} its part after the point, in [0, 1) */
+const frac = (v) => v - Math.floor(v)
+
+/**
+ * (Job 292) Draws a note's picture (installed as the root's _drawCachedSceneCanvas, Konva 10.7.1):
+ * the whole bitmap 1 : 1 onto its device pixels. Konva's own draws it at the cache's size, which
+ * rounds a size · ratio that is not whole and so stretches the bitmap by a fraction of a pixel.
+ *
+ * @this {object} the note's root group (cached)
+ * @param {object} context Konva.Context of the layer
+ */
+function drawPicture(context) {
+	const cache = this._getCanvasCache()
+	const scene = cache.scene
+	const cv = scene._canvas
+	context.save()
+	context._applyOpacity(this)
+	context._applyGlobalCompositeOperation(this)
+	context.translate(cache.x, cache.y)
+	context.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, cv.width / scene.pixelRatio, cv.height / scene.pixelRatio)
+	context.restore()
+}
+
 export class KonvaRenderer {
 	#container
 	#model
@@ -500,6 +561,9 @@ export class KonvaRenderer {
 	#overlay = null
 	#active = null
 	#ui = null
+	/** (job 363) the label groups of the static layer's and the activeGroup's entries, attached only while drawing */
+	#labelsStatic = null
+	#labelsActive = null
 	#w = 0
 	#h = 0
 	/** overscan of the stage (CSS px per side) and its size @type {import('./Camera.js').Overscan} */
@@ -550,6 +614,8 @@ export class KonvaRenderer {
 	/** (job 271) the frame around the current search hit, and its item */
 	#hit = null
 	#hitId = null
+	/** (job 360) the marks of "Check diagram": {id, rect, text} */
+	#checkMarks = []
 	/** snap guide lines of a local drag or resize (uiGroup) */
 	#guides = []
 	/** gap marker lines of a local drag (uiGroup) */
@@ -623,14 +689,16 @@ export class KonvaRenderer {
 	#tagFilter = null
 	/** (job 273) the pen strokes the running eraser path touched: hidden until it ends @type {Set<string>|null} */
 	#erasing = null
+	/** (job 292) note pictures: on, the entries holding one (id → entry), their device px, pictures drawn */
+	#pics = { on: true, held: new Map(), px: 0, builds: 0, cam: null, paced: 0, slowest: 0, pending: false }
 
 	/**
 	 * @param {HTMLElement} container element the stage is mounted in
 	 * @param {import('../model/SceneModel.js').SceneModel} model scene model
-	 * @param {{shadows?:boolean, mode?:string}} [opts] note shadows on/off; (job 151) the scene's mode
-	 *   (missing = 'edit'; any other mode paints no lock symbols)
+	 * @param {{shadows?:boolean, mode?:string, notePictures?:boolean}} [opts] note shadows on/off; (job 151) the scene's mode
+	 *   (missing = 'edit'; any other mode paints no lock symbols); (job 292) notes as pictures (default on)
 	 */
-	constructor(container, model, { shadows = true, mode = 'edit' } = {}) {
+	constructor(container, model, { shadows = true, mode = 'edit', notePictures = true } = {}) {
 		this.#container = container
 		this.#model = model
 		// job 173: measureCell, the text height of a table cell (nodes/table.js)
@@ -639,6 +707,17 @@ export class KonvaRenderer {
 		// job 243: measureTitle, the width of a frame title (nodes/frame.js, its tab)
 		this.#ctx = { Group: Konva.Group, Rect, Text, Shape: Konva.Shape, Line, shadows: shadows !== false, measureCell: this.measureCellHeight.bind(this), measureNode: this.measureNodeText.bind(this), measureTitle: this.measureTitleWidth.bind(this), tags: new Map() }
 		this.#edit = mode === 'edit'
+		this.#pics.on = notePictures !== false
+	}
+
+	/**
+	 * (Job 292) Notes as pictures on or off (the scene lab's A/B); both layers draw again.
+	 *
+	 * @param {boolean} on pictures on
+	 */
+	setNotePictures(on) {
+		this.#pics.on = on === true
+		if (this.#stage) this.#invalidate(true, true)
 	}
 
 	/**
@@ -673,6 +752,8 @@ export class KonvaRenderer {
 		this.#ui = new Konva.Group({ listening: false })
 		this.#overlay.add(this.#active, this.#ui)
 		this.#stage.add(this.#static, this.#overlay)
+		this.#labelsStatic = new Konva.Group({ listening: false, name: 'knorke-labels' })
+		this.#labelsActive = new Konva.Group({ listening: false, name: 'knorke-labels' })
 		this.#static.on('draw', () => { this.#draws.static++ })
 		this.#overlay.on('draw', () => {
 			this.#draws.overlay++
@@ -715,7 +796,7 @@ export class KonvaRenderer {
 		if (this.#base !== null) {
 			const c = { ...this.#shown }
 			this.#applyCamera(c.x, c.y, c.scale)
-			this.#drawNow()
+			this.#drawNow(true)
 			this.#base = c
 			this.#setTransform(null)
 			return
@@ -732,11 +813,18 @@ export class KonvaRenderer {
 		this.#hostOverflow = ''
 		this.#stage?.destroy()
 		this.#stage = null
+		for (const e of this.#entries.values()) e.labels?.destroy()
+		this.#labelsStatic?.destroy()
+		this.#labelsActive?.destroy()
+		this.#labelsStatic = null
+		this.#labelsActive = null
 		this.#entries.clear()
 		this.#attached.clear()
 		this.#dragging.clear()
 		this.#previews.clear()
 		this.#scaleIds.clear()
+		this.#pics.held.clear()
+		this.#pics.px = 0
 		this.#sel = []
 		this.#groupSel = []
 		this.#handles = { list: [], outline: null, nodes: new Map(), outlineNode: null, placed: null, touch: false }
@@ -824,7 +912,7 @@ export class KonvaRenderer {
 	 */
 	endGesture(c1) {
 		this.#applyCamera(c1.x, c1.y, c1.scale)
-		this.#drawNow()
+		this.#drawNow(true)
 		this.#setTransform(null)
 		this.#base = null
 		this.contentEl.style.willChange = ''
@@ -891,14 +979,23 @@ export class KonvaRenderer {
 
 	/** Draws dirty layers (called once per animation frame, never during a CSS gesture). */
 	flushDraws() {
+		// (job 292) pictures left by an earlier draw: made now, without a draw (the note looks the
+		// same drawn live); the next draw of the static layer places them
+		if (!this.#dirty.static && !this.#dirty.overlay) {
+			if (this.#pics.pending) this.#syncPictures()
+			return
+		}
+		const again = this.#syncPictures()
 		if (this.#dirty.static) {
 			this.#dirty.static = false
-			this.#static.draw()
+			this.#drawStatic()
 		}
 		if (this.#dirty.overlay) {
 			this.#dirty.overlay = false
-			this.#overlay.draw()
+			this.#drawOverlay()
 		}
+		// (job 292) the frame at rest draws the pictures of this one again exactly
+		if (again) this.#dirty.static = true
 	}
 
 	/** (Job 203) A picture of an own shape was decoded: both layers draw again (the coarse painting too). */
@@ -906,9 +1003,9 @@ export class KonvaRenderer {
 		if (this.#stage) this.#invalidate(true, this.#overlayNonEmpty())
 	}
 
-	/** @return {boolean} true when a layer waits for a draw */
+	/** @return {boolean} true when a layer waits for a draw or (job 292) note pictures wait to be made */
 	hasDirty() {
-		return this.#dirty.static || this.#dirty.overlay
+		return this.#dirty.static || this.#dirty.overlay || this.#pics.pending
 	}
 
 	// ------------------------------------------------------------ tags (job 191)
@@ -1017,6 +1114,7 @@ export class KonvaRenderer {
 			if (this.#attached.has(id)) touchStatic = true
 			if (this.#dragging.has(id) || this.#previews.has(id)) touchOverlay = true
 			e.root.destroy()
+			e.labels?.destroy()
 			this.#entries.delete(id)
 			this.#attached.delete(id)
 			this.#dragging.delete(id)
@@ -1039,6 +1137,14 @@ export class KonvaRenderer {
 			}
 			this.#refresh(id, e, fields)
 			if (fields.has('z') || fields.has('type')) reorder.push(id)
+			// (job 290) frames in frames lie in tree order: a frame that changes its
+			// parent or its z takes the frames inside it along
+			if ((fields.has('z') || fields.has('parent')) && typeInfo(this.#model.get(id)?.t).container) {
+				reorder.push(id)
+				for (const d of this.#model.descendantsOf(id)) {
+					if (typeInfo(this.#model.get(d)?.t).container) reorder.push(d)
+				}
+			}
 			if (this.#attached.has(id)) touchStatic = true
 			else touchOverlay = true
 		}
@@ -1053,12 +1159,10 @@ export class KonvaRenderer {
 			if (this.#attached.has(id)) touchStatic = true
 			else touchOverlay = true
 		}
-		for (const id of reorder) {
-			if (!this.#attached.has(id)) continue
-			const e = this.#entries.get(id)
-			e.root.remove()
-			this.#insertInOrder(id, e.root)
-		}
+		// all out first, so each binary insert searches a sorted layer
+		const moved = [...new Set(reorder)].filter((id) => this.#attached.has(id) && this.#entries.has(id))
+		for (const id of moved) this.#entries.get(id).root.remove()
+		for (const id of moved) this.#insertInOrder(id, this.#entries.get(id).root)
 		// the LOD-2 paint order follows the set and the stacking order
 		if (summary.added.length > 0 || summary.removed.length > 0 || summary.reordered) this.#coarse.order = null
 		// LOD 2 paints every item in view from the model: any change may show
@@ -1084,11 +1188,15 @@ export class KonvaRenderer {
 	reset() {
 		this.#static.destroyChildren()
 		this.#active.destroyChildren()
+		for (const e of this.#entries.values()) e.labels?.destroy()
 		this.#entries.clear()
 		this.#attached.clear()
 		this.#dragging.clear()
 		this.#previews.clear()
 		this.#scaleIds.clear()
+		this.#pics.held.clear()
+		this.#pics.px = 0
+		this.#pics.cam = null
 		this.#clearUi()
 		// destroyChildren took the LOD-2 node along; a new board needs a new paint order
 		this.#coarse.node = null
@@ -1701,7 +1809,8 @@ export class KonvaRenderer {
 		const m = hasMarks(attrs.text) ? this.#richMeasure() : null
 		if (m) {
 			// job 279: the lines of the rich shape
-			return richLayout(null, m, { ...attrs, ...SHAPE_TEXT_LAYOUT }).lines.map((l) => l.w)
+			// job 289: a list line of centred text starts at the left edge
+			return blockWidths(richLayout(null, m, { ...attrs, ...SHAPE_TEXT_LAYOUT }), attrs.width, attrs.align)
 		}
 		this.#shapeMeasurer.setAttrs(attrs)
 		return this.#shapeMeasurer.textArr.map((l) => l.width)
@@ -1774,7 +1883,8 @@ export class KonvaRenderer {
 	/**
 	 * (Job 178, 200) The nodes of an export, added to root: per id in the
 	 * given (stacking) order a node built at LOD 0 with its text shown,
-	 * placed at the model's box (a connector at its export route), then ONE
+	 * placed at the model's box (a connector at its export route), (job 363)
+	 * then their label groups in the same order (ids label-<id>), then ONE
 	 * shape that paints job.plan's reaction rows and vote badges
 	 * (EXPORT_BADGE_SCALE), when there are any.
 	 *
@@ -1784,6 +1894,7 @@ export class KonvaRenderer {
 	 */
 	#exportNodes(job, root) {
 		const out = []
+		const labels = []
 		for (const id of job.ids) {
 			const it = this.#model.get(id)
 			if (!it) continue
@@ -1795,6 +1906,12 @@ export class KonvaRenderer {
 			else place(e, box)
 			root.add(e.root)
 			out.push({ id, node: e.root })
+			if (e.labels?.hasChildren()) labels.push({ id: `label-${id}`, node: e.labels })
+		}
+		// job 363: the labels above every item, in the same order
+		for (const l of labels) {
+			root.add(l.node)
+			out.push(l)
 		}
 		const plan = job.plan
 		if (plan && (plan.reactions.length > 0 || (plan.badges && plan.badges.items.length > 0))) {
@@ -2428,6 +2545,41 @@ export class KonvaRenderer {
 		this.#invalidate(false, true)
 	}
 
+	/**
+	 * (Job 360) The marks of "Check diagram" (uiGroup, overlay only, never
+	 * hit or exported): a dot on the top right corner of each item, red "!"
+	 * for an error, yellow "i" for a hint; it follows its item and hides
+	 * while the item is gone. null or [] removes them.
+	 *
+	 * @param {{id: string, grade: string}[]|null} list the marks
+	 */
+	setCheckMarks(list) {
+		for (const m of this.#checkMarks) {
+			m.rect.destroy()
+			m.text.destroy()
+		}
+		this.#checkMarks = []
+		if (this.#ui && Array.isArray(list)) {
+			for (const { id, grade } of list) {
+				const error = grade === 'error'
+				const rect = new Rect({ listening: false, perfectDrawEnabled: false, fill: error ? CHECK_ERROR_COLOR : CHECK_HINT_COLOR, name: 'knorke-check-mark' })
+				const text = new Text({
+					listening: false, perfectDrawEnabled: false, text: error ? '!' : 'i', fill: error ? '#ffffff' : '#191b1d',
+					align: 'center', verticalAlign: 'middle', fontStyle: 'bold', fontFamily: FONT_FAMILY,
+				})
+				this.#ui.add(rect, text)
+				this.#checkMarks.push({ id, rect, text, shown: true })
+			}
+			this.#placeUi()
+		}
+		this.#invalidate(false, true)
+	}
+
+	/** @return {string[]} (job 360) the items a check mark is shown at */
+	checkMarks() {
+		return this.#checkMarks.filter((m) => m.shown).map((m) => m.id)
+	}
+
 	/** @return {string|null} (job 271) the item the search frame is drawn around */
 	searchHit() {
 		return this.#hitId
@@ -2586,6 +2738,8 @@ export class KonvaRenderer {
 			visible: this.#visibleCount,
 			draws: { ...this.#draws },
 			overscan: { ...this.#ov },
+			// job 292
+			notePictures: { count: this.#pics.held.size, px: this.#pics.px, builds: this.#pics.builds, paced: this.#pics.paced, slowest: Math.round(10 * this.#pics.slowest) / 10 },
 			// job 191
 			tags: this.#tagStats(),
 			tagFilter: this.#tagFilter === null
@@ -2734,18 +2888,206 @@ export class KonvaRenderer {
 		if (overlayLayer) this.#dirty.overlay = true
 	}
 
+	/**
+	 * (Job 292) Frees the note pictures that no longer hold and draws the
+	 * missing ones of the static layer (see the header). Runs right before a
+	 * layer draws, at the camera that draw shows.
+	 *
+	 * @param {boolean} [final] the camera comes to rest with this draw (as at rest)
+	 * @return {boolean} the camera moved and a held picture is not exact: the caller marks the
+	 *   static layer after its draw, so the next frame (at rest) makes it exact. Pictures the time
+	 *   of this draw left out set #pics.pending (made by flushDraws in the next frames)
+	 */
+	#syncPictures(final = false) {
+		const P = this.#pics
+		P.pending = false
+		if (!this.#stage) return false
+		const cam = this.#cam
+		const k = cam.scale * Konva.pixelRatio
+		// at rest: the camera of the last draw; then every picture is made exact (ratio k, on the pixel grid)
+		const rest = final || (P.cam !== null && P.cam.x === cam.x && P.cam.y === cam.y && P.cam.scale === cam.scale)
+		// zooming in, a new picture gets room (PICTURE_ZOOM_ROOM) before it would be enlarged
+		const room = !rest && P.cam !== null && cam.scale > P.cam.scale ? PICTURE_ZOOM_ROOM : 1
+		P.cam = { ...cam }
+		const want = P.on && this.#ctx.shadows && this.#lod < 2
+		for (const [id, e] of P.held) {
+			const live = this.#entries.get(id) === e && this.#isLive(id)
+			if (want && live && e.lod === 0 && !e.picDirty && this.#pictureHolds(e, k, rest)) continue
+			this.#dropPicture(id, e)
+		}
+		if (!want) return false
+		// new pictures for at most PICTURE_FRAME_MS (the first always): the notes left draw live
+		// and get theirs in the next frames (pending: flushDraws makes them without a draw)
+		const t0 = performance.now()
+		let made = 0
+		let left = false
+		for (const id of this.#attached) {
+			const e = this.#entries.get(id)
+			if (!e || e.type !== 'sticky' || e.lod !== 0 || e.pic) continue
+			if (made > 0 && performance.now() - t0 >= PICTURE_FRAME_MS) {
+				left = true
+				break
+			}
+			this.#makePicture(id, e, rest ? k : pictureRatio(room * k))
+			made++
+		}
+		if (made > 0) P.slowest = Math.max(P.slowest, performance.now() - t0)
+		if (left) {
+			P.paced++
+			P.pending = true
+		}
+		// while the camera moves a picture may be shrunk or off the pixel grid: the next frame, at
+		// rest, draws each such picture again exactly (the caller marks the static layer after its draw)
+		if (rest) return false
+		for (const e of P.held.values()) {
+			if (!this.#pictureHolds(e, k, true)) return true
+		}
+		return false
+	}
+
+	/**
+	 * (Job 292) Draws the picture of a note at ratio r, its frame moved so that it starts on a
+	 * whole device pixel (the note's sub-pixel position is in the picture); nothing for a
+	 * turned or faded note (they draw live), past PICTURE_MAX_SIDE or the budget.
+	 *
+	 * @param {string} id item id
+	 * @param {object} e its entry
+	 * @param {number} r picture ratio
+	 */
+	#makePicture(id, e, r) {
+		const P = this.#pics
+		if ((e.root.getAttr('rotation') || 0) !== 0 || e.root.opacity() !== 1) return
+		const body = e.parts.body
+		const f = pictureFrame(body.width(), body.height(), r)
+		if (!f || !fitsBudget(P.px, f.px)) return
+		const g = this.#pixelGrid(e)
+		if (!g) return
+		// the frame starts on a whole device pixel: the note's sub-pixel position is drawn into the picture
+		e.root.cache({ x: f.x - frac(g.k * f.x + g.dx) / g.k, y: f.y - frac(g.k * f.y + g.dy) / g.k, width: f.width + 1, height: f.height + 1, pixelRatio: r })
+		if (!e.root.isCached()) return
+		e.root._drawCachedSceneCanvas = drawPicture
+		e.picDirty = false
+		e.pic = { r, px: f.px, w: body.width(), h: body.height(), exact: r === g.k, k: g.k, fx: frac(g.dx), fy: frac(g.dy) }
+		P.held.set(id, e)
+		P.px += f.px
+		P.builds++
+	}
+
+	/**
+	 * @param {object} e a note entry
+	 * @return {{k:number, dx:number, dy:number}|null} its sharpness (device px per world unit) and the
+	 *   device position of its origin; null when its transform turns or skews it
+	 */
+	#pixelGrid(e) {
+		const m = e.root.getAbsoluteTransform().getMatrix()
+		if (m[1] !== 0 || m[2] !== 0 || m[0] !== m[3] || !(m[0] > 0)) return null
+		const pr = Konva.pixelRatio
+		return { k: m[0] * pr, dx: m[4] * pr, dy: m[5] * pr }
+	}
+
+	/**
+	 * @param {string} id item id
+	 * @param {object} e its entry, holding a picture
+	 */
+	#dropPicture(id, e) {
+		const P = this.#pics
+		e.root.clearCache()
+		P.px -= e.pic.px
+		e.pic = null
+		P.held.delete(id)
+	}
+
+	/**
+	 * @param {string} id item id
+	 * @return {boolean} (job 292) the note is drawn from its picture now
+	 */
+	hasNotePicture(id) {
+		return this.#pics.held.has(id)
+	}
+
+	/**
+	 * @param {object} e a note entry with a picture
+	 * @param {number} k sharpness of the camera now
+	 * @param {boolean} rest the camera is at rest
+	 * @return {boolean} the picture still holds: its size, the note not turned nor faded, and at rest
+	 *   exact (the same sharpness and sub-pixel position), while the camera moves sharp enough
+	 *   (never enlarged, shrunk at most by PICTURE_MOVING_SHRINK)
+	 */
+	#pictureHolds(e, k, rest) {
+		const p = e.pic
+		const body = e.parts.body
+		if ((e.root.getAttr('rotation') || 0) !== 0 || e.root.opacity() !== 1 || p.w !== body.width() || p.h !== body.height()) return false
+		const g = this.#pixelGrid(e)
+		if (!g) return false
+		// moving: never enlarged, shrunk at most by PICTURE_MOVING_SHRINK
+		if (!rest) return g.k <= p.r && PICTURE_MOVING_SHRINK * g.k > p.r
+		return p.exact && g.k === p.k && Math.abs(frac(g.dx) - p.fx) < 1e-6 && Math.abs(frac(g.dy) - p.fy) < 1e-6
+	}
+
+	/**
+	 * (Job 363) Fills group with the label groups of the entries whose roots are children of
+	 * parent, in their order (refilled only when that list changed), and appends it to parent as
+	 * its last child: every label lies above every item of parent. The caller takes it off again
+	 * after the draw, so parent's children stay the entry roots.
+	 *
+	 * @param {object} parent the static layer or the activeGroup
+	 * @param {object} group its label group
+	 */
+	#attachLabels(parent, group) {
+		const want = []
+		for (const n of parent.children) {
+			const e = this.#entries.get(kidOf(n))
+			if (e && e.root === n && e.labels?.hasChildren()) want.push(e.labels)
+		}
+		const have = group.children
+		let same = have.length === want.length
+		for (let i = 0; same && i < want.length; i++) same = have[i] === want[i]
+		if (!same) {
+			group.removeChildren()
+			if (want.length) group.add(...want)
+		}
+		if (want.length) parent.add(group)
+	}
+
+	/** (Job 363) Draws the static layer with its labels above its items. */
+	#drawStatic() {
+		this.#attachLabels(this.#static, this.#labelsStatic)
+		try {
+			this.#static.draw()
+		} finally {
+			this.#labelsStatic.remove()
+		}
+	}
+
+	/** (Job 363) Draws the overlay with the activeGroup's labels above its items, below the uiGroup. */
+	#drawOverlay() {
+		this.#attachLabels(this.#active, this.#labelsActive)
+		try {
+			this.#overlay.draw()
+		} finally {
+			this.#labelsActive.remove()
+		}
+	}
+
 	#overlayNonEmpty() {
 		return this.#active.hasChildren() || this.#ui.hasChildren()
 	}
 
-	/** Synchronous draw of the static layer and the overlay when it has content or changed. */
-	#drawNow() {
+	/**
+	 * Synchronous draw of the static layer and the overlay when it has content or changed.
+	 *
+	 * @param {boolean} [final] (job 292) the camera comes to rest with this draw (end of a gesture,
+	 *   a resize): the note pictures are made exact at once
+	 */
+	#drawNow(final = false) {
+		const again = this.#syncPictures(final)
 		this.#dirty.static = false
-		this.#static.draw()
+		this.#drawStatic()
 		if (this.#overlayNonEmpty() || this.#dirty.overlay) {
 			this.#dirty.overlay = false
-			this.#overlay.draw()
+			this.#drawOverlay()
 		}
+		if (again) this.#dirty.static = true
 	}
 
 	#setTransform(css) {
@@ -2972,6 +3314,7 @@ export class KonvaRenderer {
 			const parent = e.root.getParent()
 			const index = parent ? e.root.index : -1
 			e.root.destroy()
+			e.labels?.destroy()
 			this.#entries.delete(id)
 			this.#scaleIds.delete(id)
 			const fresh = this.#ensure(id)
@@ -3202,6 +3545,7 @@ export class KonvaRenderer {
 		this.#hit?.destroy()
 		this.#hit = null
 		this.#hitId = null
+		this.setCheckMarks(null)
 		this.setConnectPreview(null)
 		this.setSnapGuides(null)
 		this.setGapMarkers(null)
@@ -3261,6 +3605,26 @@ export class KonvaRenderer {
 			const a = box(this.#hitId)
 			const g = SEARCH_HIT_GAP_PX / (scale > 0 ? scale : 1)
 			changed = this.#placeOutline(this.#hit, a ? { ...a, x: a.x - g, y: a.y - g, w: a.w + 2 * g, h: a.h + 2 * g } : null) || changed
+		}
+		// (job 360) the check marks, CHECK_MARK_PX on the top right corner at every zoom
+		const d = CHECK_MARK_PX / (scale > 0 ? scale : 1)
+		for (const m of this.#checkMarks) {
+			const a = box(m.id)
+			const was = m.rect.x() + ',' + m.rect.y() + ',' + m.rect.width() + ',' + m.shown
+			// detached while the item is gone (no hiding: guards.test)
+			if (!a && m.shown) {
+				m.rect.remove()
+				m.text.remove()
+			} else if (a && !m.shown) {
+				this.#ui.add(m.rect, m.text)
+			}
+			m.shown = !!a
+			if (a) {
+				const at = { x: a.x + a.w - d / 2, y: a.y - d / 2, width: d, height: d }
+				m.rect.setAttrs({ ...at, cornerRadius: d / 2 })
+				m.text.setAttrs({ ...at, fontSize: d * 0.7 })
+			}
+			changed = changed || was !== m.rect.x() + ',' + m.rect.y() + ',' + m.rect.width() + ',' + m.shown
 		}
 		const T = this.#titleHint
 		if (T.node) {

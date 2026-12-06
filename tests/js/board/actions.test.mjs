@@ -66,18 +66,22 @@ test('create sticky inside a frame: parent = frame, coordinates relative', () =>
 	assert.equal(r2.ops[0].p.w, 800)
 })
 
-test('create frame from a rect adopts the top-level non-container items completely inside', () => {
+test('create frame from a rect adopts the top-level items completely inside, (job 290) frames too', () => {
 	const m = new FakeModel([
 		sticky(A, { x: 110, y: 120 }),
 		sticky(B, { x: 950, y: 120 }), // partly outside
-		frame(F2, { x: 150, y: 150, w: 100, h: 100 }), // a container: never adopted
-		sticky(C, { x: 10, y: 10, parent: F2 }), // not top-level
+		frame(F2, { x: 150, y: 150, w: 100, h: 100 }), // job 290: a frame lies in the new frame too
+		sticky(C, { x: 10, y: 10, parent: F2 }), // not top-level: stays in F2
 	])
 	const r = createItem(m, { t: 'frame', at: { x: 0, y: 0 }, rect: { x: 100, y: 100, w: 1000, h: 600 } }, () => F)
 	assert.equal(r.ops[0].o, 'put')
 	assert.deepEqual({ x: r.ops[0].p.x, y: r.ops[0].p.y, w: r.ops[0].p.w, h: r.ops[0].p.h }, { x: 100, y: 100, w: 1000, h: 600 })
-	assert.deepEqual(r.ops.slice(1), [{ o: 'patch', id: A, p: { x: 10, y: 20, parent: F } }])
-	assert.deepEqual(r.inverse, [{ o: 'patch', id: A, p: { x: 110, y: 120, parent: null } }, { o: 'remove', id: F }])
+	const byId = new Map(r.ops.slice(1).map((op) => [op.id, op]))
+	assert.equal(r.ops.length, 3)
+	assert.deepEqual(byId.get(A), { o: 'patch', id: A, p: { x: 10, y: 20, parent: F } })
+	assert.deepEqual(byId.get(F2), { o: 'patch', id: F2, p: { x: 50, y: 50, parent: F } })
+	assert.deepEqual(r.inverse.at(-1), { o: 'remove', id: F })
+	assert.deepEqual(r.inverse.find((op) => op.id === A), { o: 'patch', id: A, p: { x: 110, y: 120, parent: null } })
 	assertPlacementGroups([...r.ops, ...r.inverse])
 })
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 /*
- * Store screenshots (factory job 132, docs/ENTWICKLUNG.md §11 "Hochladen"):
+ * Store screenshots (factory job 132; store releases: docs/ENTWICKLUNG.md §11):
  * appinfo/info.xml points with fixed https addresses at docs/screenshots/ on
  * main of the public repository hotochan123/nextcloud-knorke; the image files
  * live in this repository under exactly that path.

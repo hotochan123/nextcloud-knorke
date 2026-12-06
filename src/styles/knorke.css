@@ -835,6 +835,20 @@ button.knorke-toolpop__tile--swatch {
 	gap: 4px;
 }
 
+/* job 291: the start date of a timeline (44 px high for a finger) */
+.knorke-contextbar__date {
+	min-height: 44px;
+	min-width: 11em;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0 8px;
+	border: 1px solid var(--color-border-maxcontrast);
+	border-radius: var(--border-radius-element, 8px);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font: inherit;
+}
+
 .knorke-contextbar__label {
 	margin-inline-end: 4px;
 	font-size: 13px;
@@ -1055,6 +1069,11 @@ button.knorke-contextbar__filteritem:hover {
 	opacity: var(--opacity-disabled, 0.5);
 }
 
+/* Job 341: a greyed "Change with AI" (too many shapes, locked parts), its hint in the title. */
+.button-vue.knorke-contextbar__aichange[aria-disabled='true'] {
+	opacity: var(--opacity-disabled, 0.5);
+}
+
 /* Native buttons: Nextcloud's global button rule has a higher specificity. */
 button.knorke-swatch {
 	width: 24px !important;
@@ -1140,6 +1159,12 @@ input.knorke-colorpicker__input {
 input.knorke-colorpicker__input:focus-visible {
 	outline: 2px solid transparent !important;
 	box-shadow: var(--k-focus-ring) !important;
+}
+
+/* job 509: an invalid date of a chronology after Enter: red edge until the next input */
+input.knorke-contextbar__date[aria-invalid='true'] {
+	border-color: var(--knorke-error-text) !important;
+	box-shadow: 0 0 0 1px var(--knorke-error-text) !important;
 }
 
 /* an invalid code after Enter: red edge until the next input */
@@ -4579,6 +4604,12 @@ fieldset.knorke-admin__lang > legend {
 	color: var(--color-text-maxcontrast);
 }
 
+/* (audit) what "Check content" found: item count and links as plain text */
+.knorke-admin-templates__inspect {
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
 .knorke-admin-templates__field {
 	box-sizing: border-box;
 	width: 100%;
@@ -5953,6 +5984,16 @@ button.knorke-comment__action:focus-visible {
 	margin-bottom: 12px;
 }
 
+/* (job 340) the tick "Lanes per role" of a flowchart */
+.knorke-aidialog__lanes {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	margin: -4px 0 8px;
+	cursor: pointer;
+}
+
 .knorke-aidialog__field textarea {
 	box-sizing: border-box;
 	width: 100%;
@@ -5965,6 +6006,34 @@ button.knorke-comment__action:focus-visible {
 	font-size: 12px;
 	color: var(--color-text-maxcontrast);
 	text-align: end;
+}
+
+/* job 364: the AI's question back and the sentence of what it understood */
+.knorke-aidialog__question {
+	margin-top: 12px;
+}
+
+.knorke-aidialog__asks,
+.knorke-aidialog__understood {
+	margin: 8px 0;
+	overflow-wrap: anywhere;
+}
+
+.knorke-aidialog__question .knorke-aidialog__field span {
+	display: block;
+	margin-bottom: 4px;
+	color: var(--color-text-maxcontrast);
+}
+
+.knorke-aidialog__understood {
+	font-style: italic;
+}
+
+/* job 357: what to look at before Apply in "Change with AI" */
+.knorke-aidialog__warnings p {
+	margin: 8px 0 0;
+	color: var(--color-warning-text, var(--color-main-text));
+	overflow-wrap: anywhere;
 }
 
 .knorke-aidialog__working {
@@ -6007,6 +6076,10 @@ button.knorke-comment__action:focus-visible {
 	.knorke-aidialog__shapes button.knorke-chip {
 		height: var(--knorke-touch) !important;
 		padding: 0 16px !important;
+	}
+
+	.knorke-aidialog__lanes {
+		min-height: var(--knorke-touch);
 	}
 
 	/* round 2: the window's actions and its close button finger-sized too */
@@ -6284,6 +6357,15 @@ button.knorke-comment__action:focus-visible {
 	margin-bottom: 20px;
 }
 
+/* (job 290) a frame inside a frame: a sub-heading, indented by its depth */
+.knorke-outline__section--inner {
+	padding-inline-start: calc(var(--knorke-outline-depth, 1) * 16px);
+}
+
+.knorke-outline__section--inner .knorke-outline__frame {
+	font-size: 15px;
+}
+
 .knorke-outline__frame {
 	margin: 0 0 4px;
 	font-size: 17px;
@@ -6375,4 +6457,306 @@ button.knorke-outline__item::before {
 .knorke-board--outline .knorke-reactnames,
 .knorke-board--outline .knorke-start {
 	display: none !important;
+}
+
+/* Factory job 287: the read-only view of a saved state (board history) */
+.knorke-banner--history {
+	flex-wrap: wrap;
+	max-width: 100%;
+}
+
+.knorke-banner--history .button-vue {
+	min-height: var(--knorke-touch) !important;
+}
+
+/* the banner text colour (.knorke-banner .button-vue) must not reach the
+   primary button: "Back to board" keeps Nextcloud's text on primary */
+.knorke-banner--history .button-vue--primary {
+	color: var(--color-primary-element-text) !important;
+}
+
+/* Job 360: the panel of "Check diagram", on the right like the comments; narrow: a sheet at the bottom */
+.knorke-check {
+	position: absolute;
+	top: calc(var(--knorke-gap) * 2 + var(--knorke-bar-h));
+	inset-inline-end: var(--knorke-gap);
+	z-index: 45;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	box-sizing: border-box;
+	width: min(var(--k-panel-w), calc(100% - 2 * var(--knorke-gap)));
+	max-height: calc(100% - 4 * var(--knorke-gap) - 2 * var(--knorke-bar-h));
+	padding: 8px;
+	color: var(--knorke-text);
+	background: var(--knorke-surface);
+	border-radius: var(--border-radius-large, 10px);
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+}
+
+.knorke-check--sheet {
+	position: fixed;
+	top: auto;
+	inset-inline: 0;
+	bottom: 0;
+	z-index: 70;
+	width: auto;
+	max-height: 45vh;
+	border-radius: var(--border-radius-large, 10px) var(--border-radius-large, 10px) 0 0;
+}
+
+.knorke-check__head {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.knorke-check__title {
+	display: flex !important;
+	flex: 1 1 auto;
+	flex-direction: column;
+	align-items: flex-start !important;
+	min-height: 44px;
+	margin: 0 !important;
+	padding: 4px 8px !important;
+	color: var(--knorke-text) !important;
+	text-align: start;
+	background: none !important;
+	border: none !important;
+}
+
+.knorke-check__summary {
+	color: var(--color-text-maxcontrast);
+	font-size: 13px;
+}
+
+.knorke-check__list {
+	flex: 1 1 auto;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.knorke-check__entry {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 8px;
+	width: 100%;
+	min-height: 44px;
+	margin: 0 0 4px !important;
+	padding: 8px !important;
+	color: var(--knorke-text) !important;
+	font-weight: normal !important;
+	text-align: start;
+	background: none !important;
+	border: 1px solid var(--knorke-border) !important;
+	border-radius: var(--border-radius, 6px) !important;
+	cursor: pointer;
+}
+
+.knorke-check__entry:hover {
+	background: var(--knorke-hover) !important;
+}
+
+/* (round 2) "Check again" and × of the head: 44 px under a finger */
+@media (pointer: coarse) {
+	.knorke-check__head .button-vue {
+		min-width: var(--knorke-touch) !important;
+		min-height: var(--knorke-touch) !important;
+	}
+}
+
+button.knorke-check__entry:focus-visible,
+button.knorke-check__title:focus-visible {
+	background: var(--knorke-hover) !important;
+	outline: 2px solid transparent !important;
+	box-shadow: var(--k-focus-ring) !important;
+}
+
+.knorke-check__dot {
+	flex: 0 0 auto;
+	width: 18px;
+	height: 18px;
+	color: #fff;
+	font-weight: bold;
+	font-size: 12px;
+	line-height: 18px;
+	text-align: center;
+	background: #c62828;
+	border-radius: 50%;
+}
+
+.knorke-check__entry--hint .knorke-check__dot {
+	color: #191b1d;
+	background: #f2c94c;
+}
+
+.knorke-check__text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.knorke-check__names {
+	color: var(--color-text-maxcontrast);
+	font-size: 13px;
+}
+
+.knorke-check__note {
+	margin: 0;
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+}
+
+/* factory job 361: the window "Process text" and the comparison after "Generate with AI" */
+.knorke-ptext__hint {
+	margin: 0 0 8px;
+	color: var(--color-text-maxcontrast);
+}
+
+.knorke-aidialog__field textarea.knorke-ptext__input,
+.knorke-ptext__text {
+	font-family: var(--font-face-monospace, monospace);
+	font-size: 14px;
+	line-height: 1.45;
+	tab-size: 2;
+}
+
+.knorke-aidialog__field textarea.knorke-ptext__input {
+	min-height: 220px;
+	white-space: pre;
+	overflow: auto;
+}
+
+.knorke-ptext__compare {
+	margin-top: 12px;
+}
+
+.knorke-ptext__cols {
+	display: flex;
+	gap: 12px;
+}
+
+.knorke-ptext__col {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.knorke-ptext__head {
+	margin: 0 0 4px;
+	font-size: 14px;
+	font-weight: bold;
+}
+
+.knorke-ptext__prose,
+.knorke-ptext__text {
+	margin: 0;
+	padding: 8px;
+	max-height: 240px;
+	overflow: auto;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.knorke-ptext__summary {
+	margin: 8px 0 0;
+	font-weight: bold;
+}
+
+.knorke-ptext__findings {
+	margin: 4px 0 0;
+	padding-left: 20px;
+	list-style: disc;
+}
+
+.knorke-ptext__findings [data-knorke-check-grade=error] {
+	color: var(--color-error-text, var(--color-error));
+}
+
+.knorke-ptext__note {
+	margin: 8px 0 0;
+	color: var(--color-text-maxcontrast);
+	font-size: 13px;
+}
+
+@media (max-width: 699px) {
+	.knorke-ptext__cols {
+		flex-direction: column;
+	}
+}
+
+/* (job 361 round 1) Copy, note and Files in a row of their own, wrapping: no label is cut */
+.knorke-ptext__tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+/* factory job 370: the AI's text against the original text, and "Change with AI" in the window */
+.knorke-ptext__diff {
+	margin: 8px 0 0;
+	padding: 4px 0;
+	max-height: calc(12 * 1.45em + 8px);
+	overflow: auto;
+	list-style: none;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	font-family: var(--font-face-monospace, monospace);
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+.knorke-ptext__row {
+	display: flex;
+	gap: 8px;
+	padding: 0 8px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--color-main-text);
+}
+
+.knorke-ptext__sign {
+	flex: 0 0 1ch;
+	font-weight: bold;
+}
+
+.knorke-ptext__row--new {
+	background: var(--knorke-success);
+	color: var(--knorke-success-text);
+}
+
+.knorke-ptext__row--removed {
+	background: var(--knorke-error);
+	color: var(--knorke-error-text);
+}
+
+.knorke-ptext__row--error {
+	outline: 2px solid var(--knorke-error-text);
+	outline-offset: -2px;
+	background: var(--knorke-error);
+	color: var(--knorke-error-text);
+}
+
+.knorke-ptext__ai {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.knorke-ptext__ai .knorke-aidialog__field,
+.knorke-ptext__ai .knorke-aidialog__question {
+	align-self: stretch;
+}
+
+.knorke-ptext__ai textarea {
+	min-height: 44px;
 }

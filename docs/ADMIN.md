@@ -54,7 +54,8 @@ private key (PEM); then it names the file and writes no release. The repository 
 an `.htaccess` as a safety net for a checkout inside the web root: on Apache
 (with `mod_alias` and `AllowOverride` for the app folders) it answers 404 for
 `dev/`, `build/`, `tests/`, `src/`, `node_modules/`, `docs/`, `tools/`,
-`.git/`, local `_*.php` scripts and the package and build files. nginx ignores `.htaccess`; there, deploy the runtime folders as above.
+`factory/`, every folder or file whose name starts with a dot (`.git/` and
+the like), local `_*.php` scripts and the package and build files. nginx ignores `.htaccess`; there, deploy the runtime folders as above.
 
 When `<version>` in `appinfo/info.xml` goes up, Nextcloud serves the app only
 after `occ upgrade` – and `occ upgrade` also updates every App Store app, so
@@ -89,6 +90,13 @@ by itself; a closed part says in one line how it is set. Changes to AI and the
 privacy notice are saved together with the save bar at the end, which appears
 only while something changed and stays blocked while an address or the daily
 limit is invalid.
+
+**Checking a template suggestion.** The sketch beside a suggestion is the one
+its author's browser sent and may not match what the template holds. Before
+adopting, press "Check content": Knorke loads the suggestion and shows the
+sketch drawn from its real content, how many items it has and every link in
+its texts (as plain text, at most 20). An adopted template appears in every
+account's template dialog, so adopt only what you have checked.
 
 **Privacy notice for guests.** Administrators set this notice under
 "Administration settings", section "Knorke", part "Privacy notice", and guests
@@ -133,6 +141,12 @@ notice once and again after a change of its text. Board owners switch AI off
 for their board in the share dialog ("Allow AI on this board"). The text of
 the selected items goes to the provider; names, votes, comments, reactions
 and tags do not.
+The switch and the daily limit apply to Knorke only: Nextcloud's task
+processing API (`/ocs/v2.php/taskprocessing/…`, used by the Assistant app
+and other clients) lets every account run text tasks with the same provider
+directly. To limit the use of a paid provider, restrict it in Nextcloud and
+with the provider (for example the quota of the "OpenAI and LocalAI
+integration" app, or a spending limit on the API key).
 ## Load limits, quotas and clean-up
 
 - **Board epoch:** after a database restore, a new epoch (set in maintenance
@@ -176,6 +190,18 @@ and tags do not.
   use the public address of the instance (`occ config:app:set knorke
   public_url --value=https://<public name>`). Without it they use the host of
   the request.
+- **Board history** (states of a board, see FEATURES): stored as files in
+  Knorke's app data folder (`appdata_<instance id>/knorke/history_<board id>/`),
+  no database table. After a change a background job (added at runtime, no
+  entry in `info.xml`) saves at most one automatic state per board and hour;
+  the daily clean-up keeps the automatic states of the last 24 hours, one
+  per day up to 30 days, and deletes the folders of deleted boards. Named
+  states stay until deleted, at most 20 per board. A state holds the whole
+  board as JSON (items, tags, comments, the last finished vote), so a large
+  board needs up to about 70 times its size here.
+  Saving or deleting named states: 30 per 10 minutes per account;
+  "Restore as copy" counts against the limit for new boards
+  (`create_limit`).
 
 ## How it works
 
@@ -197,6 +223,12 @@ titles and metadata travel in the same request.
 
 ### On a board
 
+- **A process text is read back into one pool.** The text of "Process text"
+  names roles (lanes), not pools: a diagram with several pools is written
+  with the lane names only, and inserting that text lays out one pool with
+  all of them. Updating a diagram from its text adds no lanes and keeps the
+  pool's name; data objects, notes and texts of the diagram are not part of
+  the text.
 - **Votes are anonymous, within limits.** Votes are stored only while a
   session is open, under an opaque participant id per board (never a user
   id), and deleted when the session ends; afterwards only the totals exist.
@@ -252,6 +284,24 @@ titles and metadata travel in the same request.
   frame at the very same moment, the lanes fill the frame in proportion until
   the next change, and items in the lanes below may sit by the other person's
   amount off.
+- **Timeline:** a timeline holds at most 30 rows and has no columns or lane
+  groups; its axis reaches from the left end of the frame (it cannot be
+  stretched to the left: set an earlier start date instead). Bars store no
+  date of their own: their dates are read off the axis where they lie, and a
+  change of the start date or the unit moves them so they keep them. Such a
+  change is refused while a locked bar or milestone would have to move. A bar
+  that would get narrower than 10 or wider than 20000 (e.g. a bar of one to
+  three days on a month axis, one of more than 250 days on a day axis) gets
+  that width instead, so its end date changes.
+- **Chronology:** a chronology is at most 100000 wide; what lies further from
+  its start (or back from its right end) than fits sits at the end of the line
+  with its true date on the card. Before year 1 there are only whole years, at
+  most 100 billion; there are no times of day. A period's band is 10 to 20000
+  wide. On a logarithmic line, events after its right end sit at that end.
+  Without a right end of its own, "today" is each viewer's local date.
+- **Frames in frames:** frames nest at most 8 levels deep (counting every
+  item in them); a frame that would lie deeper stays where the drop leaves
+  it, outside the inner frame.
 - **Elbow connectors around items:** a right-angled connector runs around
   at most 32 items on its way; on a very crowded board, or when the items
   around an end leave no gap, it may still cross items. While someone else
@@ -323,11 +373,25 @@ titles and metadata travel in the same request.
   differs).
 - Guests see the display names of signed-in participants (never user IDs or
   e-mail addresses).
-- Not yet: minimap, search within a board, mind maps, images, rich text,
+- Not yet: minimap, pictures as items of their own (only as own shapes),
   activity log, undo across reloads.
 
 ### For administrators
 
+- **Board history needs cron for its automatic states.** The hourly state is
+  a background job; with AJAX cron it is saved only while someone uses the
+  instance. Without a local memory cache (APCu) every write asks the job
+  list once. A state taken while private writing runs leaves out the notes
+  still covered.
+- **Facilitators can keep what was deleted.** The board history keeps up to
+  30 days of states, and the owner and everyone with "Can facilitate" can
+  open them, copy items out of them and "Restore as copy" as a board of
+  their own. Such a copy stays with that account after its share is removed,
+  and it holds items that were deleted from the board since. Give "Can
+  facilitate" only to people who may see the whole board, past content
+  included; an item that must disappear completely has to be deleted and the
+  states that hold it deleted or left to expire (named states stay until
+  deleted).
 - **Write budget and throttles need Redis.** Per board and participant at
   most 60 requests with changes and 2000 changes (including rows the server
   derives, such as the children a frame moves) per 10 seconds; above that the
@@ -402,7 +466,7 @@ titles and metadata travel in the same request.
 - **Updates of the app** need `occ upgrade` once for the whole of M1 (version
   0.2.0) and once more for the M2 data foundation (version 0.3.0), then the theming cache buster and a restart of the web server (new
   routes are cached); open tabs reload once by themselves.
-- **Deleting accounts or groups while Knorke is disabled.** Knorke removes the shares, link memberships, open votes, boards, own shape libraries and pending template suggestions of a deleted account or group when Nextcloud reports the deletion. A disabled app gets no such report, so an account or group created later with the same name would inherit them. Shape library folders that do not record their owner yet (made before this check existed) are matched against the accounts Nextcloud lists; a folder that matches none is removed, and none is removed while the account list cannot be read or is empty. Run `occ knorke:orphans --dry-run` and then `occ knorke:orphans` after every `occ app:enable knorke` and after Nextcloud major upgrades; the daily clean-up job also removes them when it finds the same account or group missing again at least 20 hours after the first time.
+- **Deleting accounts or groups while Knorke is disabled.** Knorke removes the shares, link memberships, open votes, boards, own shape libraries and pending template suggestions of a deleted account or group when Nextcloud reports the deletion. A disabled app gets no such report, so an account or group created later with the same name would inherit them. Shape library folders that do not record their owner yet (made before this check existed) are matched against the accounts Nextcloud lists; a folder that matches none is removed, and none is removed while the account list cannot be read or is empty. Run `occ knorke:orphans --dry-run` and then `occ knorke:orphans` after every `occ app:enable knorke` and after Nextcloud major upgrades; the daily clean-up job also removes them when it finds the same account or group missing again at least 20 hours after the first time. When more than 10 accounts and more than a fifth of all accounts Knorke knows are missing at once (or groups alike, for example after a change of the LDAP group base DN or filter), the job removes nothing of that kind and logs a warning on every run; check the user and group backends, and if the accounts or groups are really gone, run `occ knorke:orphans --dry-run` and then `occ knorke:orphans`.
 - **Sharing policy:** Knorke follows Nextcloud's sharing settings for
   the board's owner. With sharing turned off for the owner (globally or through
   an excluded group) nobody can be added, no role raised and no link created,
@@ -428,8 +492,10 @@ titles and metadata travel in the same request.
 - **Link password strength** depends on Nextcloud's `password_policy` app.
   Without it any password is accepted, even a single character; keep the app
   enabled. After 20 wrong passwords per link and network (IPv4 address, IPv6
-  /56) within 10 minutes the link refuses further attempts until the window
-  ends; this never locks out other boards.
+  /56) within 10 minutes the link refuses further attempts from that network
+  until the window ends, and after 200 wrong passwords from all networks
+  together it refuses everyone's attempts until then (guests and accounts
+  who joined before keep their access); this never locks out other boards.
 - **Group and team changes:** removing someone from a group or team, deleting
   a group or team takes effect at once through Nextcloud's events; changes
   without an event (and LDAP groups, which arrive with LDAP's own sync) take up

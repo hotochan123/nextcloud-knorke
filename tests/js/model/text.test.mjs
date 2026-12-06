@@ -337,3 +337,27 @@ describe('job 227 AK9: noteTextLayout (S 16, M 22, L 32; a long word at most dow
 		assert.ok(performance.now() - t0 < 2000, 'far below a millisecond per note')
 	})
 })
+
+describe('job 293 AK1: a flat note never draws its text below 16', () => {
+	const long = 'Kundeninterviews auswerten und die Ergebnisse im Team besprechen, dann die Roadmap anpassen. '.repeat(3).trim()
+	const flat = (text, fontSize, extra = {}) => ({ t: 'sticky', w: 240, h: 80, data: { text }, style: { fontSize, flat: 'on', ...extra } })
+	test('300 characters on 240 × 80: 16 when flat, smaller when not', () => {
+		assert.ok(long.length >= 270)
+		assert.equal(noteTextLayout(flat(long, 16)).fontSize, 16)
+		assert.ok(noteTextLayout({ t: 'sticky', w: 240, h: 80, data: { text: long }, style: { fontSize: 16 } }).fontSize < 16)
+		assert.equal(noteFontSize(flat(long, 16)), 16)
+	})
+	test('a chosen L stays L for a short text and stops at 16 for a long one; Auto too', () => {
+		assert.equal(noteTextLayout(flat('Go', 32)).fontSize, 32)
+		assert.equal(noteTextLayout(flat(long, 32)).fontSize, 16)
+		assert.equal(noteTextLayout({ t: 'sticky', w: 240, h: 80, data: { text: long }, style: { flat: 'on' } }).fontSize, 16)
+		assert.equal(noteTextLayout(flat('**' + long + '**', 22)).fontSize, 16, 'Markdown too')
+	})
+	test('isFlatNote: only a note with style.flat on', async () => {
+		const { isFlatNote } = await import('../../../src/model/flatNote.js')
+		assert.equal(isFlatNote(flat('', 16)), true)
+		assert.equal(isFlatNote({ t: 'sticky', style: { flat: 'off' } }), false)
+		assert.equal(isFlatNote({ t: 'shape', style: { flat: 'on' } }), false)
+		assert.equal(isFlatNote(null), false)
+	})
+})

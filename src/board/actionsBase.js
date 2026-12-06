@@ -10,6 +10,9 @@
  */
 import { q } from '../model/geometry.js'
 import { canBeChildOf, typeInfo } from '../model/registry.js'
+import { DEPTH_MAX, depthOf, frameMayLieIn, frameParentFor, heightOf, holds } from '../model/nesting.js'
+
+export { DEPTH_MAX, depthOf, frameMayLieIn, frameParentFor, heightOf, holds }
 
 /**
  * @param {number} v value
@@ -72,7 +75,8 @@ export function containerFor(model, t, cx, cy, exclude) {
 	if (c === null || c === undefined || !model.has(c)) {
 		return null
 	}
-	return canBeChildOf(t, model.get(c).t) ? c : null
+	// (job 290) never an item with more than DEPTH_MAX ancestors (a frame of a foreign client that deep)
+	return canBeChildOf(t, model.get(c).t) && depthOf(model, c) + 1 <= DEPTH_MAX ? c : null
 }
 
 /**

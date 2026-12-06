@@ -62,6 +62,14 @@ describe('TransformController: one item', () => {
 		assert.deepEqual(box(xf.step({ x: 350, y: 999 }).boxes.get(A)), { x: 100, y: 100, w: 250, h: 200, r: 0 })
 	})
 
+	test('job 293 (AK4): a flat note\'s corner is free, Shift keeps its ratio', () => {
+		const { xf } = make([note(A, { x: 0, y: 0, w: 240, h: 80, style: { fill: '#a2d9fe', fontSize: 16, flat: 'on' } })])
+		xf.begin([A], 'br', { x: 240, y: 80 })
+		assert.deepEqual(box(xf.step({ x: 300, y: 160 }).boxes.get(A)), { x: 0, y: 0, w: 300, h: 160, r: 0 })
+		const s = xf.step({ x: 300, y: 160 }, { shift: true }).boxes.get(A)
+		close(s.w / s.h, 3, 'Shift: ratio')
+	})
+
 	test('shape corner free, Shift keeps the ratio, Alt from the centre', () => {
 		const { xf } = make([shapeItem(A, { x: 0, y: 0, w: 200, h: 100 })])
 		xf.begin([A], 'br', { x: 200, y: 100 })

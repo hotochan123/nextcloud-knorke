@@ -6,6 +6,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import * as ai from '../../../src/api/ai.js'
 import * as boards from '../../../src/api/boards.js'
+import * as history from '../../../src/api/history.js'
 import * as shapeLibs from '../../../src/api/shapeLibs.js'
 import * as templates from '../../../src/api/templates.js'
 import { HttpError } from '../../../src/sync/http.js'
@@ -142,7 +143,7 @@ function routeOf(method, url) {
 	return null
 }
 
-test('M1 §4.1: every one of the 65 routes (job 182: 28–34 through api/templates.js; job 189: 35–43 through the transports; job 203: 46–54 through api/shapeLibs.js; job 219: 55–56 and job 221: 57 through api/boards.js; job 267: 58–62 through api/ai.js; job 272: 63–64 and job 275: 65 through api/boards.js) has exactly one way in from the client (api/boards.js, api/templates.js, api/shapeLibs.js, a transport or a page builder)', async () => {
+test('M1 §4.1: every one of the 70 routes (job 287: 66–70 through api/history.js; job 182: 28–34 through api/templates.js; job 189: 35–43 through the transports; job 203: 46–54 through api/shapeLibs.js; job 219: 55–56 and job 221: 57 through api/boards.js; job 267: 58–62 through api/ai.js; job 272: 63–64 and job 275: 65 through api/boards.js) has exactly one way in from the client (api/boards.js, api/templates.js, api/shapeLibs.js, a transport or a page builder)', async () => {
 	const seen = new Map()
 	const note = (via) => (method, url) => {
 		const name = routeOf(method, url)
@@ -183,6 +184,12 @@ test('M1 §4.1: every one of the 65 routes (job 182: 28–34 through api/templat
 	await ai.forgetAi(1, 5)
 	await ai.allowAi(1, true)
 	await ai.saveAiSettings({ enabled: true })
+	// job 287: the board history (api/history.js, through api/boards.js call)
+	await history.historyStates(1)
+	await history.saveHistoryState(1, 'after workshop')
+	await history.historyState(1, '123456789012345')
+	await history.deleteHistoryState(1, '123456789012345')
+	await history.restoreHistoryState(1, '123456789012345', 'Copy')
 	// api/templates.js (job 182, through api/boards.js call)
 	await templates.listTemplates()
 	await templates.createTemplate({ name: 'T', note: '', content: '{}', sketch: [] })
@@ -230,11 +237,11 @@ test('M1 §4.1: every one of the 65 routes (job 182: 28–34 through api/templat
 	for (const p of [pages.list(), pages.board(1), pages.join(TOKEN), pages.publicLink(TOKEN)]) {
 		note('page')(p.method, '/index.php/apps/knorke' + p.path)
 	}
-	assert.deepEqual([...seen.keys()].sort(), Object.keys(ROUTES).sort(), 'all 65 routes are reachable')
+	assert.deepEqual([...seen.keys()].sort(), Object.keys(ROUTES).sort(), 'all 70 routes are reachable')
 	for (const [name, vias] of seen) {
 		assert.equal(vias.length, 1, name + ' is reached once: ' + vias.join(', '))
 	}
-	assert.equal(seen.size, 65)
+	assert.equal(seen.size, 70)
 })
 
 test('job 203: api/shapeLibs.js calls the nine routes 46–54 with verb, URL and exactly the allowed body keys; answers and errors', async () => {
@@ -415,6 +422,12 @@ test('job 267: the AI callers send only the keys of their routes', async () => {
 	boards.deps.request = async (method, url, o) => { calls.push([method, url.replace(/^\/index\.php\/apps\/knorke/, ''), o?.body ?? null]); return { task: 9, ai: { enabled: false } } }
 	assert.equal(await ai.startAi(7, { kind: 'cluster', ids: ['a', 'b'], frame: 'f', acceptNotice: true, extra: 1 }), 9)
 	assert.equal(await ai.startAi(7, { kind: 'summarise', ids: ['a'] }), 9)
+	// job 341: a change carries its prompt and the fingerprint of the diagram
+	assert.equal(await ai.startAi(7, { kind: 'change', ids: ['a', 'c'], prompt: 'add a step', base: '0123456789abcdef', frame: null, shape: 'x' }), 9)
+	// job 364: after a question of the AI, with question and answer
+	assert.equal(await ai.startAi(7, { kind: 'change', ids: ['a'], prompt: 'split', base: '0123456789abcdef', question: 'How?', answer: 'In two' }), 9)
+	// job 370: the process text and its second try
+	assert.equal(await ai.startAi(7, { kind: 'change', ids: ['a'], prompt: 'split', base: '0123456789abcdef', text: 'Process\n1. Start', fix: { answer: 'x', error: 'Line 2: y', extra: 1 } }), 9)
 	await ai.forgetAi(7, 12)
 	await ai.allowAi(7, false)
 	assert.deepEqual(await ai.saveAiSettings({ dailyLimit: 5, other: 1 }), { enabled: false })
@@ -422,6 +435,9 @@ test('job 267: the AI callers send only the keys of their routes', async () => {
 	assert.deepEqual(bodies, [
 		['POST', '/api/v1/boards/7/ai', { kind: 'cluster', ids: ['a', 'b'], frame: 'f', acceptNotice: true }],
 		['POST', '/api/v1/boards/7/ai', { kind: 'summarise', ids: ['a'] }],
+		['POST', '/api/v1/boards/7/ai', { kind: 'change', ids: ['a', 'c'], prompt: 'add a step', base: '0123456789abcdef' }],
+		['POST', '/api/v1/boards/7/ai', { kind: 'change', ids: ['a'], prompt: 'split', base: '0123456789abcdef', question: 'How?', answer: 'In two' }],
+		['POST', '/api/v1/boards/7/ai', { kind: 'change', ids: ['a'], prompt: 'split', base: '0123456789abcdef', text: 'Process\n1. Start', fix: { answer: 'x', error: 'Line 2: y' } }],
 		['DELETE', '/api/v1/boards/7/ai?task=12', null],
 		['PUT', '/api/v1/boards/7/aiswitch', { allowed: false }],
 		['PUT', '/api/v1/settings/ai', { dailyLimit: 5 }],

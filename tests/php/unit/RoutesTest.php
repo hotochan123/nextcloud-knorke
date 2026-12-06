@@ -103,6 +103,11 @@ final class RoutesTest extends TestCase {
             ['moderationApi#moveSummon', '/api/v1/boards/{id}/summon', 'PUT', self::ID],
             ['moderationApi#slides', '/api/v1/boards/{id}/slides', 'PUT', self::ID],
             ['moderationApi#privateWriting', '/api/v1/boards/{id}/private', 'PUT', self::ID],
+            ['historyApi#index', '/api/v1/boards/{id}/history', 'GET', self::ID],
+            ['historyApi#create', '/api/v1/boards/{id}/history', 'POST', self::ID],
+            ['historyApi#show', '/api/v1/boards/{id}/history/state', 'GET', self::ID],
+            ['historyApi#destroy', '/api/v1/boards/{id}/history', 'DELETE', self::ID],
+            ['historyApi#restore', '/api/v1/boards/{id}/history/restore', 'POST', self::ID],
         ];
     }
 
@@ -113,8 +118,8 @@ final class RoutesTest extends TestCase {
     public function testLoadedTable(): void {
         $table = require self::file();
         $this->assertSame(['routes'], array_keys($table));
-        $this->assertCount(65, $table['routes']);
-        $this->assertCount(65, self::expected());
+        $this->assertCount(70, $table['routes']);
+        $this->assertCount(70, self::expected());
         foreach (self::expected() as $i => [$name, $url, $verb, $req]) {
             $want = ['name' => $name, 'url' => $url, 'verb' => $verb] + ($req === null ? [] : ['requirements' => $req]);
             $this->assertSame($want, $table['routes'][$i], $name);
@@ -144,12 +149,12 @@ final class RoutesTest extends TestCase {
      * factory job 191 (AK8): routes 44–45 follow route 43; factory job 203:
      * routes 46–54 follow route 45; factory job 219: routes 55–56 follow
      * route 54; factory job 221: route 57 follows route 56; factory job 267: routes 58–62 follow
-     * route 57; factory job 272: routes 63–64 follow route 62; job 275: route 65 last
+     * route 57; factory job 272: routes 63–64 follow route 62; job 275: route 65; job 287: routes 66–70 last
      * as the last lines of the array.
      */
     public function testRoute27AndTheTemplateRoutesAreAppended(): void {
         $lines = array_values(array_filter(file(self::file(), FILE_IGNORE_NEW_LINES), static fn (string $l): bool => str_contains($l, "'name' =>")));
-        $this->assertCount(65, $lines);
+        $this->assertCount(70, $lines);
         $this->assertSame("        ['name' => 'settingsApi#update', 'url' => '/api/v1/settings/privacy', 'verb' => 'PUT'],", $lines[26]);
         $this->assertSame("        ['name' => 'moderationApi#endSummon', 'url' => '/api/v1/boards/{id}/summon', 'verb' => 'DELETE', 'requirements' => \$id],", $lines[25]);
         $this->assertSame([
@@ -205,7 +210,14 @@ final class RoutesTest extends TestCase {
             "        ['name' => 'moderationApi#moveSummon', 'url' => '/api/v1/boards/{id}/summon', 'verb' => 'PUT', 'requirements' => \$id],",
             "        ['name' => 'moderationApi#slides', 'url' => '/api/v1/boards/{id}/slides', 'verb' => 'PUT', 'requirements' => \$id],",
             "        ['name' => 'moderationApi#privateWriting', 'url' => '/api/v1/boards/{id}/private', 'verb' => 'PUT', 'requirements' => \$id],",
-        ], array_slice($lines, 62), 'routes 63–65 come last');
+        ], array_slice($lines, 62, 3), 'routes 63–65 after route 62');
+        $this->assertSame([
+            "        ['name' => 'historyApi#index', 'url' => '/api/v1/boards/{id}/history', 'verb' => 'GET', 'requirements' => \$id],",
+            "        ['name' => 'historyApi#create', 'url' => '/api/v1/boards/{id}/history', 'verb' => 'POST', 'requirements' => \$id],",
+            "        ['name' => 'historyApi#show', 'url' => '/api/v1/boards/{id}/history/state', 'verb' => 'GET', 'requirements' => \$id],",
+            "        ['name' => 'historyApi#destroy', 'url' => '/api/v1/boards/{id}/history', 'verb' => 'DELETE', 'requirements' => \$id],",
+            "        ['name' => 'historyApi#restore', 'url' => '/api/v1/boards/{id}/history/restore', 'verb' => 'POST', 'requirements' => \$id],",
+        ], array_slice($lines, 65), 'routes 66–70 (job 287) come last');
     }
 
     public function testFixedLinesOfOtherFiles(): void {

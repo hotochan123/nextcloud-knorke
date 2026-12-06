@@ -298,7 +298,7 @@ final class BoardReferenceProviderTest extends TestCase {
     /** BoardStore and FastCache saw no writing call (nor any cache access at all). */
     private function assertNoWrite(): void {
         foreach ($this->h->boards->log as $call) {
-            $this->assertContains($call, ['pin', 'findBoardForUser'], 'only reads of the board store');
+            $this->assertContains($call, ['pin', 'findBoardForUser', 'meta'], 'only reads of the board store');
         }
         $this->assertSame([], $this->h->mem->data, 'no grants, no gens in FastCache');
         $this->assertSame([], $this->h->mem->log, 'FastCache not even read');
@@ -380,7 +380,7 @@ final class BoardReferenceProviderTest extends TestCase {
                 'link' => $r->getUrl()], $r->jsonSerialize()['openGraphObject']);
             $this->assertTrue($r->getAccessible());
             $this->assertSame([[1_792_850_700, 'medium', 'short']], $this->formats, 'floor(updated_at / 1000), medium date, short time');
-            $this->assertSame(['pin', 'findBoardForUser'], $this->h->boards->log, 'pin first, then the one read');
+            $this->assertSame(['pin', 'findBoardForUser', 'meta'], $this->h->boards->log, 'pin first, then the one read, then (a note on the board) the private writing state');
             $this->assertSame($gets, $this->gets, 'heavy services only now, each once');
             $this->assertSame(['knorke ' . $uid], $this->appCalls, '"Limit to groups" for the session account');
             $this->assertSame($uid === 'carol' ? ['alice'] : [], $this->h->policyCalls, 'the owner\'s link policy only for the link membership');

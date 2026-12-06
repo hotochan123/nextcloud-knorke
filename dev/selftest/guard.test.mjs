@@ -156,6 +156,8 @@ const CALLS = {
 	'psql.sh': ['-Atc', 'SELECT 1'],
 	'redis-keys.sh': [],
 	'logs.sh': [],
+	// the background worker of a stack (AI tasks and cron, user decision 2026-11-06)
+	'worker.sh': [],
 	'sim/run.sh': ['contract'],
 	'e2e/run.sh': ['--list'],
 	'e2e/hostbridge.sh': ['/nonexistent-kd-bridge'],

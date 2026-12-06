@@ -190,6 +190,42 @@ export function templateTile(e) {
 	return { id: e.id, name: e.name, note: typeof e.note === 'string' && e.note !== '' ? e.note : null, rects }
 }
 
+/** Links inspectTemplate lists at most. */
+export const INSPECT_LINKS_MAX = 20
+const LINK_RE = /\b(?:https?:\/\/|mailto:|www\.)[^\s"'<>()[\]{}]+/gi
+
+/**
+ * (Audit) What a suggestion really holds, for the admin page: the sketch is
+ * computed from the content (the one sent with the suggestion could show
+ * anything), plus the number of items and every link in its texts (unique,
+ * in order, at most INSPECT_LINKS_MAX; `more` counts the rest).
+ *
+ * @param {unknown} content the board file's text (route 30)
+ * @return {{items: number, sketch: Array, links: string[], more: number}|null} null: no board file
+ */
+export function inspectTemplate(content) {
+	let doc
+	try {
+		doc = typeof content === 'string' ? JSON.parse(content) : null
+	} catch {
+		return null
+	}
+	if (!doc || typeof doc !== 'object' || !Array.isArray(doc.items)) {
+		return null
+	}
+	const found = new Set()
+	const walk = (v, depth) => {
+		if (typeof v === 'string') {
+			for (const m of v.matchAll(LINK_RE)) found.add(m[0].replace(/[.,;:!?]+$/, ''))
+		} else if (v && typeof v === 'object' && depth < 12) {
+			for (const x of Object.values(v)) walk(x, depth + 1)
+		}
+	}
+	walk(doc.items, 0)
+	const links = [...found]
+	return { items: doc.items.length, sketch: ownSketch(doc.items), links: links.slice(0, INSPECT_LINKS_MAX), more: Math.max(0, links.length - INSPECT_LINKS_MAX) }
+}
+
 /**
  * @param {unknown} list entries of route 28 or 34
  * @return {Array<{id: number, name: string, note: (string|null), rects: Array}>} the tiles, entries that are no

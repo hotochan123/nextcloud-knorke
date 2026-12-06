@@ -484,6 +484,9 @@ import { pictureSize, splitImage } from '../model/shapeImage.js'
 import { toLocal } from '../model/geometry.js'
 import { expandGroups, groupOf, isOneGroup } from '../model/groups.js'
 import { hasLanes } from '../model/lanes.js'
+import { timelineAt } from '../model/timelineFrame.js'
+import { chronoAt } from '../model/chronoFrame.js'
+import { isTlShape } from '../model/timeline.js'
 import { isLocked } from '../model/locks.js'
 import { fieldValue, isBindable, textPathOf, typeInfo } from '../model/registry.js'
 import { hitShape, isUnfilledShape } from '../model/SceneModel.js'
@@ -820,8 +823,31 @@ export class InputController {
 		const h = this.#h
 		if (h.viewOnly() || this.busy || h.tool() !== 'select') return false
 		const at = { x: sp.x, y: sp.y }
+		// (job 509) a finger held on the empty inside of a chronology (it becomes the selection): its menu
+		// (events, periods, spacing, CSV); an event's card flips from the context bar
+		const cw = h.toWorld(at)
+		const ch = this.#takenAt(at) ? null : chronoAt(h.model, cw.x, cw.y)
+		if (ch !== null) {
+			if (!h.selection.has(ch) || h.selection.size !== 1) {
+				h.selection.set([ch])
+				h.selectionChanged()
+			}
+			h.intent(this.#menuIntent(ch, [at.x, at.y], cw))
+			this.#touchCreated = true
+			return true
+		}
 		if (this.#takenAt(at)) return false
 		const w = h.toWorld(at)
+		// (job 291) in an empty row of the one selected timeline: its menu there (bars, milestones), no marquee
+		const sel = h.selection
+		const tl = sel.size === 1 ? timelineAt(h.model, w.x, w.y) : null
+		if (tl !== null && sel.has(tl)) {
+			// the hold itself is the gesture (menuReady would refuse the pending finger): rule 7 directly
+			h.intent(this.#menuIntent(tl, [at.x, at.y], w))
+			// the finger lifts over the menu: no compatibility click on its entries
+			this.#touchCreated = true
+			return true
+		}
 		this.#press = { pid: pointerId, touch: true, coarse: true, sp: at, w, last: w, moved: false, mode: 'marquee-pending', keep: [], shift: false, slop: TAP_SLOP_PX, hold: true }
 		h.lockedOffer(null)
 		h.holdSignal(at)
@@ -1235,7 +1261,9 @@ export class InputController {
 			return
 		}
 		if (tool !== 'select') return
-		const handle = ended ? null : h.handleAt(sp, e.pointerType === 'touch' || e.pointerType === 'pen')
+		const coarseTip = e.pointerType === 'touch' || e.pointerType === 'pen'
+		// (job 291) a bar or milestone is flat: a finger or pen inside its box takes the item, not its handles
+		const handle = ended || (coarseTip && this.#inTlShape(w)) ? null : h.handleAt(sp, coarseTip)
 		if (handle !== null) {
 			this.#press = { ...base, mode: 'handle', handle }
 			if (Object.prototype.hasOwnProperty.call(PLUS_SIDES, handle) || Object.prototype.hasOwnProperty.call(TABLE_AXES, handle) ||
@@ -1931,6 +1959,10 @@ export class InputController {
 		}
 		// (job 199) the frame tool's option frameKind 'lanes': a frame with lanes
 		if (p.mode === 'frame' && h.toolOptions('frame')?.frameKind === 'lanes') intent.lanes = true
+		// (job 291) 'timeline': a timeline (a frame with rows and an axis)
+		if (p.mode === 'frame' && h.toolOptions('frame')?.frameKind === 'timeline') intent.timeline = true
+		// (job 509) 'chrono': a chronology (a frame with a dated line)
+		if (p.mode === 'frame' && h.toolOptions('frame')?.frameKind === 'chrono') intent.chrono = true
 		h.intent(intent)
 		h.setToolFromScene('select')
 	}
@@ -2074,6 +2106,18 @@ export class InputController {
 	}
 
 	/**
+	 * @param {{x:number, y:number}} w world point
+	 * @return {boolean} (job 291) w lies inside the box of the one selected bar or milestone (model/timeline.js isTlShape)
+	 */
+	#inTlShape(w) {
+		const h = this.#h
+		const ids = h.selection.values()
+		if (ids.length !== 1 || !isTlShape(h.model.get(ids[0]))) return false
+		const a = h.model.abs(ids[0])
+		return !!a && !a.r && w.x >= a.x && w.x <= a.x + a.w && w.y >= a.y && w.y <= a.y + a.h
+	}
+
+	/**
 	 * (Job 173, round 1) Starts the hold timer of a finger on the selected
 	 * table: still pressed and not moved beyond TAP_SLOP_PX after
 	 * LONG_PRESS_MS, it opens the menu of the cell under its pointerdown point
@@ -2116,7 +2160,12 @@ export class InputController {
 		if (p !== null) this.cancel()
 		// 7. the item under the point
 		const sel = h.selection
-		const hit = this.#hit(h.toWorld(sp), HIT_TOL_MOUSE_PX)
+		const hit = (() => {
+			const w = h.toWorld(sp)
+			// (job 291) the empty rows of a timeline belong to it here: its menu adds bars and milestones
+			// (job 509) and a chronology's inside: its menu adds events and periods
+			return this.#hit(w, HIT_TOL_MOUSE_PX) ?? (h.tool() === 'select' ? timelineAt(h.model, w.x, w.y) ?? chronoAt(h.model, w.x, w.y) : null)
+		})()
 		let id = hit
 		if (h.handleAt(sp, type === 'pen') !== null) {
 			// a handle belongs to the selection: it stays

@@ -44,7 +44,7 @@ test('E93: what it measures', () => {
 	for (const sel of ['[data-knorke-island=left]', '[data-knorke-island=right]', '#knorke-menus', '.knorke-banners > [data-knorke-bar=banner]']) assert.ok(src.includes(`'${sel}'`), sel)
 	assert.match(src, /near\(left\.h, 44\) && near\(right\.h, 44\)/)
 	assert.match(src, /'back,export-png,export-svg,export-pdf,export-bpmn,export-csv,download-board'/)
-	assert.match(src, /'back,insert-template,insert-board-file,insert-bpmn-file,import-csv'/)
+	assert.match(src, /'back,insert-template,insert-board-file,insert-bpmn-file,insert-process-text,import-csv'/)
 	assert.match(src, /\[data-knorke-share-room\] \[data-knorke-present=edit\]/)
 	assert.match(src, /near\(panel\.w, 296\)/)
 	assert.match(src, /\[data-knorke-banner=following\] \[data-knorke-action=notice-close\]/)

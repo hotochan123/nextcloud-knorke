@@ -8,6 +8,9 @@ declare(strict_types=1);
 namespace OCA\Knorke\Tests\Unit;
 
 use OCA\Knorke\Service\AiLayout;
+use OCA\Knorke\Service\ItemRegistry;
+use OCA\Knorke\Service\Limits;
+use OCA\Knorke\Service\OpValidator;
 use OCA\Knorke\Service\ZOrder;
 use PHPUnit\Framework\TestCase;
 
@@ -100,6 +103,51 @@ final class AiLayoutTest extends TestCase {
         $this->assertNull(AiLayout::markdown(['x']));
         $this->assertSame(AiLayout::MD_MAX, mb_strlen((string)AiLayout::markdown(str_repeat('ä', AiLayout::MD_MAX + 50))));
         $this->assertSame('ab', AiLayout::markdown("a\x07b"), 'control characters go');
+    }
+
+    public function testLongSummaryIsCutAtABoundary(): void {
+        // Job 288 (AK1, AK2, AK4): the summary fits every board string (Limits::MAX_STRING), cut at a line
+        // end, else at a space, else hard, always ending in "…"; up to the limit nothing changes
+        $this->assertSame(Limits::MAX_STRING, AiLayout::MD_MAX);
+        $lines = '';
+        for ($i = 0; mb_strlen($lines, 'UTF-8') < 9000; $i++) {
+            $lines .= "- point $i: ä some words here\n";
+        }
+        $md = (string)AiLayout::markdown($lines);
+        $this->assertLessThanOrEqual(6000, mb_strlen($md, 'UTF-8'));
+        $this->assertStringEndsWith('…', $md);
+        $head = mb_substr($md, 0, -1, 'UTF-8');
+        $this->assertStringStartsWith($head . "\n", $lines, 'a prefix ending at a line end');
+        $this->assertGreaterThan(3000, mb_strlen($head, 'UTF-8'));
+
+        $words = trim(str_repeat('wörter ohne umbruch ', 450));
+        $md = (string)AiLayout::markdown($words);
+        $this->assertLessThanOrEqual(6000, mb_strlen($md, 'UTF-8'));
+        $head = mb_substr($md, 0, -1, 'UTF-8');
+        $this->assertStringStartsWith($head . ' ', $words, 'cut at a space, no half word');
+
+        $this->assertSame(str_repeat('x', 5999) . '…', AiLayout::markdown(str_repeat('x', 9000)), 'hard cut');
+        $this->assertSame(str_repeat('ä', 6000), AiLayout::markdown(str_repeat('ä', 6000)), 'up to the limit unchanged');
+        $emoji = (string)AiLayout::markdown(str_repeat('😀', 9000));
+        $this->assertTrue(mb_check_encoding($emoji, 'UTF-8'));
+        $this->assertSame(6000, mb_strlen($emoji, 'UTF-8'));
+        $this->assertSame("a\nb", AiLayout::markdown("a\r\nb"), 'short text stays');
+    }
+
+    public function testLongSummaryCardPassesTheValidator(): void {
+        // Job 288 (AK3): the card of a 9000-code-point answer is a valid put; one code point over the limit is `bad`
+        $answer = '';
+        for ($i = 0; mb_strlen($answer, 'UTF-8') < 9000; $i++) {
+            $answer .= "## Topic $i\nSome sentence about it.\n";
+        }
+        $md = (string)AiLayout::markdown($answer);
+        $put = AiLayout::cardOps([[0.0, 0.0, 10.0, 10.0]], null, $md, '', self::id(50), 'i0i1')['ops'][0];
+        $item = OpValidator::cleanPut('ai', $put['p']);
+        $this->assertNotNull($item);
+        $this->assertSame($md, $item['data']['md']);
+        $this->assertNotNull(ItemRegistry::checkItem($item));
+        $over = ['data' => ['md' => mb_substr($answer, 0, 6001, 'UTF-8')]] + $put['p'];
+        $this->assertNull(OpValidator::cleanPut('ai', $over), 'one over Limits::MAX_STRING is bad');
     }
 
     public function testTopicsReadsTheAnswerStrictly(): void {
@@ -329,6 +377,54 @@ final class AiLayoutTest extends TestCase {
         }
         $this->assertNull(AiLayout::flow(null));
         $this->assertSame(['type' => 'step', 'text' => 'A'], AiLayout::flow(json_encode(['nodes' => $two, 'edges' => [['from' => 'a', 'to' => 'b']]]))['nodes'][0]);
+    }
+
+    public function testProcessAnswerHasLanesPerRole(): void {
+        // job 340 AK2: roles become lanes (at most 8, the rest "Other"), unknown types tasks
+        $nodes = [];
+        $edges = [];
+        for ($i = 0; $i < 10; $i++) {
+            $nodes[] = ['id' => "n$i", 'type' => 'task', 'text' => "T$i", 'role' => "R$i"];
+            if ($i > 0) {
+                $edges[] = ['from' => 'n' . ($i - 1), 'to' => "n$i"];
+            }
+        }
+        $f = AiLayout::flow(json_encode(['nodes' => $nodes, 'edges' => $edges, 'title' => str_repeat('t', 120)]), 'process');
+        $this->assertSame(['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6'], $f['lanes'], '10 roles: 7 lanes and "Other"');
+        $this->assertSame([0, 1, 2, 3, 4, 5, 6, 7, 7, 7], array_column($f['nodes'], 'lane'));
+        $this->assertSame(str_repeat('t', 80), $f['title']);
+        // 8 roles without a rest: 8 lanes, no "Other"
+        $f = AiLayout::flow(json_encode(['nodes' => array_slice($nodes, 0, 8), 'edges' => array_slice($edges, 0, 7)]), 'process');
+        $this->assertCount(8, $f['lanes']);
+        $this->assertSame(range(0, 7), array_column($f['nodes'], 'lane'));
+        $this->assertSame('', $f['title'], 'no title: empty');
+        // case, inherited roles, "Other", unknown type, long role
+        $f = AiLayout::flow(json_encode(['nodes' => [
+            ['id' => 'a', 'type' => 'start', 'text' => 'Go', 'role' => 'Sales'],
+            ['id' => 'b', 'type' => 'loop', 'text' => 'Offer', 'role' => 'sales'],
+            ['id' => 'c', 'type' => 'data', 'text' => 'Offer doc'],
+            ['id' => 'd', 'type' => 'user_task', 'text' => 'Check', 'role' => str_repeat('r', 120)],
+            ['id' => 'e', 'type' => 'end', 'text' => 'Alone'],
+            ['id' => 'f', 'type' => 'timer', 'text' => 'Wait', 'role' => ['x']],
+        ], 'edges' => [
+            ['from' => 'a', 'to' => 'b'], ['from' => 'b', 'to' => 'd'], ['from' => 'c', 'to' => 'd'], ['from' => 'b', 'to' => 'c'], ['from' => 'e', 'to' => 'f'],
+        ]]), 'process');
+        $this->assertSame(['Sales', str_repeat('r', 80)], $f['lanes']);
+        $this->assertSame([0, 0, 1, 1, 2, 2], array_column($f['nodes'], 'lane'), 'c takes the role of d (its first arrow), e and f have none: "Other"');
+        $this->assertSame(['start', 'task', 'data', 'user_task', 'end', 'timer'], array_column($f['nodes'], 'type'));
+        // no role at all: one lane without a name
+        $two = [['id' => 'a', 'text' => 'A'], ['id' => 'b', 'text' => 'B', 'type' => 'decision']];
+        $f = AiLayout::flow(json_encode(['nodes' => $two, 'edges' => [['from' => 'a', 'to' => 'b']]]), 'process');
+        $this->assertSame([[], [0, 0], ['task', 'task']], [$f['lanes'], array_column($f['nodes'], 'lane'), array_column($f['nodes'], 'type')]);
+        // a flowchart with lanes keeps its types; without lanes exactly as before
+        $f = AiLayout::flow(json_encode(['nodes' => $two, 'edges' => [['from' => 'a', 'to' => 'b']]]), 'flowchart', true);
+        $this->assertSame(['step', 'decision'], array_column($f['nodes'], 'type'));
+        $this->assertSame([], $f['lanes']);
+        $this->assertSame(['nodes', 'edges'], array_keys(AiLayout::flow(json_encode(['nodes' => $two, 'edges' => [['from' => 'a', 'to' => 'b']]]))));
+        // numeric roles stay strings
+        $f = AiLayout::flow(json_encode(['nodes' => [['id' => 'a', 'text' => 'A', 'role' => '42'], ['id' => 'b', 'text' => 'B', 'role' => 'Team']], 'edges' => [['from' => 'a', 'to' => 'b']]]), 'process');
+        $this->assertSame(['42', 'Team'], $f['lanes']);
+        $this->assertNull(AiLayout::flow(json_encode(['nodes' => [$two[0]], 'edges' => []]), 'process'));
     }
 
     public function testWorkshopAnswerKeepsTheLimits(): void {

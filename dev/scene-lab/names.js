@@ -8,15 +8,17 @@
  * two runs of one phase never overwrite each other's evidence.
  *
  *   gates:   gates-<variant>[-<label>].{json,md}
- *   measure: measure-<browser>-<variant>[-<set>][-noshadow][-<label>].json
- *            report-<browser>-<variant>[-<set>][-noshadow][-<label>].md
+ *   measure: measure-<browser>-<variant>[-<set>][-noshadow][-nopicture][-<label>].json
+ *            report-<browser>-<variant>[-<set>][-noshadow][-nopicture][-<label>].md
  *   ipad:    ipad-check[-<label>].{json,md} (ipad/check.mjs; it drives both
  *            engines itself, so neither variant nor browser nor set names it)
  *
  * <variant> = cpu | gpu (KNORKE_GPU=1), <browser> = chromium | webkit, <set>
  * only for a set other than the default m1 (e.g. noconn), -noshadow only for
  * a measurement without note shadows (--shadows off, SPEC-M1 §8.5 and §9.0
- * point 2 R20, K8), so it never overwrites the report with shadows; <label>
+ * point 2 R20, K8), so it never overwrites the report with shadows; (job 292)
+ * -nopicture only for a measurement with every note drawn live (--pictures
+ * off, the A/B of the note pictures); <label>
  * = the optional KNORKE_LAB_LABEL (^[a-z0-9-]{1,24}$, run.sh passes it as
  * --label). gates.{json,md}, measure.json, report.md and ipad-check.{json,md}
  * stay as copies of the last run (webkit-gpu.mjs and the docs read them;
@@ -31,11 +33,12 @@ export const LABEL_RE = /^[a-z0-9-]{1,24}$/
 
 /**
  * @param {{mode:('gates'|'measure'|'ipad'), gpu?:boolean, browser?:string, set?:string, shadows?:('on'|'off'),
- *          label?:(string|null)}} o run (shadows: run.mjs --shadows, names measure only)
+ *          pictures?:('on'|'off'), label?:(string|null)}} o run (shadows, pictures: run.mjs --shadows, --pictures;
+ *          names measure only)
  * @return {{json:string, md:string, copies:{json:string, md:string}}} file names (no directory)
- * @throws {Error} for an invalid label, mode, browser (measure), set (measure) or shadows (measure)
+ * @throws {Error} for an invalid label, mode, browser (measure), set (measure) shadows or pictures (measure)
  */
-export function reportFiles({ mode, gpu, browser = 'chromium', set = 'm1', shadows = 'on', label = null }) {
+export function reportFiles({ mode, gpu, browser = 'chromium', set = 'm1', shadows = 'on', pictures = 'on', label = null }) {
 	if (label !== null && label !== undefined && !LABEL_RE.test(label)) throw new Error(`invalid run label ${JSON.stringify(label)} (${LABEL_RE})`)
 	const variant = gpu === true ? 'gpu' : 'cpu'
 	const tail = label ? `-${label}` : ''
@@ -47,8 +50,9 @@ export function reportFiles({ mode, gpu, browser = 'chromium', set = 'm1', shado
 		if (!['chromium', 'webkit'].includes(browser)) throw new Error(`invalid browser ${JSON.stringify(browser)}`)
 		if (typeof set !== 'string' || !/^[a-z0-9]{1,16}$/.test(set)) throw new Error(`invalid set ${JSON.stringify(set)}`)
 		if (!['on', 'off'].includes(shadows)) throw new Error(`invalid shadows ${JSON.stringify(shadows)}`)
+		if (!['on', 'off'].includes(pictures)) throw new Error(`invalid pictures ${JSON.stringify(pictures)}`)
 		// K8 (RSC-03): a run without note shadows keeps its own name after the set
-		const stem = `${browser}-${variant}${set === 'm1' ? '' : `-${set}`}${shadows === 'off' ? '-noshadow' : ''}${tail}`
+		const stem = `${browser}-${variant}${set === 'm1' ? '' : `-${set}`}${shadows === 'off' ? '-noshadow' : ''}${pictures === 'off' ? '-nopicture' : ''}${tail}`
 		return { json: `measure-${stem}.json`, md: `report-${stem}.md`, copies: { json: 'measure.json', md: 'report.md' } }
 	}
 	if (mode === 'ipad') {

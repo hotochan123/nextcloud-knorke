@@ -127,16 +127,21 @@ final class BoardApiController extends Controller {
     }
 
     /**
-     * Route 11 `POST /api/v1/links/{token}/join` {password?} → {"boardId": 7}: an account opens an
-     * edit or voting link (SPEC-M1 §4.11.4); the password only when the link has one.
+     * Route 11 `POST /api/v1/links/{token}/join` {password?, preview?} → {"boardId": 7}: an account opens an
+     * edit or voting link (SPEC-M1 §4.11.4); the password only when the link has one. preview: true writes
+     * nothing; 409 join_confirm {title, owner} where a membership would be written (BoardService::joinLinkAsUser).
      */
     #[NoAdminRequired]
     public function joinLink(#[\SensitiveParameter] string $token): Response {
         return $this->run(function () use ($token): Response {
-            $body = JsonBody::read($this->request, ['password']);
+            $body = JsonBody::read($this->request, ['password', 'preview']);
             $password = $body['password'] ?? null;
             if ($password !== null && !is_string($password)) {
                 throw new HttpError(400, 'bad_request', 'password must be text.');
+            }
+            $preview = $body['preview'] ?? false;
+            if (!is_bool($preview)) {
+                throw new HttpError(400, 'bad_request', 'preview must be true or false.');
             }
             $user = $this->user();
             try {
@@ -144,7 +149,7 @@ final class BoardApiController extends Controller {
             } catch (IRateLimitExceededException) {
                 throw new HttpError(429, 'rate_limited');
             }
-            return $this->json(['boardId' => $this->boards->joinLinkAsUser($user->getUID(), $token, $password)]);
+            return $this->json(['boardId' => $this->boards->joinLinkAsUser($user->getUID(), $token, $password, $preview)]);
         });
     }
 

@@ -8,10 +8,14 @@
  *
  * A picture is a data URI data:image/<png|jpeg|gif|webp|svg+xml>;base64,…
  * of at most IMAGE_MAX characters, base64 with padding (length a multiple of
- * 4). An SVG decodes to a text with "<svg" and without a script or
- * foreignObject element (any prefix, any case): pictures are only ever drawn
- * as images (canvas, <img>, SVG <image>), where neither runs, but a
- * foreignObject would taint the canvas of the PNG export on Safari.
+ * 4). An SVG decodes to a text with "<svg" and without active content (any
+ * prefix, any case): no script, foreignObject, iframe, embed, object, handler
+ * or listener element, no entity declaration, no on…= attribute, no href but
+ * to "#…" or a data:image/ picture, no animated href, no url(…) but to "#…"
+ * or data:. Pictures are only ever drawn as images (canvas, <img>, SVG
+ * <image>), where none of it runs; the check keeps a picture harmless should
+ * it ever be shown inline (and a foreignObject would taint the canvas of the
+ * PNG export on Safari).
  *
  * On the board a shape of kind 'image' carries it in data.img as a list of
  * 1–IMAGE_CHUNKS strings of 1–IMAGE_CHUNK characters (the generic string
@@ -27,7 +31,8 @@ export const IMAGE_CHUNK = 6000
 export const IMAGE_CHUNKS = Math.ceil(IMAGE_MAX / IMAGE_CHUNK)
 
 const URI_RE = /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/
-const SVG_BAD_RE = /<([A-Za-z_][\w.-]*:)?(script|foreignobject)\b/i
+// equal to SVG_BAD_RE of ShapeImage.php (tests/js/board/shapeImport.test.mjs compares them)
+const SVG_BAD_RE = /<([A-Za-z_][\w.-]*:)?(script|foreignobject|iframe|embed|object|handler|listener)\b|<!entity\b|[\s"'\/]on[a-z]+\s*=|(^|[\s:])href\s*=(?!\s*["']\s*(#|data:image\/))|attributename\s*=\s*["']?\s*([\w.-]+:)?href\b|url\((?!\s*["']?\s*(#|data:))/i
 
 /**
  * @param {string} b64 base64

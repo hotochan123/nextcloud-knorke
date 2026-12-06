@@ -40,6 +40,8 @@ final class HttpErrorTest extends TestCase {
         'tag_limit', 'tag_exists', 'tag_gone',
         // own shape libraries (routes 46–54, factory job 203)
         'library_limit',
+        // route 11 with preview (security audit, info item "auto-join")
+        'join_confirm',
     ];
 
     public function testEveryCodeHasAnEnglishMessage(): void {

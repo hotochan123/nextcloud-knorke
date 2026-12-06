@@ -69,15 +69,122 @@
  */
 import {
 	COL_GROUP_SIZE, LANE_PAD, LANE_TITLE_SIZE, colBands, colGroupH, colRuns, colTop, hasLanes, laneBands, laneGroupW, laneHeadW, laneRuns,
-	nameFontSize, nameLine,
+	isTimeline, nameFontSize, nameLine,
 } from '../../model/lanes.js'
+import { TL_UNIT_W, axisLabels } from '../../model/timeline.js'
+import { axisOf } from '../../model/timelineFrame.js'
 import { fieldValue } from '../../model/registry.js'
 import {
 	FONT_FAMILY, FRAME_RADIUS, FRAME_STROKE_WIDTH, FRAME_TAB_PAD, FRAME_TITLE_BAND, FRAME_TITLE_COLOR, FRAME_TITLE_SIZE,
 	FRAME_SELECTED_TAB_MIX, FRAME_TITLE_WEIGHT, LANE_COL_LINE_OPACITY, SELECTION_GAP_PX, frameStroke, frameTabFill, frameTabText, frameTabWidth, mixColor,
-	laneTones, shownColor,
+	TL_GRID_OPACITY, TL_TODAY, laneTones, shownColor, CH_FUTURE_OPACITY, CH_LINE, CH_TODAY,
 } from '../../model/tokens.js'
+
+/** (job 291) Font size and padding of a timeline's axis labels. */
+const TL_LABEL_SIZE = 13
+const TL_LABEL_PAD = 6
 import { SHAPE_BASE, makeGroup, place, positive, str } from './common.js'
+import { CH_DEC_W, chLabel, chronoTexts, localToday, refX, ticks, xOf, yearsText } from '../../model/chrono.js'
+import { isChrono } from '../../model/chronoFrame.js'
+
+/** (Job 509) About the width of a character of a chronology's labels (12 px). */
+const CH_CHAR_W = 7
+
+/**
+ * (Job 509) The line of a chronology at half its height (CH_LINE, 2 screen
+ * px) with its ticks and their labels below it (even: the date of the unit,
+ * logarithmic: "{n} years ago" and the reference at the right end) and the
+ * line of today (CH_TODAY) over the frame's height where it lies on the line.
+ * (Job 513) A logarithmic line with a future area (data.ch.fw): the area
+ * right of the reference tinted (CH_LINE at CH_FUTURE_OPACITY) with
+ * "Future" at its top, the reference at its left edge, its ticks "in {n}
+ * years".
+ *
+ * @param {object} ctx builder context
+ * @param {object} item the chronology
+ * @param {number} w width
+ * @param {number} H height
+ * @param {string} [today] the local date of today
+ * @return {object} the group
+ */
+export function buildChrono(ctx, item, w, H, today = localToday()) {
+	const group = makeGroup(ctx)
+	const ch = item.data.ch
+	const y = H / 2
+	const tk = ticks(ch, w, today)
+	const tx0 = chronoTexts()
+	const rx = refX(ch, w)
+	if (rx < w) {
+		group.add(new ctx.Rect({
+			...SHAPE_BASE,
+			x: Math.max(0, rx), y: 0, width: positive(w - Math.max(0, rx)), height: positive(H),
+			fill: CH_LINE, opacity: CH_FUTURE_OPACITY,
+		}))
+		group.add(new ctx.Text({
+			...SHAPE_BASE,
+			x: Math.max(0, rx) + 8, y: 8, width: positive(w - Math.max(0, rx) - 16), height: 18,
+			text: tx0.future, fontSize: 12, fontStyle: 'bold', fontFamily: FONT_FAMILY, fill: CH_LINE, wrap: 'none', ellipsis: true,
+		}))
+	}
+	group.add(new ctx.Shape({
+		...SHAPE_BASE,
+		stroke: CH_LINE,
+		strokeWidth: 2,
+		strokeScaleEnabled: false,
+		sceneFunc: (c, shape) => {
+			c.beginPath()
+			c.moveTo(0, y)
+			c.lineTo(w, y)
+			for (const k of tk) {
+				c.moveTo(k.x, y - 6)
+				c.lineTo(k.x, y + 6)
+			}
+			c.strokeShape(shape)
+		},
+	}))
+	const label = (x, text, align, width) => group.add(new ctx.Text({
+		...SHAPE_BASE,
+		x, y: y + 8, width: positive(width), height: 18,
+		text, fontSize: 12, fontFamily: FONT_FAMILY, fill: CH_LINE, align, wrap: 'none', ellipsis: true,
+	}))
+	// the labels stay inside the line: the first one starts at 0, the last one ends at w; on a logarithmic
+	// line none runs into the reference at its right end, rx (about CH_CHAR_W per character); right of it
+	// (job 513) the labels of the years ahead, none running into the reference or the next one
+	const ref = ch.scale === 'log' ? chLabel(ch.ref ?? today) : ''
+	const end = ref === '' ? w : rx - ref.length * CH_CHAR_W - 8
+	let ahead = rx + 8
+	for (const k of tk) {
+		const text = k.k === undefined
+			? chLabel(k.date)
+			: k.future
+				? (k.k === 0 ? tx0.ahead1 : tx0.aheads.replace('{n}', yearsText(Math.pow(10, k.k))))
+				: (k.k === 0 ? tx0.year1 : tx0.years.replace('{n}', yearsText(Math.pow(10, k.k))))
+		const tw = Math.min(w, text.length * CH_CHAR_W + 4)
+		const left = Math.max(0, Math.min(w - tw, k.x - tw / 2))
+		if (k.future) {
+			if (left < ahead) continue
+			ahead = left + tw + 8
+		} else if (ref !== '' && left + tw > end) continue
+		label(left, text, 'center', tw)
+	}
+	if (ref !== '') label(Math.max(0, rx - 164), ref, 'right', Math.min(160, Math.max(0, rx)))
+	const tx = xOf(ch, today, w, today)
+	if (Number.isFinite(tx) && tx >= 0 && tx <= w) {
+		group.add(new ctx.Shape({
+			...SHAPE_BASE,
+			stroke: CH_TODAY,
+			strokeWidth: 2,
+			strokeScaleEnabled: false,
+			sceneFunc: (c, shape) => {
+				c.beginPath()
+				c.moveTo(tx, 0)
+				c.lineTo(tx, H)
+				c.strokeShape(shape)
+			},
+		}))
+	}
+	return group
+}
 
 /**
  * (Job 243) Width of a title in one line of the title font: the renderer's
@@ -256,6 +363,9 @@ function buildLanes(ctx, item, w, H, textHidden, st) {
 	const rect = (x, y, width, height, fill) => group.add(new ctx.Rect({ ...SHAPE_BASE, x, y, width, height, fill }))
 	if (hw > 0) rect(0, 0, hw, H, tone.head)
 	if (cols.length > 0) rect(hw, 0, Math.max(0, w - hw), top, tone.head)
+	// (job 291) a timeline: the axis in the head tone
+	const timed = isTimeline(item)
+	if (timed) rect(hw, 0, Math.max(0, w - hw), top, tone.head)
 	for (const r of runs) rect(0, r.y, gw, r.h, tone.group)
 	for (const r of cruns) rect(r.x, 0, r.w, cg, tone.group)
 	// (job 264) dividers only between lanes and between columns, 1 screen px; none along the heads
@@ -285,6 +395,7 @@ function buildLanes(ctx, item, w, H, textHidden, st) {
 			}
 		})
 	}
+	if (timed) buildAxis(ctx, group, item, w, H, hw, top, tone)
 	const titles = new Map()
 	const name = (key, attrs, fill) => {
 		const t = new ctx.Text({
@@ -349,6 +460,70 @@ function buildLanes(ctx, item, w, H, textHidden, st) {
 	return { group, titles }
 }
 
+/**
+ * (Job 291) The axis of a timeline (model/timeline.js): a unit line every
+ * TL_UNIT_W from the head column over axis and rows (1 screen px, the lane
+ * line tone at TL_GRID_OPACITY), the labels of each unit (the month or year
+ * where it changes on top, the unit below; frameTabText of the head tone, cut
+ * with "…"), and the line of today (TL_TODAY, 2 screen px) where it lies on
+ * the axis.
+ *
+ * @param {object} ctx builder context
+ * @param {object} group the lanes' group
+ * @param {object} item the timeline
+ * @param {number} w width
+ * @param {number} H height
+ * @param {number} hw the head column
+ * @param {number} top the axis height
+ * @param {object} tone laneTones of its fill
+ */
+function buildAxis(ctx, group, item, w, H, hw, top, tone) {
+	const ax = axisOf(item, { x: 0, y: 0, w, h: H })
+	const n = Math.ceil(ax.units)
+	const line = (stroke, width, opacity, xs) => group.add(new ctx.Shape({
+		...SHAPE_BASE,
+		stroke,
+		strokeWidth: width,
+		strokeScaleEnabled: false,
+		opacity,
+		sceneFunc: (c, shape) => {
+			c.beginPath()
+			for (const x of xs) {
+				c.moveTo(x, 0)
+				c.lineTo(x, H)
+			}
+			c.strokeShape(shape)
+		},
+	}))
+	const xs = []
+	for (let i = 1; i < n; i++) xs.push(hw + i * TL_UNIT_W)
+	if (xs.length > 0) line(tone.line, 1, TL_GRID_OPACITY, xs)
+	const color = frameTabText(tone.head)
+	const label = (x, y, width, height, text, size, bold) => group.add(new ctx.Text({
+		...SHAPE_BASE,
+		x, y, width: positive(width), height: positive(height),
+		text, fontSize: size, fontFamily: FONT_FAMILY, fontStyle: bold ? 'bold' : 'normal', fill: color,
+		padding: TL_LABEL_PAD, wrap: 'none', ellipsis: true, verticalAlign: 'middle',
+	}))
+	const half = top / 2
+	const labels = axisLabels(item.data.tl, n)
+	let next = n
+	const until = labels.map(() => n)
+	for (let k = labels.length - 1; k >= 0; k--) {
+		until[k] = next
+		if (labels[k].high !== null) next = k
+	}
+	for (const l of labels) {
+		const x = hw + l.i * TL_UNIT_W
+		const room = Math.min(TL_UNIT_W, w - x)
+		if (room <= 0) break
+		// the month (year) runs on over the next units until it changes
+		if (l.high !== null) label(x, 0, Math.min(w - x, (until[l.i] - l.i) * TL_UNIT_W), half, l.high, TL_LABEL_SIZE, true)
+		label(x, half, room, half, l.low, TL_LABEL_SIZE, false)
+	}
+	if (ax.today !== null) line(TL_TODAY, 2, 1, [ax.today])
+}
+
 export const frame = {
 	/**
 	 * @param {object} ctx builder context
@@ -402,8 +577,14 @@ export const frame = {
 			parts.lanes = l.group
 			parts.laneTitles = l.titles
 		}
+		// (job 509) a chronology: its line
+		const chrono = isChrono(item)
+		if (chrono) {
+			parts.chrono = buildChrono(ctx, item, abs.w, abs.h)
+			root.add(parts.chrono)
+		}
 		root.add(title)
-		const entry = { root, parts, lod, transforms: null, textHidden, lanes, tab: st }
+		const entry = { root, parts, lod, transforms: null, textHidden, lanes, chrono, tab: st }
 		applyTab(entry)
 		place(entry, abs)
 		return entry
@@ -422,7 +603,7 @@ export const frame = {
 			return true
 		}
 		// (job 199) a frame with lanes, or one that gains or loses them, is built anew
-		if ((entry.lanes || hasLanes(item)) && (fields.has('geom') || fields.has('data') || fields.has('text') || fields.has('style'))) {
+		if ((entry.lanes || hasLanes(item) || entry.chrono || isChrono(item)) && (fields.has('geom') || fields.has('data') || fields.has('text') || fields.has('style'))) {
 			return true
 		}
 		const { body, text } = entry.parts

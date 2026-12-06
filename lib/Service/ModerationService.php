@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace OCA\Knorke\Service;
 
+use OCA\Knorke\AppInfo\Application;
 use OCA\Knorke\Db\ItemStore;
 use OCA\Knorke\Exception\HttpError;
+use Psr\Log\LoggerInterface;
 
 /**
  * Timer and "Bring everyone here" (SPEC-M1 §4.12, §4.12.2, §4.12.3, §3.11):
@@ -40,6 +42,9 @@ class ModerationService {
         private MetaService $meta,
         // job 275: the frame of private writing must be a live frame (null in tests that never start one)
         private ?ItemStore $items = null,
+        // job 319: an automatic history state at each reveal (null in tests that never reveal)
+        private ?HistoryStore $history = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -249,7 +254,17 @@ class ModerationService {
             throw new HttpError(400, 'bad_request', 'Unknown action.');
         }
         if ($action === 'reveal') {
-            return $this->meta->write($board, static fn (array $m): ?array => PrivateWriting::revealAfter($m), $nowMs);
+            $revealed = false;
+            $out = $this->meta->write($board, static function (array $m) use (&$revealed): ?array {
+                $next = PrivateWriting::revealAfter($m);
+                $revealed = $next !== null;
+                return $next;
+            }, $nowMs);
+            // job 319: after the COMMIT (meta.private is gone), never inside the write
+            if ($revealed) {
+                $this->revealState($board, $nowMs);
+            }
+            return $out;
         }
         if ($frame !== null && !self::isId($frame)) {
             throw new HttpError(400, 'bad_request', 'Invalid frame.');
@@ -263,6 +278,15 @@ class ModerationService {
             }
             return PrivateWriting::startAfter($m, $frame, $nowMs, $p->displayName);
         }, $nowMs);
+    }
+
+    /** Job 319: the automatic history state of a reveal; a failure is logged, the answer stays. */
+    private function revealState(int $board, int $nowMs): void {
+        try {
+            $this->history?->revealCapture($board, $nowMs);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('Knorke: board history state at reveal failed', ['exception' => $e, 'app' => Application::APP_ID, 'board' => $board]);
+        }
     }
 
     /**

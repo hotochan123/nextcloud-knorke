@@ -104,10 +104,12 @@ final class TemplateStoreTest extends TestCase {
         $this->assertSame([], $bob['templates']);
         $this->assertSame([['id' => $a, 'name' => 'A', 'note' => 'Gut für Retros', 'sketch' => self::SKETCH, 'created' => (int)$row['created_at']]], $bob['pending']);
         $this->assertSame(['right' => 'suggest', 'templates' => [], 'pending' => []], $this->list('alice'), 'A is missing for alice');
-        foreach (['bob', 'alice', 'admin'] as $uid) {
+        foreach (['bob', 'alice'] as $uid) {
             [$status, $d] = $this->call($uid, 'show', [], $a);
             $this->assertSame([404, 'not_found'], [$status, $d['error']], "route 30 on a pending suggestion for $uid");
         }
+        // audit: an admin reads what a suggestion holds before adopting it (its own sketch could show anything)
+        $this->assertSame([200, ['content' => self::content()]], $this->call('admin', 'show', [], $a), 'route 30 on a pending suggestion for an admin');
         $this->assertSame(404, $this->call('bob', 'show', [], 424242)[0], 'an unknown id is the same 404');
     }
 

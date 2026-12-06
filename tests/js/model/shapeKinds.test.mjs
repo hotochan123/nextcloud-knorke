@@ -52,7 +52,8 @@ function fakeContext() {
 describe('job 201 AK1: the registry kinds', () => {
 	test('ENUMS.shapeKinds: the six of M1, then the flowchart kinds, then the symbols; the table has one entry each', () => {
 		// job 203: the own shape (its picture in data.img), (job 204) then the BPMN kinds
-		assert.deepEqual([...ENUMS.shapeKinds], [...BASIC_KINDS, ...FLOW_NEW, ...SYMBOLS, 'image', ...Object.values(BPMN_GROUPS).flat()])
+		// job 291: then a timeline's bar and milestone
+		assert.deepEqual([...ENUMS.shapeKinds], [...BASIC_KINDS, ...FLOW_NEW, ...SYMBOLS, 'image', ...Object.values(BPMN_GROUPS).flat(), 'tlBar', 'tlMilestone', 'chEvent', 'chPeriod'])
 		assert.deepEqual(Object.keys(SHAPES), [...ENUMS.shapeKinds])
 		assert.deepEqual([...FLOWCHART_KINDS], ['rect', 'diamond', ...FLOW_NEW])
 	})

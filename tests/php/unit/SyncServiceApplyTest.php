@@ -184,7 +184,7 @@ final class SyncServiceApplyTest extends TestCase {
         $this->assertSame(['ok'], $this->h->apply([H::patch($s, ['x' => 10, 'y' => 20, 'parent' => $f])])[1]);
         $this->assertSame($f, $this->h->store->live(1, $s)['parent']);
         $this->assertSame(['bad'], $this->h->apply([H::put($s2, H::sticky(['parent' => $s]))])[1], 'sticky → sticky');
-        $this->assertSame(['bad'], $this->h->apply([H::patch($f2, ['x' => 0, 'y' => 0, 'parent' => $f])])[1], 'frame → frame');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f2, ['x' => 0, 'y' => 0, 'parent' => $f])])[1], 'job 290: frame → frame');
         $this->assertSame(['bad'], $this->h->apply([H::put($s2, H::sticky(['parent' => self::id(99)]))])[1], 'never existing parent');
         $this->assertSame(['bad'], $this->h->apply([H::patch($s, ['x' => 0, 'y' => 0, 'parent' => $s])])[1], 'self as parent');
         // Parent created earlier in the same batch.
@@ -2044,6 +2044,121 @@ final class SyncServiceApplyTest extends TestCase {
         $this->assertSame(['bad'], $this->h->apply([H::put(self::id(3), $none, 'frame')])[1], 'the key __proto__');
         $this->assertSame(['bad'], $this->h->apply([H::patch($f, ['data.lanes' => 'x'])])[1], 'data.lanes no map');
         $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.lanes.' . self::LA . '.t' => 'Ok'])])[1], 'the frame is still fine');
+    }
+
+    // ── Job 291: timeline ────────────────────────────────────────────────
+
+    /** A timeline (a frame with lanes and data.tl) as put payload. */
+    private static function timeline(array $tl = ['start' => '2026-11-02', 'unit' => 'week']): array {
+        return H::frame(['w' => 1008, 'h' => 356, 'data' => ['title' => 'Plan', 'lanes' => [
+            self::LA => ['o' => 'i0', 'h' => 100, 't' => 'Row 1'],
+            self::LB => ['o' => 'i1', 'h' => 100, 't' => 'Row 2'],
+            self::LC => ['o' => 'i2', 'h' => 100, 't' => 'Row 3'],
+        ], 'tl' => $tl]]);
+    }
+
+    public function testTimelineOk(): void {
+        // Factory job 291 (AK2): put, the start date and the unit, revive, a bar and a milestone in it
+        $f = self::id(1);
+        $this->assertSame(['ok'], $this->h->apply([H::put($f, self::timeline(), 'frame')])[1], 'put of a timeline');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.tl.start' => '2027-01-31'])])[1], 'the start date');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.tl.unit' => 'month'])])[1], 'the unit');
+        $this->assertSame(['start' => '2027-01-31', 'unit' => 'month'], $this->h->store->live(1, $f)['data']['tl']);
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.lanes.' . self::LA . '.t' => 'Design'])])[1], 'a row renamed');
+        $bar = H::shape(['x' => 48, 'y' => 86, 'w' => 160, 'h' => 40, 'parent' => $f, 'data' => ['kind' => 'tlBar', 'text' => 'Design']]);
+        $this->assertSame(['ok'], $this->h->apply([H::put(self::id(2), $bar, 'shape')])[1], 'a bar');
+        $ms = H::shape(['x' => 72, 'y' => 190, 'w' => 32, 'h' => 32, 'parent' => $f, 'data' => ['kind' => 'tlMilestone', 'text' => 'Go-live']]);
+        $this->assertSame(['ok'], $this->h->apply([H::put(self::id(3), $ms, 'shape')])[1], 'a milestone');
+        $this->assertSame(['ok'], $this->h->apply([H::remove($f)])[1]);
+        $this->assertSame(['ok'], $this->h->apply([H::put($f, self::timeline(), 'frame', true)])[1], 'revive');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.tl' => null])])[1], 'no timeline any more: a frame with lanes');
+    }
+
+    public function testTimelineBad(): void {
+        // Factory job 291 (AK2, Risiken): a modified client's data.tl
+        $f = self::id(1);
+        $this->h->apply([H::put($f, self::timeline(), 'frame')]);
+        foreach ([
+            'unit year' => ['data.tl.unit' => 'year'],
+            'unit __proto__' => ['data.tl.unit' => '__proto__'],
+            'start 2026-13-45' => ['data.tl.start' => '2026-13-45'],
+            'start <script>' => ['data.tl.start' => '<script>'],
+            'start a map' => ['data.tl.start' => ['y' => 2026]],
+            'start 10000 characters' => ['data.tl.start' => str_repeat('9', 10000)],
+            'an extra key' => ['data.tl.x' => 1],
+            'columns on a timeline' => ['data.cols' => ['c00000001' => ['o' => 'i0', 'w' => 300]]],
+            'a lane group on a timeline' => ['data.lgroups' => ['g00000001' => 'G']],
+        ] as $name => $p) {
+            $this->assertSame(['bad'], $this->h->apply([H::patch($f, $p)])[1], $name);
+        }
+        $this->assertSame(['bad'], $this->h->apply([H::put(self::id(2), H::frame(['data' => ['title' => 'x', 'tl' => ['start' => '2026-11-02', 'unit' => 'day']]]), 'frame')])[1], 'data.tl on a frame without lanes');
+        $this->assertSame(['bad'], $this->h->apply([H::put(self::id(3), H::shape(['data' => ['kind' => 'tlbar']]), 'shape')])[1], 'an unknown kind');
+        $this->assertSame(['week'], [$this->h->store->live(1, $f)['data']['tl']['unit']], 'unchanged');
+    }
+
+    public function testFlatNote(): void {
+        // Factory job 293 (AK5): style.flat of a note, 'on' or 'off'; anything else bad
+        $n = self::id(1);
+        $this->assertSame(['ok'], $this->h->apply([H::put($n, H::sticky(['w' => 240, 'h' => 80, 'style' => ['fill' => '#a2d9fe', 'fontSize' => 16, 'flat' => 'on']]))])[1], 'put of a flat note');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($n, ['style.flat' => 'off'])])[1], 'patch off');
+        $this->assertSame('off', $this->h->store->live(1, $n)['style']['flat']);
+        foreach (['yes' => 'yes', 'ON' => 'ON', 'one' => 1, 'true' => true, '<script>' => '<script>'] as $name => $v) {
+            $this->assertSame(['bad'], $this->h->apply([H::patch($n, ['style.flat' => $v])])[1], $name);
+        }
+        $this->assertSame(['ok'], $this->h->apply([H::patch($n, ['style.flat' => null])])[1], 'dropped (undo)');
+    }
+
+    // ── Job 509: chronology ──────────────────────────────────────────────
+
+    /** A chronology (a frame with data.ch) as put payload. */
+    private static function chrono(array $ch = ['start' => '2016', 'unit' => 'year', 'scale' => 'even']): array {
+        return H::frame(['w' => 960, 'h' => 360, 'data' => ['title' => 'History', 'ch' => $ch]]);
+    }
+
+    public function testChronoOk(): void {
+        // Factory job 509 (AK2): put, unit, scale, ref, revive, an event far before Christ and a period in it
+        $f = self::id(1);
+        $this->assertSame(['ok'], $this->h->apply([H::put($f, self::chrono(), 'frame')])[1], 'put of a chronology');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch.unit' => 'month', 'data.ch.start' => '2016-01-01'])])[1], 'the unit');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch.scale' => 'log'])])[1], 'the scale');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch.ref' => '-44'])])[1], 'the reference');
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch' => ['start' => '-3000', 'unit' => 'year', 'scale' => 'even']])])[1], 'the whole line');
+        $ev = H::shape(['x' => 0, 'y' => 60, 'w' => 160, 'h' => 120, 'parent' => $f, 'data' => ['kind' => 'chEvent', 'at' => '-65000000', 'side' => 'above', 'text' => 'Dinos']]);
+        $this->assertSame(['ok'], $this->h->apply([H::put(self::id(2), $ev, 'shape')])[1], 'an event');
+        $pe = H::shape(['x' => 80, 'y' => 170, 'w' => 160, 'h' => 20, 'parent' => $f, 'data' => ['kind' => 'chPeriod', 'from' => '1939-09-01', 'to' => '1945', 'text' => 'War']]);
+        $this->assertSame(['ok'], $this->h->apply([H::put(self::id(3), $pe, 'shape')])[1], 'a period');
+        $this->assertSame(['ok'], $this->h->apply([H::patch(self::id(2), ['data.at' => '1989-11-09', 'data.side' => 'below'])])[1], 'a date and side');
+        $this->assertSame(['ok'], $this->h->apply([H::remove($f)])[1]);
+        $this->assertSame(['ok'], $this->h->apply([H::put($f, self::chrono(), 'frame', true)])[1], 'revive');
+    }
+
+    public function testChronoBad(): void {
+        // Factory job 509 (AK2, Risiken): a modified client's data.ch and dates
+        $f = self::id(1);
+        $this->h->apply([H::put($f, self::chrono(), 'frame')]);
+        foreach ([
+            'unit hour' => ['data.ch.unit' => 'hour'],
+            'unit __proto__' => ['data.ch.unit' => '__proto__'],
+            'day with a start before Christ' => ['data.ch.unit' => 'day', 'data.ch.start' => '-44'],
+            'start <script>' => ['data.ch.start' => '<script>'],
+            'start -1e99' => ['data.ch.start' => '-1e99'],
+            'start 10000 characters' => ['data.ch.start' => str_repeat('9', 10000)],
+            'an extra key' => ['data.ch.x' => 1],
+            'lanes on a chronology' => ['data.lanes' => [self::LA => ['o' => 'i0', 'h' => 100]]],
+            'a timeline on a chronology' => ['data.tl' => ['start' => '2026-11-02', 'unit' => 'week']],
+        ] as $name => $p) {
+            $this->assertSame(['bad'], $this->h->apply([H::patch($f, $p)])[1], $name);
+        }
+        foreach ([
+            'month 13' => ['data.at' => '2026-13-01'],
+            'huge' => ['data.at' => '-99999999999999999999'],
+            'an object' => ['data.at' => ['y' => 1]],
+            'side left' => ['data.side' => 'left'],
+        ] as $name => $data) {
+            $sh = H::shape(['x' => 0, 'y' => 0, 'w' => 160, 'h' => 120, 'parent' => $f, 'data' => ['kind' => 'chEvent'] + $data]);
+            $this->assertSame(['bad'], $this->h->apply([H::put(self::id(5), $sh, 'shape')])[1], $name);
+        }
+        $this->assertSame(['year'], [$this->h->store->live(1, $f)['data']['ch']['unit']], 'unchanged');
     }
 
     // ── Job 208: swimlane columns ────────────────────────────────────────

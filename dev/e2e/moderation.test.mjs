@@ -301,7 +301,7 @@ test('menuAction (job 178): with menus BOARD_MENUS the board menu of the wide ba
 
 test('menuAction (job 228): every export and insert entry goes through its submenu; the other entries stay on the root', async () => {
 	assert.deepEqual(Object.keys(SUBMENU_OF).filter((k) => SUBMENU_OF[k] === 'export'), ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board'])
-	assert.deepEqual(Object.keys(SUBMENU_OF).filter((k) => SUBMENU_OF[k] === 'insert'), ['insert-template', 'insert-board-file', 'insert-bpmn-file', 'import-csv'])
+	assert.deepEqual(Object.keys(SUBMENU_OF).filter((k) => SUBMENU_OF[k] === 'insert'), ['insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv'])
 	let page = fakePage({ menu: 'board' })
 	await menuAction(page, 'import-csv', { ...fast, menus: BOARD_MENUS })
 	assert.deepEqual(page.st.log, ['trigger:open', 'submenu:insert', 'click:import-csv'])

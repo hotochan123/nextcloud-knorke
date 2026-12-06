@@ -79,7 +79,12 @@ use Psr\Log\LoggerInterface;
  *    reconciled only when a later run finds it still missing at least
  *    GRACE_MS (20 h) after the first time; an id that exists again (or has
  *    no rows any more) leaves the memo. This protects against a user
- *    backend that does not answer for a moment.
+ *    backend that does not answer for a moment. When more than MASS_MIN
+ *    accounts and more than a fifth of all accounts Knorke knows are missing
+ *    at once (groups likewise), the run holds that kind: nothing of it is
+ *    reconciled or newly remembered, remembered ids keep their first time,
+ *    and a warning points to occ knorke:orphans (an LDAP base DN or filter
+ *    that changed would otherwise delete every group share or board).
  * occ knorke:compact never reconciles; no repair step does (a failing user
  * backend would delete at once).
  */
@@ -92,6 +97,9 @@ class OrphanReconciler {
     public const MEMO_MAX = 1000;
     /** A candidate is reconciled by the daily job at least this long after it was first found missing (20 h). */
     public const GRACE_MS = 72000000;
+    /** daily(): accounts (or groups) missing at once beyond both bounds are held, see mass(). */
+    public const MASS_MIN = 10;
+    public const MASS_SHARE = 5;
 
     public function __construct(
         private BoardStore $boards,
@@ -126,6 +134,15 @@ class OrphanReconciler {
      * @return array{users: list<string>, groups: list<string>, folders: list<string>, claims: array<string, string>}
      */
     public function scan(): array {
+        return $this->find()[0];
+    }
+
+    /**
+     * scan() and how many distinct uids and gids Knorke knows (missing or not).
+     *
+     * @return array{0: array{users: list<string>, groups: list<string>, folders: list<string>, claims: array<string, string>}, 1: int, 2: int}
+     */
+    private function find(): array {
         $lockers = array_map(static fn (string $id): string => substr($id, 2), $this->items->lockers('u:'));
         $libs = $this->shapeLibs->userFolders();
         $uids = array_merge($this->shares->recipients('user'), $this->boards->memberUids(), $this->boards->ownerUids(), $lockers,
@@ -139,12 +156,21 @@ class OrphanReconciler {
         // uid's (counted, deleted and checked with it), never a second orphan.
         $ofOrphans = array_flip(array_map(static fn (string $u): string => ShapeLibStore::folderHash($u), $orphans));
         [$folders, $claims] = $this->unowned(array_values(array_filter($libs['unowned'], static fn (string $h): bool => !isset($ofOrphans[$h]))));
-        return [
+        return [[
             'users' => $orphans,
             'groups' => array_values(array_filter($gids, fn (string $g): bool => !$this->groups->groupExists($g))),
             'folders' => $folders,
             'claims' => $claims,
-        ];
+        ], count($uids), count($gids)];
+    }
+
+    /**
+     * More than MASS_MIN ids and more than 1/MASS_SHARE of all known ids of
+     * a kind missing at once looks like a user or group backend that changed
+     * (an LDAP base DN or filter) rather than deletions.
+     */
+    private static function mass(int $missing, int $known): bool {
+        return $missing > self::MASS_MIN && $missing * self::MASS_SHARE > $known;
     }
 
     /**
@@ -272,13 +298,22 @@ class OrphanReconciler {
      * @return array{reconciled: int, failed: int, candidates: int} ids reconciled now, ids that failed, ids remembered for a later run
      */
     public function daily(int $nowMs): array {
-        $found = $this->scan();
+        [$found, $knownUsers, $knownGroups] = $this->find();
         $this->claim($found['claims']);
+        $held = [];
+        foreach ([['u', 'users', 'accounts', $knownUsers], ['g', 'groups', 'groups', $knownGroups]] as [$kind, $key, $name, $known]) {
+            if (self::mass(count($found[$key]), $known)) {
+                $held[$kind] = true;
+                $this->logger->warning('Knorke: ' . count($found[$key]) . ' of ' . $known . ' ' . $name . ' that Knorke knows are missing at once; '
+                    . 'the daily clean-up leaves them alone. Check the user and group backends; if they are really gone, '
+                    . 'run occ knorke:orphans --dry-run and then occ knorke:orphans', ['app' => Application::APP_ID]);
+            }
+        }
         $missing = [];
-        foreach ($found['users'] as $u) {
+        foreach (isset($held['u']) ? [] : $found['users'] as $u) {
             $missing['u:' . $u] = true;
         }
-        foreach ($found['groups'] as $g) {
+        foreach (isset($held['g']) ? [] : $found['groups'] as $g) {
             $missing['g:' . $g] = true;
         }
         foreach ($found['folders'] as $f) {
@@ -290,6 +325,11 @@ class OrphanReconciler {
         // Remembered ids that are still missing keep their first time; those
         // found at least GRACE_MS ago are due now.
         foreach ($memo as $id => $first) {
+            if (isset($held[$id[0]])) {
+                // held: neither reconciled nor forgotten, the first time stays
+                $next[$id] = $first;
+                continue;
+            }
             if (!isset($missing[$id])) {
                 continue;
             }

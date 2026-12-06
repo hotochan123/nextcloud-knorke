@@ -18,8 +18,8 @@
  *
  * Report names (SPEC-M1 §9.0 (R15)/(R16) "Laufbelege", names.js): gates →
  * gates-<cpu|gpu>[-<label>].{json,md}; measure → measure-<browser>-<cpu|gpu>
- * [-<set>][-noshadow][-<label>].json and report-<…>.md (-noshadow with
- * --shadows off, K8); gates.{json,md}, measure.json
+ * [-<set>][-noshadow][-nopicture][-<label>].json and report-<…>.md (-noshadow with
+ * --shadows off, K8; -nopicture with --pictures off, job 292); gates.{json,md}, measure.json
  * and report.md are copies of the last run. The files of this run are
  * removed before it starts.
  *
@@ -43,6 +43,9 @@
  *   --shadows on|off            note shadows (default on; off loads the lab with ?shadows=0, the
  *                               A/B of the shadow cost, SPEC-M1 §9.5 WP-S4); off adds -noshadow
  *                               to the report names (K8), the report header names it
+ *   --pictures on|off           (job 292) notes as pictures (default on; off loads the lab with
+ *                               ?pictures=0: every note drawn live, the A/B of the note pictures);
+ *                               off adds -nopicture to the report names, the report header names it
  *
  * The measurement has, since stage 4 (SPEC-M1 §9.5 WP-S4, WebKit fixes), rows
  * for the one-finger pan on the CSS path (mode view, as on a tablet), follow
@@ -110,6 +113,8 @@ const SET = String(opt('set', 'm1'))
 const LABEL = opt('label', null)
 // --shadows on|off (measurement mode only): off loads the lab page with ?shadows=0
 const SHADOWS = String(opt('shadows', 'on'))
+// --pictures on|off (measurement mode only, job 292): off loads the lab page with ?pictures=0
+const PICTURES = String(opt('pictures', 'on'))
 // --browser-env KEY=VALUE (repeatable, WebKit only): extra environment of the
 // browser for experiments with WPE/Mesa variables; measure.json records it
 const BROWSER_ENV = Object.fromEntries(argv.flatMap((a, i) => {
@@ -128,12 +133,13 @@ function invalidOption() {
 	if (!VIEWPORT) return `--viewport ${opt('viewport')}`
 	if (!SETS.includes(SET)) return `--set ${SET}`
 	if (!['on', 'off'].includes(SHADOWS)) return `--shadows ${SHADOWS}`
+	if (!['on', 'off'].includes(PICTURES)) return `--pictures ${PICTURES}`
 	if (LABEL !== null && (typeof LABEL !== 'string' || !LABEL_RE.test(LABEL))) return `--label ${LABEL}`
 	if (!(DPR >= 1 && DPR <= 4)) return `--dpr ${opt('dpr')}`
 	if (!['cpu', 'gpu'].includes(WEBKIT_SKIA) || (WEBKIT_SKIA !== 'cpu' && IS_CHROMIUM)) return `--webkit-skia ${WEBKIT_SKIA}`
 	// the gates keep their one setup: Chromium, 1920×1080, DPR 1, the M1 set
-	const standard = IS_CHROMIUM && VIEWPORT.width === 1920 && VIEWPORT.height === 1080 && DPR === 1 && SET === 'm1' && SHADOWS === 'on'
-	if (MODE !== 'measure' && !standard) return `--browser/--viewport/--dpr/--set/--shadows in mode ${MODE} (measure only)`
+	const standard = IS_CHROMIUM && VIEWPORT.width === 1920 && VIEWPORT.height === 1080 && DPR === 1 && SET === 'm1' && SHADOWS === 'on' && PICTURES === 'on'
+	if (MODE !== 'measure' && !standard) return `--browser/--viewport/--dpr/--set/--shadows/--pictures in mode ${MODE} (measure only)`
 	return null
 }
 if (invalidOption()) {
@@ -142,7 +148,7 @@ if (invalidOption()) {
 }
 mkdirSync(OUT, { recursive: true })
 // this run's report names; older files under them go now, so a broken run leaves none behind
-const FILES = reportFiles({ mode: MODE, gpu: GPU, browser: BROWSER, set: SET, shadows: SHADOWS, label: LABEL })
+const FILES = reportFiles({ mode: MODE, gpu: GPU, browser: BROWSER, set: SET, shadows: SHADOWS, pictures: PICTURES, label: LABEL })
 for (const name of [FILES.json, FILES.md, FILES.copies.json, FILES.copies.md]) {
 	try {
 		unlinkSync(join(OUT, name))
@@ -228,7 +234,7 @@ page.on('pageerror', (e) => pageErrors.push(String(e?.message ?? e)))
 page.on('console', (m) => {
 	if (m.type() === 'error') pageErrors.push('console: ' + m.text())
 })
-const PAGE_QUERY = new URLSearchParams([...(SET === 'm1' ? [] : [['set', SET]]), ...(SHADOWS === 'on' ? [] : [['shadows', '0']])]).toString()
+const PAGE_QUERY = new URLSearchParams([...(SET === 'm1' ? [] : [['set', SET]]), ...(SHADOWS === 'on' ? [] : [['shadows', '0']]), ...(PICTURES === 'on' ? [] : [['pictures', '0']])]).toString()
 await page.goto(PAGE_QUERY ? `${URL_BASE}?${PAGE_QUERY}` : URL_BASE, { waitUntil: 'load' })
 await page.waitForFunction(() => window.__lab && window.__lab.settled, null, { timeout: 60000 })
 // the page must have built the set that was asked for (a measurement of the wrong board is worse than none)
@@ -1618,6 +1624,23 @@ async function gates() {
 		return [ok, d]
 	})
 
+	// ---------------------------------------------------------------- job 292: notes as pictures
+	await step('check', 'Notizbilder (Job 292): of 8 notes at 100 % the 6 neither turned nor faded have a picture; a pan draws none again; a zoom 100 % → 30 % at most 4 per note; a text change draws exactly its picture again; at LOD 2 none. Notizbild gleich Notiz: the static layer over the notes with and without pictures at the scales 1, 1 with the camera between two pixels, 0.6 and 1.7, at rest the same pixels at each (mean ≤ 0.05 per channel, none differing by more than 32). Tempo (Runde 3): a zoom 100 % → 60 % on the board makes the pictures over several frames (the first draw not all, draws whose time ran out), afterwards every note in view has one, no draw spent more than 25 ms on pictures', async () => {
+		const d = await lab(() => window.__lab.notePictureCheck())
+		const n = d.n
+		const pic = n - 2
+		const same = (c) => c.mean <= 0.05 && c.bigPct === 0
+		const ok = n === 8 && d.lod === 0 && d.first?.count === pic && d.first.px > 0 &&
+			d.pan?.builds === d.first.builds && d.pan.count === pic &&
+			d.zoom?.builds > 0 && d.zoom.builds <= 4 * pic &&
+			d.text?.builds === 1 && d.text.count === pic &&
+			d.compare?.length === 4 && d.compare.every((c) => c.count === pic && c.offCount === 0 && same(c)) &&
+			d.lod2?.lod === 2 && d.lod2.count === 0 && d.lod2.px === 0 &&
+			d.pace?.before > 20 && d.pace.after >= d.pace.before && d.pace.first > 0 && d.pace.first < d.pace.after &&
+			d.pace.paced > 0 && d.pace.slowest <= 25
+		return [ok, d]
+	})
+
 	// ---------------------------------------------------------------- job 034: overscan of the stage (M2, SPEC-M1 §6.3)
 	await step('check', 'Überstand: stats().overscan 384 per side, stage and both layer bitmaps 2688 × 1848, .konvajs-content at left/top −384px without a resting transform (its rect = the container + 384 per side), the host clips (overflow clip) and nothing scrolls; a second renderer sets clip at mount and restores the inline overflow at destroy', async () => {
 		const d = await lab(() => window.__lab.overscanCheck())
@@ -1911,7 +1934,7 @@ async function measure() {
 	// job 214: page errors of the whole run and the verdicts of the M1 thresholds (thresholds.js)
 	const errorsSeen = [...pageErrors, ...await lab(() => window.__lab.errors.slice())]
 	const thresholds = evaluate({ ...d, lod2First })
-	writeReport('json', JSON.stringify({ browser: browser.version(), engine: BROWSER, viewport: VIEWPORT, dpr: DPR, gpu: GPU, set: SET, shadows: SHADOWS, label: LABEL, files: FILES, gpuEvidence: gpuEv, bounds, ...d, lod2First, ...meta, memory, loadavg, pageErrors: errorsSeen, thresholds }, null, 1) + '\n')
+	writeReport('json', JSON.stringify({ browser: browser.version(), engine: BROWSER, viewport: VIEWPORT, dpr: DPR, gpu: GPU, set: SET, shadows: SHADOWS, pictures: PICTURES, label: LABEL, files: FILES, gpuEvidence: gpuEv, bounds, ...d, lod2First, ...meta, memory, loadavg, pageErrors: errorsSeen, thresholds }, null, 1) + '\n')
 	// frame columns as in SPEC-M1 §8.8 point 5 (spike thresholds, metrics.js frameStats); the camera
 	// step only where the scenario moves the camera
 	const row = (name, r, cam = true) => {
@@ -1966,7 +1989,8 @@ async function measure() {
 			`${meta.meta.counts.connector ?? 0} Verbinder + ${meta.meta.counts.frame} Frames + ${meta.meta.counts.unknown} Platzhalter` +
 			(meta.meta.counts.mindmap ? ` + ${meta.meta.counts.mindmap} Mindmaps + ${meta.meta.counts.table} Tabellen + ${meta.meta.counts.pad} Notizblöcke` : '') +
 			` (${meta.meta.counts.total} Objekte)` + (SET_TEXT[SET] ? ` – Satz ${SET}: ${SET_TEXT[SET]}` : '') + '.' +
-			(SHADOWS === 'on' ? '' : ' **Notiz-Schatten aus** (`--shadows off`, A/B der Schattenkosten).'),
+			(SHADOWS === 'on' ? '' : ' **Notiz-Schatten aus** (`--shadows off`, A/B der Schattenkosten).') +
+			(PICTURES === 'on' ? '' : ' **Notizbilder aus** (`--pictures off`, jede Notiz live gezeichnet, A/B der Notizbilder).'),
 		...(IS_CHROMIUM ? [] : ['', 'WebKit im Container (WPE, headless) ist eine Annäherung an Safari, **keine** iPad-Werte (SPEC-M1 §16).']),
 		'',
 		'## Schwellen (M1, SPEC-M1 §8.5 G12/G14 und §8.8 Punkt 6)',

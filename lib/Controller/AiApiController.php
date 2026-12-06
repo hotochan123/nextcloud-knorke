@@ -26,12 +26,19 @@ use Psr\Log\LoggerInterface;
  * right to edit, 403 ai_unavailable, 400, 409 ai_notice, 429 ai_limit).
  *
  *  59 GET    /api/v1/boards/{id}/ai              → AiService::state
- *  60 POST   /api/v1/boards/{id}/ai              {kind, ids, frame?, acceptNotice?} or (job 268) {kind: diagram, shape, prompt, acceptNotice?} → 202 {task}
+ *  60 POST   /api/v1/boards/{id}/ai              {kind, ids, frame?, acceptNotice?} or (job 268) {kind: diagram, shape, prompt, lanes?, acceptNotice?} or (job 341) {kind: change, ids, prompt, base, question?, answer?, text?, fix?, acceptNotice?} → 202 {task}
  *  61 DELETE /api/v1/boards/{id}/ai?task=<id>    → {task, forgotten}
  *  62 PUT    /api/v1/boards/{id}/aiswitch        {allowed} → {"board": {title, meta, metaRev}, "now"} (owner)
  */
 final class AiApiController extends Controller {
     use ApiResponses;
+
+    /**
+     * The body fields of route 60: exactly those AiService::start reads
+     * (job 340 lanes; job 370 question, answer, text, fix). Any other field is
+     * 400 bad_request; AiApiControllerTest keeps the two in step.
+     */
+    public const START_FIELDS = ['kind', 'ids', 'frame', 'acceptNotice', 'shape', 'prompt', 'lanes', 'base', 'question', 'answer', 'text', 'fix'];
 
     public function __construct(
         IRequest $request,
@@ -56,7 +63,7 @@ final class AiApiController extends Controller {
     #[NoAdminRequired]
     public function start(int $id): Response {
         return $this->run(function () use ($id): Response {
-            $body = JsonBody::read($this->request, ['kind', 'ids', 'frame', 'acceptNotice', 'shape', 'prompt']);
+            $body = JsonBody::read($this->request, self::START_FIELDS);
             $a = $this->access->forUser($id);
             return $this->json($this->ai->start($a->principal, $id, $body, self::nowMs()), 202);
         });

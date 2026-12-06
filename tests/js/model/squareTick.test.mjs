@@ -16,7 +16,8 @@ const shape = (kind, w, h, style = {}) => ({ id: 'S', t: 'shape', x: 0, y: 0, w,
 
 test('job 240 (AK1): SQUARE_KINDS are the kinds with a square create, without the own shape: symbols, BPMN events, gateways, data store, off-page reference', () => {
 	const icons = Object.keys(SHAPES).filter((k) => k.startsWith('icon'))
-	assert.deepEqual([...SQUARE_KINDS].sort(), [...icons, ...BPMN_GROUPS.events, ...BPMN_GROUPS.gateways, 'bpmnDataStore', 'offPage'].sort())
+	// job 291: and a timeline's milestone
+	assert.deepEqual([...SQUARE_KINDS].sort(), [...icons, ...BPMN_GROUPS.events, ...BPMN_GROUPS.gateways, 'bpmnDataStore', 'offPage', 'tlMilestone'].sort())
 	for (const k of SQUARE_KINDS) {
 		assert.equal(SHAPES[k].create.w, SHAPES[k].create.h, k)
 	}

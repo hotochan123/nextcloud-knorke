@@ -47,15 +47,19 @@
  * Inserting (readBpmnFile): util/xmlRead.js reads the text (no entities
  * besides the predefined ones, no DOCTYPE); what the first BPMNPlane draws
  * comes in. Shapes in their DI box (10–20000), (job 211) the name of an
- * event or gateway as its label below it (data.text; the file's BPMNLabel
- * is not read), a textAnnotation is
+ * event or gateway as its label below it (data.text; (job 365) on the side
+ * nearest to the file's BPMNLabel, data.labelSide; (job 367) slid along it
+ * to the label's centre, data.labelShift), a textAnnotation is
  * a text item, a participant a frame with lanes (x − 18, w + 18, so the
  * lane names cover the BPMN head), its innermost lanes its lanes (at most
  * LANES_MAX, each at least LANE_MIN_H); (job 225) a lane at the top of the
  * pool with lanes below it a lane group with its innermost lanes (the frame
  * then at x − (LANE_GROUP_W + LANE_HEAD_W − 2 · POOL_HEAD), as much wider),
  * deeper levels flat; the items whose centre lies in it
- * its children. Flows become connectors with the look of FLOWS, bound to
+ * its children. (Job 359) Horizontal lanes outside every participant are
+ * the lanes of a pool of their process (named after it, its box their hull
+ * with a POOL_HEAD in front); an innermost lane that becomes no frame's lane
+ * (vertical, or in a vertical pool) is counted (skipped). Flows become connectors with the look of FLOWS, bound to
  * the anchor nearest to their first or last waypoint, or a free end there
  * when that element did not come in. Elements Knorke has no shape for are
  * left out and counted (skipped).
@@ -69,9 +73,9 @@ import {
 } from '../model/lanes.js'
 import { fieldValue, TYPES } from '../model/registry.js'
 import { shapeLabelOf } from '../model/SceneModel.js'
-import { BPMN_GROUPS } from '../model/shapes.js'
+import { BPMN_GROUPS, LABEL_SIDES } from '../model/shapes.js'
 import { wrapLabel } from '../model/text.js'
-import { CONNECTOR_STROKE, LINE_HEIGHT, TEXT_COLOR } from '../model/tokens.js'
+import { CONNECTOR_STROKE, LINE_HEIGHT, SYMBOL_LABEL_GAP, TEXT_COLOR } from '../model/tokens.js'
 import { wellFormed } from '../util/unicode.js'
 import { childOf, childrenOf, readXml, walkXml } from '../util/xmlRead.js'
 import { maxItemsOf } from './actions.js'
@@ -595,6 +599,40 @@ function boundsOf(node) {
 }
 
 /**
+ * (Job 365) The place of a shape's label (LABEL_SIDES) whose centre lies
+ * nearest to the centre of a BPMNLabel box; a tie goes to the earlier side.
+ * (Job 367) On each side the label first slides along it towards that centre
+ * (at most its extent along the side + SYMBOL_LABEL_GAP, whole units), so a
+ * slid label of Knorke's own export comes back where it was.
+ *
+ * @param {object} it the new shape (absolute x, y)
+ * @param {{x: number, y: number, w: number, h: number}} lb the label's Bounds
+ * @return {{side: string, shift: number}} the place, below unslid without a label of its own
+ */
+function nearestLabelPlace(it, lb) {
+	const cx = lb.x + lb.w / 2
+	const cy = lb.y + lb.h / 2
+	let best = { side: 'below', shift: 0 }
+	let bestD = Infinity
+	for (const side of LABEL_SIDES) {
+		const l = shapeLabelOf({ ...it, data: { ...it.data, labelSide: side } }, it)
+		if (!l) return { side: 'below', shift: 0 }
+		const along = side === 'left' || side === 'right'
+		const lx = it.x + l.x + l.w / 2
+		const ly = it.y + l.y + l.h / 2
+		const max = (along ? l.h : l.w) + SYMBOL_LABEL_GAP
+		const want = along ? cy - ly : cx - lx
+		const shift = Math.round(Math.max(-max, Math.min(max, want))) || 0
+		const d = along ? Math.hypot(lx - cx, ly + shift - cy) : Math.hypot(lx + shift - cx, ly - cy)
+		if (d < bestD) {
+			bestD = d
+			best = { side, shift }
+		}
+	}
+	return best
+}
+
+/**
  * @param {import('../util/xmlRead.js').XmlNode} el a BPMN element
  * @return {string|null} the kind of its shape, null when Knorke has none
  */
@@ -665,7 +703,7 @@ export function bpmnPayload(text, newId = ulid, rand = Math.random) {
 		if (el.name === 'participant') {
 			pools.push({ el, b, horizontal: di.attrs.isHorizontal !== 'false', lanes: [] })
 		} else if (el.name === 'lane') {
-			lanes.push({ el, b })
+			lanes.push({ el, b, horizontal: di.attrs.isHorizontal !== 'false' })
 		} else if (el.name === 'textAnnotation') {
 			notes.push({ el, b })
 		} else {
@@ -673,7 +711,9 @@ export function bpmnPayload(text, newId = ulid, rand = Math.random) {
 			if (kind === null) {
 				skipped++
 			} else {
-				boxes.push({ el, b, kind })
+				// job 365: the label box the file has for it, if any
+				const lb = childOf(di, 'BPMNLabel')
+				boxes.push({ el, b, kind, label: lb ? boundsOf(childOf(lb, 'Bounds')) : null })
 			}
 		}
 	}
@@ -694,9 +734,38 @@ export function bpmnPayload(text, newId = ulid, rand = Math.random) {
 		})
 		return leaf
 	}
+	// job 359: drawn lanes outside every pool become a pool of their process (one per process, after the
+	// real ones); an innermost lane that ends in no frame's lanes (vertical) is counted (skipped)
+	const processOf = (el) => {
+		let node = parentOf.get(el)
+		while (node && node.name !== 'process') node = parentOf.get(node)
+		return node ?? null
+	}
+	const free = new Map()
 	for (const l of lanes) {
+		if (!isLeaf(l)) continue
 		const p = pools.find((pl) => inside(centre(l.b), pl.b))
-		if (p && p.horizontal && isLeaf(l)) p.lanes.push(l)
+		if (p) {
+			if (p.horizontal) p.lanes.push(l)
+			else skipped++
+		} else if (!l.horizontal) {
+			skipped++
+		} else {
+			const proc = processOf(l.el)
+			if (!free.has(proc)) free.set(proc, [])
+			free.get(proc).push(l)
+		}
+	}
+	for (const [proc, list] of free) {
+		let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+		for (const { b } of list) {
+			x0 = Math.min(x0, b.x)
+			y0 = Math.min(y0, b.y)
+			x1 = Math.max(x1, b.x + b.w)
+			y1 = Math.max(y1, b.y + b.h)
+		}
+		// the pool's head of POOL_HEAD left of its lanes, as bpmn.io draws one
+		pools.push({ el: proc ?? { attrs: {} }, b: { x: x0 - POOL_HEAD, y: y0, w: x1 - x0 + POOL_HEAD, h: y1 - y0 }, horizontal: true, lanes: list })
 	}
 	// job 225: the lane at the top of each nesting (no drawn lane above it in the file) is the group of the lanes below it
 	const nested = new Set()
@@ -775,6 +844,11 @@ export function bpmnPayload(text, newId = ulid, rand = Math.random) {
 			id: newId(), t: 'shape', x: coord(s.b.x), y: coord(s.b.y), w, h, r: 0, parent: null,
 			data: { kind: s.kind, text: cleanText(s.el.attrs.name, TEXT_MAX) }, style: { ...shapeStyle }, group: null,
 		}
+		// job 365: or on the side nearest to the file's BPMNLabel
+		const place = s.label ? nearestLabelPlace(it, s.label) : { side: 'below', shift: 0 }
+		if (place.side !== 'below') it.data.labelSide = place.side
+		// job 367: slid along that side
+		if (place.shift !== 0) it.data.labelShift = place.shift
 		mapped.set(s.el.attrs.id, { id: it.id, t: 'shape', kind: s.kind, box: { x: it.x, y: it.y, w, h } })
 		items.push(it)
 	}

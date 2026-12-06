@@ -110,6 +110,9 @@ describe('job 203 AK4: the limits are the server\'s', () => {
 		assert.equal(IMAGE_MAX, constant(image, 'MAX'))
 		assert.equal(IMAGE_CHUNK, constant(image, 'CHUNK'))
 		assert.equal(IMAGE_CHUNKS, constant(image, 'CHUNKS'))
+		const phpBad = /private const SVG_BAD_RE = '\/(.*)\/i';/.exec(image)[1].replace(/\\'/g, "'")
+		const jsBad = /^const SVG_BAD_RE = \/(.*)\/i$/m.exec(readFileSync(new URL('../../../src/model/shapeImage.js', import.meta.url), 'utf8'))[1]
+		assert.equal(jsBad, phpBad, 'the same SVG pattern on both sides')
 		assert.equal(IMAGE_CHUNK, Number(/public const MAX_STRING = (\d+);/.exec(php('Limits.php'))[1]), 'the generic string limit of the sync')
 	})
 })
@@ -127,6 +130,19 @@ describe('job 203: the picture rule', () => {
 		assert.equal(isImageUri(svg('<svg><svg:script/></svg>')), false, 'a script with a prefix')
 		assert.equal(isImageUri(svg('<svg><foreignObject/></svg>')), false)
 		assert.equal(isImageUri(svg('<p/>')), false)
+		// audit: active content beyond script and foreignObject
+		for (const bad of [
+			'<svg onload="alert(1)"/>', '<svg><rect\nONclick = "x"/></svg>', '<svg><iframe/></svg>', '<svg><x:embed/></svg>', '<svg><object/></svg>',
+			'<svg><handler/></svg>', '<svg><listener/></svg>', '<!DOCTYPE svg [<!ENTITY x "&lt;script&gt;">]><svg>&x;</svg>',
+			'<svg><a href="javascript:alert(1)"><rect/></a></svg>', '<svg><a xlink:href = \'&#x6a;avascript:x\'/></svg>', '<svg><use href=https://x.test/a.svg#b /></svg>',
+			'<svg><image href="http://x.test/a.png"/></svg>', '<svg><set attributeName="href" to="javascript:x"/></svg>', '<svg><animate attributeName="xlink:href"/></svg>',
+			'<svg><rect style="fill:url(https://x.test/p)"/></svg>', '<svg><style>@import url("//x.test/a.css")</style></svg>',
+		]) assert.equal(isImageUri(svg(bad)), false, bad)
+		for (const good of [
+			'<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"/>',
+			'<svg><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use xlink:href="#g"/><use href = "#g"/></svg>',
+			'<svg><image href="data:image/png;base64,AAAA"/><rect style="fill:url( \'#g\')"/></svg>', '<svg><text>Button</text><g font-family="Noto"/></svg>',
+		]) assert.equal(isImageUri(svg(good)), true, good)
 		assert.deepEqual(pictureSize(300, 100), { w: 96, h: 32 })
 		assert.deepEqual(pictureSize(1, 100), { w: 12, h: 96 }, 'at most 1 : 8')
 		assert.deepEqual(pictureSize(NaN, 1), { w: 96, h: 96 })

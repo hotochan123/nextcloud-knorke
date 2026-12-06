@@ -75,7 +75,7 @@ export const ZOOM_MENUS = Object.freeze(['[data-knorke-menu=zoom]'])
 /** (Job 228) The submenu of "More" that holds an entry (src/components/boardMenu.js groups). */
 export const SUBMENU_OF = Object.freeze({
 	'export-png': 'export', 'export-svg': 'export', 'export-pdf': 'export', 'export-bpmn': 'export', 'export-csv': 'export', 'download-board': 'export',
-	'insert-template': 'insert', 'insert-board-file': 'insert', 'insert-bpmn-file': 'insert', 'import-csv': 'insert',
+	'insert-template': 'insert', 'insert-board-file': 'insert', 'insert-bpmn-file': 'insert', 'insert-process-text': 'insert', 'import-csv': 'insert',
 })
 /** Every open menu trigger of the page (NcActions: aria-haspopup with aria-expanded="true"; R17 K6). */
 export const OPEN_TRIGGERS = 'button[aria-haspopup][aria-expanded="true"]'

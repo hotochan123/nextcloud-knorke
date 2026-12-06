@@ -106,6 +106,12 @@ const SPEC_ROUTES = [
 	['moderationApi#slides', 'PUT', '/api/v1/boards/{id}/slides'],
 	// factory job 275: private writing, route 65
 	['moderationApi#privateWriting', 'PUT', '/api/v1/boards/{id}/private'],
+	// factory job 287: board history, routes 66–70
+	['historyApi#index', 'GET', '/api/v1/boards/{id}/history'],
+	['historyApi#create', 'POST', '/api/v1/boards/{id}/history'],
+	['historyApi#show', 'GET', '/api/v1/boards/{id}/history/state'],
+	['historyApi#destroy', 'DELETE', '/api/v1/boards/{id}/history'],
+	['historyApi#restore', 'POST', '/api/v1/boards/{id}/history/restore'],
 ]
 
 /** @return {Map<string, {url: string, verb: string, req: string|null}>} routes.php as text (fixed format §4.1) */
@@ -146,8 +152,8 @@ function templateRe(url, req) {
 
 test('ROUTES equals appinfo/routes.php (names, verbs, URLs, requirements)', () => {
 	const php = phpRoutes()
-	assert.equal(php.size, 65)
-	assert.equal(Object.keys(ROUTES).length, 65)
+	assert.equal(php.size, 70)
+	assert.equal(Object.keys(ROUTES).length, 70)
 	assert.deepEqual([...php.keys()].sort(), Object.keys(ROUTES).sort())
 	for (const [name, r] of php) {
 		assert.equal(ROUTES[name].verb, r.verb, name)
@@ -160,13 +166,13 @@ test('ROUTES equals appinfo/routes.php (names, verbs, URLs, requirements)', () =
 	assert.equal(REQUIREMENTS.token.source, '^' + req.tok + '$')
 })
 
-test('ROUTES and routes.php follow the frozen table of SPEC-M1 §4.1 plus route 27, (job 182, AK8) routes 28–34 and (job 189, AK9) routes 35–43 and (job 191, AK8) routes 44–45 and (job 203) routes 46–54 and (job 219) routes 55–56 and (job 221) route 57 and (job 267) routes 58–62 and (job 272) routes 63–64 and (job 275) route 65 (65 routes, same order)', () => {
-	assert.equal(SPEC_ROUTES.length, 65)
+test('ROUTES and routes.php follow the frozen table of SPEC-M1 §4.1 plus route 27, (job 182, AK8) routes 28–34 and (job 189, AK9) routes 35–43 and (job 191, AK8) routes 44–45 and (job 203) routes 46–54 and (job 219) routes 55–56 and (job 221) route 57 and (job 267) routes 58–62 and (job 272) routes 63–64 and (job 275) route 65 and (job 287) routes 66–70 (70 routes, same order)', () => {
+	assert.equal(SPEC_ROUTES.length, 70)
 	assert.deepEqual(Object.entries(ROUTES).map(([name, r]) => [name, r.verb, r.url]), SPEC_ROUTES)
 	assert.deepEqual([...phpRoutes()].map(([name, r]) => [name, r.verb, r.url]), SPEC_ROUTES)
 })
 
-test('every builder yields verb and path of its route in routes.php (65 builders)', () => {
+test('every builder yields verb and path of its route in routes.php (70 builders)', () => {
 	const php = phpRoutes()
 	const req = phpRequirements()
 	const id = 123456789012
@@ -233,20 +239,25 @@ test('every builder yields verb and path of its route in routes.php (65 builders
 		'moderationApi#moveSummon': api.moveSummon(id),
 		'moderationApi#slides': api.saveSlides(id),
 		'moderationApi#privateWriting': api.privateWriting(id),
+		'historyApi#index': api.historyStates(id),
+		'historyApi#create': api.saveHistoryState(id),
+		'historyApi#show': api.historyState(id, '123456789012345'),
+		'historyApi#destroy': api.deleteHistoryState(id, '123456789012345'),
+		'historyApi#restore': api.restoreHistoryState(id),
 		'page#index': pages.list(),
 		'page#board': pages.board(id),
 		'page#join': pages.join(tok),
 		'publicPage#show': pages.publicLink(tok),
 	}
-	assert.equal(Object.keys(built).length, 65)
-	assert.equal(Object.keys(api).length + Object.keys(pages).length, 65, 'no builder without a route')
+	assert.equal(Object.keys(built).length, 70)
+	assert.equal(Object.keys(api).length + Object.keys(pages).length, 70, 'no builder without a route')
 	assert.deepEqual(Object.keys(built).sort(), [...php.keys()].sort(), 'one builder per route')
 	for (const [name, b] of Object.entries(built)) {
 		const r = php.get(name)
 		const [path, query] = b.path.split('?')
 		assert.equal(b.method, r.verb, name)
 		assert.match(path, templateRe(r.url, req), name)
-		const want = { 'shareApi#sharees': 'q=ana', 'commentApi#mentions': 'q=bo', 'commentApi#destroy': 'comment=17', 'publicComment#destroy': 'comment=17', 'aiApi#cancel': 'task=17' }
+		const want = { 'shareApi#sharees': 'q=ana', 'commentApi#mentions': 'q=bo', 'commentApi#destroy': 'comment=17', 'publicComment#destroy': 'comment=17', 'aiApi#cancel': 'task=17', 'historyApi#show': 's=123456789012345', 'historyApi#destroy': 's=123456789012345' }
 		assert.equal(query, want[name], name + ': a query only on the sharee search and (job 189) the @ list and the comment deletes')
 	}
 	assert.equal(api.sync(7).path, '/api/v1/boards/7/sync')

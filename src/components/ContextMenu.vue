@@ -165,7 +165,7 @@ const props = defineProps({
 const emit = defineEmits(['action', 'close'])
 
 /** The check box entries and the key of their state in the menu payload. */
-const CHECKS = Object.freeze({ grid: 'grid', 'grid-snap': 'gridSnap', cursors: 'cursors' })
+const CHECKS = Object.freeze({ grid: 'grid', 'grid-snap': 'gridSnap', cursors: 'cursors', 'ch-even': 'chEven', 'ch-log': 'chLog' })
 
 const root = ref(null)
 const active = ref(0)
@@ -182,6 +182,11 @@ const groups = computed(() => menuGroups(props.selection, props.menu.id ?? null,
 	mindmap: props.menu.mindmap ?? null,
 	// job 199: a lane of the one selected frame with lanes ({index, count, locked}; job 208: cols, its column)
 	lanes: props.menu.lanes ?? null,
+	// job 291: the one selected timeline ({locked})
+	timeline: props.menu.timeline ?? null,
+	// job 509: the one selected chronology ({locked, scale}) or its event ({locked})
+	chrono: props.menu.chrono ?? null,
+	chEvent: props.menu.chEvent ?? null,
 	// job 182: save-template on items with a template right
 	templateRight: props.templateRight,
 }))
@@ -192,7 +197,7 @@ const items = computed(() => groups.value.flatMap((g, gi) => g.map((name, k) => 
 	const key = CHECKS[name]
 	const checked = key ? props.menu[key] === true : null
 	// (job 151) unlockByGuest: that locker is a guest, the label says "(guest)"; (job 154) wheel names its stage
-	const label = menuLabel(name, props.selection, { unlockByName: props.menu.unlockByName, unlockByGuest: props.menu.unlockByGuest === true, wheel: props.menu.wheel, templateRight: props.templateRight, mindmap: props.menu.mindmap ?? null })
+	const label = menuLabel(name, props.selection, { unlockByName: props.menu.unlockByName, unlockByGuest: props.menu.unlockByGuest === true, wheel: props.menu.wheel, templateRight: props.templateRight, mindmap: props.menu.mindmap ?? null, timeline: props.menu.timeline ?? null })
 	// a blocked group/ungroup (M2, R20): stays, aria-disabled, the reason as its title
 	const blocked = menuBlocked(name, props.selection)
 	// unlock and unlock-by name the locker (M2, R20; job 062): a long name is cut with an ellipsis, the full text is the title

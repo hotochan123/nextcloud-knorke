@@ -51,7 +51,8 @@ describe('registry v2 against registry-golden.json', () => {
 		// job 191: tags
 		// job 273: points
 		// job 203: image
-		assert.deepEqual([...kinds].sort(), ['color', 'endpoint', 'enum', 'image', 'int', 'points', 'tags', 'text'])
+		// job 509: chdate
+		assert.deepEqual([...kinds].sort(), ['chdate', 'color', 'endpoint', 'enum', 'image', 'int', 'points', 'tags', 'text'])
 	})
 
 	test('known types are exactly the ten golden types, in golden order (job 173: table; job 188: pad; job 195: mindmap; job 267: ai; job 273: pen last)', () => {
@@ -70,7 +71,7 @@ describe('registry v2 against registry-golden.json', () => {
 
 	test('enums equal the golden (= PHP constants)', () => {
 		assert.deepStrictEqual(ENUMS, golden.enums)
-		assert.deepEqual(Object.keys(ENUMS), ['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds'])
+		assert.deepEqual(Object.keys(ENUMS), ['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds', 'labelSides', 'chSides'])
 	})
 
 	test('checkField: every golden value gives exactly {ok, norm}', () => {
@@ -91,6 +92,12 @@ describe('registry v2 against registry-golden.json', () => {
 			assert.deepStrictEqual(fieldRule(c.type, c.path), golden.types[c.type].fields[c.path])
 			assert.deepStrictEqual(checkField(c.type, c.path, c.value), checkRule(fieldRule(c.type, c.path), c.value))
 		}
+	})
+
+	test('(job 288 AK4) data.md of an AI card holds 6000 code points, the limit of every board string', () => {
+		assert.deepStrictEqual(fieldRule('ai', 'data.md'), ['text', 6000])
+		assert.notDeepStrictEqual(checkField('ai', 'data.md', 'ä'.repeat(6000)), checkField('ai', 'data.md', 'ä'.repeat(6001)))
+		assert.deepStrictEqual(checkField('ai', 'data.md', 'a'.repeat(6001)), checkField('ai', 'data.md', null), 'over 6000 is bad')
 	})
 })
 
@@ -145,7 +152,7 @@ describe('registry v2: client keys and helpers (§6.2)', () => {
 	test('canBeChildOf follows container + childOf', () => {
 		for (const t of ['sticky', 'shape', 'text']) assert.equal(canBeChildOf(t, 'frame'), true, t)
 		assert.equal(canBeChildOf('connector', 'frame'), false, 'connectors are never children')
-		assert.equal(canBeChildOf('frame', 'frame'), false, 'containers have no parents')
+		assert.equal(canBeChildOf('frame', 'frame'), true, 'job 290: frames lie in frames')
 		assert.equal(canBeChildOf('sticky', 'shape'), false, 'a shape is no container')
 		assert.equal(canBeChildOf('sticky', 'sticky'), false)
 		assert.equal(canBeChildOf('mystery', 'frame'), false, 'unknown types only at the root')

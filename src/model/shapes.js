@@ -86,6 +86,7 @@ import { hasMarks, shownText } from './richText.js'
 import { wrapLabel } from './text.js'
 import {
 	LINE_HEIGHT, OLD_SHAPE_BORDER, PALETTE, SHAPE_BORDER, SHAPE_TEXT_PADDING, SYMBOL_LABEL_FONT_SIZE, SYMBOL_LABEL_GAP, SYMBOL_LABEL_WRAP_W, TEXT_COLOR,
+	TL_BAR_FILL, TL_BAR_STROKE, TL_MS_FILL, CH_EVENT_FILL, CH_EVENT_STROKE, CH_PERIOD_FILL, CH_PERIOD_STROKE,
 	shownColor,
 } from './tokens.js'
 
@@ -366,6 +367,26 @@ export const SHAPES = deepFreeze({
 		anchors: SIDES,
 		create: { w: 120, h: 120, style: BPMN_STYLE },
 	},
+	// job 291: a bar of a timeline (round ends: corner 20 = half its height of TL_BAR_H) and a milestone (a diamond, its
+	// text a label below); both snap to the units of a timeline (model/timeline.js), BoardSession places them
+	tlBar: {
+		hit: 'box', outline: null, corner: 20, pad: 12, text: [0, 0, 1, 1], anchors: SIDES,
+		create: { w: 160, h: 40, style: { fill: TL_BAR_FILL, stroke: TL_BAR_STROKE, strokeWidth: 1, align: 'left' } },
+	},
+	tlMilestone: {
+		hit: 'polygon', outline: [0.5, 0, 1, 0.5, 0.5, 1, 0, 0.5], corner: 2, pad: 4, noText: true, text: [0, 0, 1, 1], anchors: SIDES,
+		create: { w: 32, h: 32, style: { fill: TL_MS_FILL, stroke: TL_MS_FILL, strokeWidth: 1 } },
+	},
+	// job 509: an event of a chronology (a card with its date and text, a stem and a point on the line; the card above
+	// or below by data.side, scene/nodes/shape.js) and a period (a band along the line); model/chrono.js, BoardSession places them
+	chEvent: {
+		hit: 'box', outline: null, corner: 8, pad: 8, text: [0, 0, 1, 1], anchors: SIDES,
+		create: { w: 160, h: 120, style: { fill: CH_EVENT_FILL, stroke: CH_EVENT_STROKE, strokeWidth: 1, align: 'left', valign: 'top', fontSize: 14 } },
+	},
+	chPeriod: {
+		hit: 'box', outline: null, corner: 6, pad: 3, text: [0, 0, 1, 1], anchors: SIDES,
+		create: { w: 160, h: 20, style: { fill: CH_PERIOD_FILL, stroke: CH_PERIOD_STROKE, strokeWidth: 1, align: 'left', valign: 'middle', fontSize: 12 } },
+	},
 })
 
 /** (job 203) The preview of the kind image (MDI image-outline, 24 × 24): a picture without its data. */
@@ -564,10 +585,12 @@ export function squareOn(item, square = item?.style?.square) {
  * @param {unknown} fontSize style.fontSize as stored (null: none)
  * @param {number} w width of the box
  * @param {number} h height of the box
+ * @param {unknown} [side] (job 365) data.labelSide (LABEL_SIDES; anything else: below)
+ * @param {unknown} [shift] (job 367) data.labelShift, the slide along that side (labelPlace)
  * @return {{x: number, y: number, w: number, h: number, fs: number, lines: number, wrapW: number}|null}
  *   null for a kind without a label or a blank text
  */
-export function symbolLabelBox(kind, text, fontSize, w, h) {
+export function symbolLabelBox(kind, text, fontSize, w, h, side = 'below', shift = null) {
 	if (!hasLabel(kind) || typeof text !== 'string' || text.trim() === '') return null
 	const fs = typeof fontSize === 'number' && fontSize > 0 ? fontSize : SYMBOL_LABEL_FONT_SIZE
 	const wrapW = Math.max(w, SYMBOL_LABEL_WRAP_W)
@@ -578,7 +601,82 @@ export function symbolLabelBox(kind, text, fontSize, w, h) {
 	for (const r of rows) widest = Math.max(widest, r.width)
 	if (marks) widest = Math.min(wrapW, widest * 1.1)
 	const lines = Math.max(1, rows.length)
-	return { x: (w - widest) / 2, y: h + SYMBOL_LABEL_GAP, w: widest, h: lines * fs * LINE_HEIGHT, fs, lines, wrapW }
+	const lh = lines * fs * LINE_HEIGHT
+	const [x, y] = labelPlace(side, w, h, widest, lh, shift)
+	return { x, y, w: widest, h: lh, fs, lines, wrapW }
+}
+
+/**
+ * (Job 365) The sides of a symbol's label (data.labelSide), in the order the
+ * automatic choice tries them. (Job 367) The old place belowRight is gone:
+ * a stored one reads as below, slid right (labelPlace).
+ */
+export const LABEL_SIDES = Object.freeze(['below', 'above', 'right', 'left'])
+
+/**
+ * (Job 365) Top-left corner of a label lw × lh on side `side` of a box w × h
+ * (own coordinates, G = SYMBOL_LABEL_GAP): below centred G under the box,
+ * above centred G over it, right/left G beside it and centred in height.
+ * An unknown side counts as below. (Job 367) shift (data.labelShift) slides
+ * the label along its side: x on below/above (positive: right), y on
+ * left/right (positive: down). A stored belowRight is below; without a
+ * shift of its own it stands where job 365 drew it, its left edge G right
+ * of the box's middle.
+ *
+ * @param {unknown} side data.labelSide
+ * @param {number} w box width
+ * @param {number} h box height
+ * @param {number} lw label width
+ * @param {number} lh label height
+ * @param {unknown} [shift] data.labelShift (a finite number; anything else: none)
+ * @return {[number, number]} x, y
+ */
+export function labelPlace(side, w, h, lw, lh, shift = null) {
+	const G = SYMBOL_LABEL_GAP
+	const has = typeof shift === 'number' && Number.isFinite(shift)
+	const s = has ? shift : 0
+	switch (side) {
+	case 'above': return [(w - lw) / 2 + s, -G - lh]
+	case 'right': return [w + G, (h - lh) / 2 + s]
+	case 'left': return [-G - lw, (h - lh) / 2 + s]
+	case 'belowRight': return has ? [(w - lw) / 2 + s, h + G] : [w / 2 + G, h + G]
+	default: return [(w - lw) / 2 + s, h + G]
+	}
+}
+
+/**
+ * @param {unknown} side data.labelSide
+ * @param {unknown} shift data.labelShift
+ * @param {number} lw label width
+ * @return {number} (job 367) the slide a label on that side has (labelPlace): the stored one, the
+ *   one of an old belowRight (lw/2 + G), else 0
+ */
+export function labelShiftOf(side, shift, lw) {
+	if (typeof shift === 'number' && Number.isFinite(shift)) return shift
+	return side === 'belowRight' ? lw / 2 + SYMBOL_LABEL_GAP : 0
+}
+
+/**
+ * (Job 367) The slides the choice tries on a side, in order: steps of
+ * d = (e + G) / 4 with e the label's extent along that side (lw on
+ * below/above, lh on left/right), +d, −d, +2d, −2d … up to ±4d (beside the
+ * unslid place), each rounded to whole units.
+ *
+ * @param {string} side a side of LABEL_SIDES
+ * @param {number} lw label width
+ * @param {number} lh label height
+ * @return {number[]} the slides, 0 left out
+ */
+export function labelShifts(side, lw, lh) {
+	const e = side === 'left' || side === 'right' ? lh : lw
+	const d = (e + SYMBOL_LABEL_GAP) / 4
+	const out = []
+	for (let k = 1; k <= 4; k++) {
+		for (const v of [Math.round(k * d), -Math.round(k * d)]) {
+			if (v !== 0 && !out.includes(v)) out.push(v)
+		}
+	}
+	return out
 }
 
 /** (Job 204) Largest side of a badge (world units) and its share of the box's shorter side. */

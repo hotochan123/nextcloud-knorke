@@ -240,6 +240,18 @@ class FakeItemStore extends ItemStore {
         return $out;
     }
 
+    public function liveFrameParents(int $board): array {
+        $this->log[] = 'liveFrameParents';
+        $out = [];
+        foreach ($this->items[$board] ?? [] as $id => $r) {
+            if ($r['deleted'] === 0 && $r['type'] === 'frame') {
+                $out[(string)$id] = $r['parent_id'] === null || $r['parent_id'] === '' ? null : (string)$r['parent_id'];
+            }
+        }
+        ksort($out, SORT_STRING);
+        return $out;
+    }
+
     public function groupMembers(int $board, array $groupIds): array {
         $this->log[] = 'groupMembers ' . implode(',', $groupIds);
         $out = [];

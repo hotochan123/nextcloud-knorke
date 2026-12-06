@@ -637,13 +637,13 @@ final class NotifierTest extends TestCase {
         $n = $this->sentComment('carol', 'comment_reply');
         $this->assertSame(['comment_thread', $t['id']], [$n->getObjectType(), $n->getObjectId()]);
         $en = $this->notifier()->prepare(clone $n, 'en');
-        $this->assertSame('Gina (guest) replied in a comment thread on Workshop Beta', $en->getParsedSubject());
+        $this->assertSame('Guest "Gina" replied in a comment thread on Workshop Beta', $en->getParsedSubject());
         $this->assertSame('highlight', $en->getRichSubjectParameters()['user']['type'], 'a guest is no account');
         $this->assertSame(substr($long, 0, 200) . '…', $en->getParsedMessage(), '200 characters and "…"');
         $this->assertSame(self::BOARD_URL . $this->b . '?comment=' . $t['id'], $en->getLink());
         $this->assertTrue($en->isValidParsed());
         $de = $this->notifier()->prepare(clone $n, 'de');
-        $this->assertSame('Gina (Gast) hat in einem Kommentar-Thread auf Workshop Beta geantwortet', $de->getParsedSubject());
+        $this->assertSame('Gast „Gina“ hat in einem Kommentar-Thread auf Workshop Beta geantwortet', $de->getParsedSubject());
     }
 
     public function testDroppedWhenTheCommentIsDeletedTheMentionRemovedOrTheAccessLost(): void {

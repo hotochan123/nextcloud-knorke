@@ -43,7 +43,9 @@
  * Job 211: a symbol, BPMN event or gateway (job 235: an own shape too) draws
  * its text as a label below the box instead (shapeTextAttrs on the label box of SceneModel
  * shapeLabelOf): as wide as that box, no height, centred lines in
- * style.textColor; it is part of the group, so it moves and turns with it.
+ * style.textColor; (job 363) it lies in entry.labels, a group the renderer
+ * draws above every item of the layer, which place() gives the root's
+ * position and rotation, so it still moves and turns with the shape.
  */
 import { shapeLabelOf } from '../../model/SceneModel.js'
 import { fieldValue } from '../../model/registry.js'
@@ -57,6 +59,7 @@ import { imageFor, pictureOf } from '../imageCache.js'
 import { SHAPE_BASE, makeGroup, place, positive, str } from './common.js'
 import { makeText, setText } from './richText.js'
 import { shownText } from '../../model/richText.js'
+import { CH_DATE_H, CH_STEM, chLabel } from '../../model/chrono.js'
 
 /**
  * @param {string} hex #rrggbb (fieldValue guarantees it)
@@ -215,6 +218,11 @@ export function addLines(ctx, kind, w, h) {
  */
 function drawOutline(ctx, shape) {
 	const kind = shape.getAttr('kind')
+	// job 509: an event of a chronology: its card, the stem and the point on the line
+	if (kind === 'chEvent') {
+		drawEvent(ctx, shape)
+		return
+	}
 	// job 203: the picture of an own shape, once it is decoded
 	const img = isImageKind(kind) ? imageFor(shape.getAttr('picture')) : null
 	if (img) {
@@ -229,6 +237,70 @@ function drawOutline(ctx, shape) {
 	if (shape.getAttr('strokeEnabled') !== false && traceLines(ctx, kind, shape.width(), shape.height())) ctx.strokeShape(shape)
 	// job 204: the mark or badge, filled in the border's colour
 	traceMark(ctx, kind, shape.width(), shape.height(), shape.getAttr('markColor'))
+}
+
+/**
+ * (Job 509) The card of an event (above: at the top of the box, below: at
+ * its bottom; CH_STEM shorter than the box), filled and bordered, the stem
+ * from the card to the line in the border's look and the point on the line
+ * (the box's bottom middle above, its top middle below) in the border's colour.
+ *
+ * @param {object} ctx Konva context
+ * @param {object} shape the outline node (side, markColor)
+ */
+function drawEvent(ctx, shape) {
+	const w = shape.width()
+	const h = shape.height()
+	const c = eventCard(shape.getAttr('side'), w, h)
+	const r = Math.max(0, Math.min(8, w / 2, c.h / 2))
+	ctx.beginPath()
+	ctx.moveTo(r, c.y)
+	ctx.arcTo(w, c.y, w, c.y + c.h, r)
+	ctx.arcTo(w, c.y + c.h, 0, c.y + c.h, r)
+	ctx.arcTo(0, c.y + c.h, 0, c.y, r)
+	ctx.arcTo(0, c.y, w, c.y, r)
+	ctx.closePath()
+	ctx.fillStrokeShape(shape)
+	const py = c.below ? 0 : h
+	ctx.beginPath()
+	ctx.moveTo(w / 2, c.below ? c.y : c.h)
+	ctx.lineTo(w / 2, py)
+	ctx.strokeShape(shape)
+	ctx.beginPath()
+	ctx.arc(w / 2, py, 5, 0, Math.PI * 2)
+	ctx.setAttr('fillStyle', shape.getAttr('markColor'))
+	ctx.fill()
+}
+
+/**
+ * (Job 509) The card of an event in its box.
+ *
+ * @param {unknown} side data.side ('below', else above)
+ * @param {number} w width
+ * @param {number} h height
+ * @return {{y: number, h: number, below: boolean}}
+ */
+export function eventCard(side, w, h) {
+	const below = side === 'below'
+	const ch = Math.max(Math.min(h, 24), h - CH_STEM)
+	return { y: below ? h - ch : 0, h: ch, below }
+}
+
+/**
+ * (Job 509) The attributes of an event's date line at the top of its card.
+ *
+ * @param {object} item the event
+ * @param {{w: number, h: number}} abs absolute box
+ * @return {object}
+ */
+export function eventDateAttrs(item, abs) {
+	const c = eventCard(fieldValue(item, 'data.side'), abs.w, abs.h)
+	return {
+		x: 8, y: c.y + 4, width: positive(abs.w - 16), height: CH_DATE_H - 4,
+		text: chLabel(fieldValue(item, 'data.at')),
+		fontSize: 12, fontStyle: 'bold', fontFamily: FONT_FAMILY, wrap: 'none', ellipsis: true,
+		fill: shownColor(fieldValue(item, 'style.textColor')),
+	}
 }
 
 /**
@@ -313,6 +385,8 @@ export function bodyAttrs(item, abs) {
 		dashEnabled: dash !== null,
 		lineCap: fieldValue(item, 'style.dash') === 'dotted' ? 'round' : 'butt',
 		markColor: shownBorder(kind, fieldValue(item, 'style.stroke')),
+		// job 509: the side of an event's card
+		side: fieldValue(item, 'data.side'),
 	}
 }
 
@@ -334,11 +408,13 @@ export function shapeTextBox(item, abs, text = fieldValue(item, 'data.text')) {
 	// job 260: the padding of the kind
 	const pad = textPad(kind)
 	const stored = fieldValue(item, 'style.fontSize')
+	// job 509: an event's text fills its card below the date line
+	const card = kind === 'chEvent' ? eventCard(fieldValue(item, 'data.side'), abs.w, abs.h) : null
 	return {
 		x: tx * abs.w,
-		y: ty * abs.h,
+		y: card ? card.y + CH_DATE_H : ty * abs.h,
 		w,
-		h,
+		h: card ? Math.max(0, card.h - CH_DATE_H) : h,
 		pad,
 		fontSize: typeof stored === 'number' ? stored : autoFontSize(shownText(str(text)), w, h, pad),
 		align: fieldValue(item, 'style.align'),
@@ -431,7 +507,9 @@ function addText(ctx, entry, item, abs) {
 		...SHAPE_TEXT_LAYOUT,
 		visible: !entry.textHidden,
 	})
-	entry.root.add(text)
+	// job 363: a label below the box goes into the label group
+	const parent = entry.labels ?? entry.root
+	parent.add(text)
 	entry.parts.text = text
 }
 
@@ -455,8 +533,15 @@ export const shape = {
 		body.transformsEnabled('position')
 		root.add(body)
 		const entry = { root, parts: { body, text: null }, lod, transforms: null, textHidden }
+		// job 363: a kind with a label below the box has a label group
+		if (hasLabel(fieldValue(item, 'data.kind'))) entry.labels = makeGroup(ctx)
 		if (lod === 0) {
 			addText(ctx, entry, item, abs)
+		}
+		// job 509: an event's date line
+		if (fieldValue(item, 'data.kind') === 'chEvent') {
+			entry.parts.date = new ctx.Text({ ...SHAPE_BASE, ...eventDateAttrs(item, abs) })
+			root.add(entry.parts.date)
 		}
 		place(entry, abs)
 		return entry
@@ -474,7 +559,12 @@ export const shape = {
 		if (fields.has('type')) {
 			return true
 		}
+		// job 363: a kind change across "label below the box" moves the text between root and label group
+		if (hasLabel(fieldValue(item, 'data.kind')) !== !!entry.labels) return true
+		// job 509: to or from an event (its date line)
+		if ((fieldValue(item, 'data.kind') === 'chEvent') !== !!entry.parts.date) return true
 		const { body, text } = entry.parts
+		if (entry.parts.date && (fields.has('geom') || fields.has('style') || fields.has('data'))) entry.parts.date.setAttrs(eventDateAttrs(item, abs))
 		if (fields.has('geom') || fields.has('style') || fields.has('data')) {
 			body.setAttrs(bodyAttrs(item, abs))
 		}

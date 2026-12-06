@@ -32,7 +32,7 @@ final class ItemRegistryTest extends TestCase {
     public function testChildOf(): void {
         $this->assertTrue(ItemRegistry::canBeChildOf('sticky', 'frame'));
         $this->assertFalse(ItemRegistry::canBeChildOf('sticky', 'sticky'));
-        $this->assertFalse(ItemRegistry::canBeChildOf('frame', 'frame'));
+        $this->assertTrue(ItemRegistry::canBeChildOf('frame', 'frame'), 'job 290: frames lie in frames');
         $this->assertTrue(ItemRegistry::canBeChildOf('shape', 'frame'));
         $this->assertTrue(ItemRegistry::canBeChildOf('text', 'frame'));
         $this->assertFalse(ItemRegistry::canBeChildOf('connector', 'frame'), 'connectors are never children');
@@ -80,7 +80,7 @@ final class ItemRegistryTest extends TestCase {
         $this->assertNull(ItemRegistry::checkPatch('frame', ['r' => 1.0]));
         $this->assertNotNull(ItemRegistry::checkPatch('frame', ['r' => 0.0]));
         $this->assertNull(ItemRegistry::checkPatch('sticky', ['w' => 2001.0]));
-        $this->assertNull(ItemRegistry::checkPatch('frame', ['x' => 0.0, 'y' => 0.0, 'parent' => '01JF5Q4T0V9W8X7Y6Z5A4B3C2D']));
+        $this->assertNotNull(ItemRegistry::checkPatch('frame', ['x' => 0.0, 'y' => 0.0, 'parent' => '01JF5Q4T0V9W8X7Y6Z5A4B3C2D']), 'job 290: frames lie in frames');
     }
 
     public function testTypedFields(): void {
@@ -257,7 +257,7 @@ final class ItemRegistryTest extends TestCase {
         // job 173: the table is the sixth type, style.header its enum; job 188: the note pad the seventh;
         // job 195: the mind map the eighth, style.layout its enum
         $this->assertSame(['sticky', 'frame', 'shape', 'text', 'connector', 'table', 'pad', 'mindmap', 'ai', 'pen'], array_keys($g['types']));
-        $this->assertSame(['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds'], array_keys($g['enums']));
+        $this->assertSame(['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds', 'labelSides', 'chSides'], array_keys($g['enums']));
         // Every enum rule refers to one of the listed enums, literally.
         $used = [];
         foreach ($g['types'] as $t => $info) {
@@ -265,7 +265,7 @@ final class ItemRegistryTest extends TestCase {
             foreach ($info['fields'] as $path => $rule) {
                 // job 191: tags (data.tags of a note)
                 // job 203: image (data.img of a shape)
-                $this->assertContains($rule[0], ['text', 'color', 'int', 'enum', 'endpoint', 'tags', 'image', 'points'], "$t $path");
+                $this->assertContains($rule[0], ['text', 'color', 'int', 'enum', 'endpoint', 'tags', 'image', 'points', 'chdate'], "$t $path");
                 if ($rule[0] === 'enum') {
                     $name = array_search($rule[1], $g['enums'], true);
                     $this->assertIsString($name, "$t $path: enum list is one of enums");
@@ -417,7 +417,7 @@ final class ItemRegistryTest extends TestCase {
 
     public function testAiCardType(): void {
         // Job 267 (AK8): an AI summary card lies on content, may live in a frame, does not rotate,
-        // binds connectors, gets no votes, has no text path (nobody edits it); data.md up to 12000.
+        // binds connectors, gets no votes, has no text path (nobody edits it); data.md up to 6000 (Limits::MAX_STRING, job 288).
         $this->assertTrue(ItemRegistry::has('ai'));
         $this->assertTrue(ItemRegistry::canBeChildOf('ai', 'frame'));
         $this->assertTrue(ItemRegistry::isBindable('ai'));
@@ -425,7 +425,7 @@ final class ItemRegistryTest extends TestCase {
         $this->assertNull(ItemRegistry::textPath('ai'));
         $card = self::item(['w' => 360.0, 'h' => 200.0, 'data' => ['md' => "# Hi\n- **a**", 'title' => 'Ideas']], 'ai');
         $this->assertNotNull(ItemRegistry::checkItem($card));
-        $this->assertNull(ItemRegistry::checkItem(['data' => ['md' => str_repeat('a', 12001)]] + $card), 'md over 12000');
+        $this->assertNull(ItemRegistry::checkItem(['data' => ['md' => str_repeat('a', 6001)]] + $card), 'md over 6000');
         $this->assertNull(ItemRegistry::checkItem(['r' => 15.0] + $card), 'not rotatable');
     }
 

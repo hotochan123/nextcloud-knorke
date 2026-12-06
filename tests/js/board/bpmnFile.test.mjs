@@ -707,3 +707,118 @@ test('job 285 AK1/AK2: a pool plus a loose task joined by a connector: a collabo
 	const pool = back.find((it) => it.t === 'frame' && it.data.title === 'Bestellung')
 	assert.deepEqual(orderedLanes(pool.data.lanes).map((l) => l.t), ['Vertrieb', 'Lager'])
 })
+
+/*
+ * Factory job 359: lanes without a pool (a process with a laneSet and its
+ * lane shapes, no collaboration, as bpmn-core writes it) come in as a frame
+ * with lanes around them; lanes that still cannot come in are counted.
+ */
+const LANE_DI = (id, x, y, w, h, horizontal = 'true') => `<bpmndi:BPMNShape id="${id}_di" bpmnElement="${id}" isHorizontal="${horizontal}"><dc:Bounds x="${x}" y="${y}" width="${w}" height="${h}" /></bpmndi:BPMNShape>`
+const SHAPE_DI = (id, x, y, w, h) => `<bpmndi:BPMNShape id="${id}_di" bpmnElement="${id}"><dc:Bounds x="${x}" y="${y}" width="${w}" height="${h}" /></bpmndi:BPMNShape>`
+const EDGE_DI = (id, pts) => `<bpmndi:BPMNEdge id="${id}_di" bpmnElement="${id}">${pts.map(([x, y]) => `<di:waypoint xmlns:di="http://www.omg.org/spec/DD/20100524/DI" x="${x}" y="${y}" />`).join('')}</bpmndi:BPMNEdge>`
+/** @param {string} name the process's name attribute ('' for none) @param {string} [horizontal] isHorizontal of the lanes @return {string} a file like "arbeitsdatei (2).bpmn" */
+const lanesOnly = (name, horizontal = 'true') => fileWith(`<bpmn:process id="Process_1"${name ? ` name="${name}"` : ''} isExecutable="false">
+	<bpmn:laneSet id="LaneSet_1">
+		<bpmn:lane id="Lane_a" name="Mitarbeiter"><bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef><bpmn:flowNodeRef>Task_1</bpmn:flowNodeRef></bpmn:lane>
+		<bpmn:lane id="Lane_b" name="Führungskraft"><bpmn:flowNodeRef>Task_2</bpmn:flowNodeRef></bpmn:lane>
+		<bpmn:lane id="Lane_c" name="Personalabteilung"><bpmn:flowNodeRef>End_1</bpmn:flowNodeRef></bpmn:lane>
+	</bpmn:laneSet>
+	<bpmn:startEvent id="Start_1" name="Antrag" /><bpmn:task id="Task_1" name="Antrag stellen" /><bpmn:task id="Task_2" name="Prüfen" /><bpmn:endEvent id="End_1" />
+	<bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Task_1" /><bpmn:sequenceFlow id="F2" sourceRef="Task_1" targetRef="Task_2" />
+</bpmn:process>
+<bpmndi:BPMNDiagram id="D"><bpmndi:BPMNPlane id="PL" bpmnElement="Process_1">
+	${LANE_DI('Lane_a', 160, 80, 1000, 150, horizontal)}${LANE_DI('Lane_b', 160, 230, 1000, 200, horizontal)}${LANE_DI('Lane_c', 160, 430, 1000, 150, horizontal)}
+	${SHAPE_DI('Start_1', 230, 137, 36, 36)}${SHAPE_DI('Task_1', 330, 115, 100, 80)}${SHAPE_DI('Task_2', 330, 290, 100, 80)}${SHAPE_DI('End_1', 600, 487, 36, 36)}
+	${EDGE_DI('F1', [[266, 155], [330, 155]])}${EDGE_DI('F2', [[380, 195], [380, 290]])}
+</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
+
+test('job 359 AK1: lanes without a pool: one frame named after the process around them, the three lanes top to bottom, every shape its child, nothing skipped', () => {
+	const r = bpmnPayload(lanesOnly('Einstellung'))
+	assert.equal(r.skipped, 0)
+	const frames = r.raw.items.filter((it) => it.t === 'frame')
+	assert.equal(frames.length, 1)
+	const [f] = frames
+	assert.deepEqual([f.x, f.y, f.w, f.h], [160 - 48, 80, 1000 + 48, 500])
+	assert.equal(f.data.title, 'Einstellung')
+	assert.deepEqual(orderedLanes(f.data.lanes).map((l) => [l.t, l.h]), [['Mitarbeiter', 150], ['Führungskraft', 200], ['Personalabteilung', 150]])
+	const shapes = r.raw.items.filter((it) => it.t === 'shape')
+	assert.equal(shapes.length, 4)
+	assert.ok(shapes.every((s) => s.parent === f.id), 'every shape is a child of the frame')
+	const task = shapes.find((s) => s.data.text === 'Prüfen')
+	assert.deepEqual([task.x, task.y], [330 - f.x, 290 - f.y], 'children relative to the frame')
+	assert.equal(r.raw.items.filter((it) => it.t === 'connector').length, 2)
+})
+
+test('job 359 AK2: a process without a name gives a frame without title; two processes with lanes give two frames', () => {
+	const f = bpmnPayload(lanesOnly('')).raw.items.find((it) => it.t === 'frame')
+	assert.equal(f.data.title, '')
+	const two = fileWith(`<bpmn:process id="P1" name="Eins"><bpmn:laneSet><bpmn:lane id="A1" name="A" /><bpmn:lane id="A2" name="B" /></bpmn:laneSet></bpmn:process>
+		<bpmn:process id="P2" name="Zwei"><bpmn:laneSet><bpmn:lane id="B1" name="C" /></bpmn:laneSet><bpmn:task id="T" name="X" /></bpmn:process>
+		<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="P1">${LANE_DI('A1', 30, 0, 600, 100)}${LANE_DI('A2', 30, 100, 600, 100)}${LANE_DI('B1', 30, 400, 600, 120)}${SHAPE_DI('T', 100, 420, 100, 80)}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
+	const r = bpmnPayload(two)
+	assert.equal(r.skipped, 0)
+	const frames = r.raw.items.filter((it) => it.t === 'frame')
+	assert.deepEqual(frames.map((x) => [x.data.title, orderedLanes(x.data.lanes).map((l) => l.t)]), [['Eins', ['A', 'B']], ['Zwei', ['C']]])
+	assert.equal(r.raw.items.find((it) => it.t === 'shape').parent, frames[1].id)
+})
+
+test('job 359 AK3: vertical lanes without a pool are counted, the shapes come in loose; lanes of a vertical pool are counted', () => {
+	const r = bpmnPayload(lanesOnly('Einstellung', 'false'))
+	assert.equal(r.skipped, 3)
+	assert.equal(r.raw.items.filter((it) => it.t === 'frame').length, 0)
+	assert.equal(r.raw.items.filter((it) => it.t === 'shape' && it.parent === null).length, 4)
+	const pool = fileWith(`<bpmn:collaboration id="C"><bpmn:participant id="PA" processRef="P" /></bpmn:collaboration>
+		<bpmn:process id="P"><bpmn:laneSet><bpmn:lane id="L1" /><bpmn:lane id="L2" /></bpmn:laneSet></bpmn:process>
+		<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="C"><bpmndi:BPMNShape bpmnElement="PA" isHorizontal="false"><dc:Bounds x="0" y="0" width="400" height="800" /></bpmndi:BPMNShape>${LANE_DI('L1', 0, 30, 200, 770, 'false')}${LANE_DI('L2', 200, 30, 200, 770, 'false')}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
+	const v = bpmnPayload(pool)
+	assert.equal(v.skipped, 2)
+	assert.equal(v.raw.items.filter((it) => it.t === 'frame').length, 1, 'the vertical pool stays a frame')
+})
+
+test('job 359 AK4: nested lanes without a pool: the innermost lanes are the lanes, the outer lane their group', () => {
+	const xml = fileWith(`<bpmn:process id="P" name="Haus"><bpmn:laneSet>
+			<bpmn:lane id="O" name="Team"><bpmn:childLaneSet><bpmn:lane id="I1" name="Sales" /><bpmn:lane id="I2" name="Support" /></bpmn:childLaneSet></bpmn:lane>
+			<bpmn:lane id="X" name="IT" />
+		</bpmn:laneSet></bpmn:process>
+		<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="P">${LANE_DI('O', 100, 0, 900, 400)}${LANE_DI('I1', 130, 0, 870, 200)}${LANE_DI('I2', 130, 200, 870, 200)}${LANE_DI('X', 100, 400, 900, 200)}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
+	const r = bpmnPayload(xml)
+	assert.equal(r.skipped, 0)
+	const frames = r.raw.items.filter((it) => it.t === 'frame')
+	assert.equal(frames.length, 1)
+	const [f] = frames
+	const lanes = orderedLanes(f.data.lanes)
+	assert.deepEqual(lanes.map((l) => l.t), ['Sales', 'Support', 'IT'])
+	const [g] = Object.keys(f.data.lgroups)
+	assert.deepEqual(f.data.lgroups, { [g]: 'Team' })
+	assert.deepEqual(lanes.map((l) => l.g), [g, g, null])
+	assert.equal(validatePayload(r.raw, { maxItems: Infinity, maxBytes: BPMN_FILE_MAX_BYTES }).skipped, 0)
+})
+
+test('job 359 AK5: readBpmnFile takes it whole; save, then insert: the same lanes and names', () => {
+	const r = readBpmnFile(lanesOnly('Einstellung'))
+	assert.equal(r.ok, true)
+	assert.equal(r.skipped, 0)
+	assert.equal(validatePayload(bpmnPayload(lanesOnly('Einstellung')).raw, { maxItems: Infinity, maxBytes: BPMN_FILE_MAX_BYTES }).skipped, 0)
+	const raw = bpmnPayload(lanesOnly('Einstellung')).raw
+	const m = modelOf(raw.items.map((it, i) => ({ ...it, z: 'k' + String(i).padStart(3, '0') })))
+	const back = bpmnPayload(bpmnXml(m, [...m.ids()]))
+	const f = back.raw.items.find((it) => it.t === 'frame')
+	assert.equal(f.data.title, 'Einstellung')
+	assert.deepEqual(orderedLanes(f.data.lanes).map((l) => [l.t, l.h]), [['Mitarbeiter', 150], ['Führungskraft', 200], ['Personalabteilung', 150]])
+	assert.deepEqual(back.raw.items.filter((it) => it.t === 'shape').map((s) => s.data.text).sort(), ['', 'Antrag', 'Antrag stellen', 'Prüfen'])
+})
+
+test('job 359 risks: lanes of height 0 far out and many processes with one lane each stay valid', () => {
+	const odd = fileWith(`<bpmn:process id="P"><bpmn:laneSet><bpmn:lane id="A" name="a" /><bpmn:lane id="B" name="b" /></bpmn:laneSet></bpmn:process>
+		<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="P">${LANE_DI('A', 1e9, 0, 500, 0)}${LANE_DI('B', 1e9, 0, 500000, 10)}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
+	const r = bpmnPayload(odd)
+	assert.equal(validatePayload(r.raw, { maxItems: Infinity, maxBytes: BPMN_FILE_MAX_BYTES }).skipped, 0)
+	const n = 500
+	const procs = Array.from({ length: n }, (_, i) => `<bpmn:process id="P${i}" name="P${i}"><bpmn:laneSet><bpmn:lane id="L${i}" /></bpmn:laneSet></bpmn:process>`).join('')
+	const dis = Array.from({ length: n }, (_, i) => LANE_DI(`L${i}`, 30, i * 200, 600, 150)).join('')
+	const t0 = performance.now()
+	const many = bpmnPayload(fileWith(`${procs}<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="P0">${dis}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`))
+	assert.ok(performance.now() - t0 < 2000, 'in well under 2 s')
+	assert.equal(many.raw.items.filter((it) => it.t === 'frame').length, n)
+	assert.equal(validatePayload(many.raw, { maxItems: Infinity, maxBytes: BPMN_FILE_MAX_BYTES }).skipped, 0)
+})

@@ -105,7 +105,7 @@ test('job 228 AK1 narrow: one island with everything; title and subline are one 
 	assert.equal(island(guest, 'right'), '', 'no right island')
 	const left = island(guest, 'left')
 	assert.match(left, /<div class="knorke-topbar__head"><button type="button" class="knorke-topbar__headbadge"[^>]*data-knorke-action="link-badge"[^>]*><span class="knorke-topbar__title-text">Retro<\/span><span class="knorke-topbar__subline">Guest · Open by link<\/span><\/button><\/div>/)
-	assert.deepEqual(hooks(left).filter((h) => !/^p\d$/.test(h)), ['link-badge', 'participants', 'search', 'comments', 'overflow'])
+	assert.deepEqual(hooks(left).filter((h) => !/^p\d$/.test(h)), ['link-badge', 'participants', 'search', 'comments', 'overflow', 'leave-board'], 'audit point 9: "Leave board" in the overflow menu')
 	assert.doesNotMatch(left, /data-knorke-guest-chip/, 'the subline says it')
 	const acc = island(await render(TopBar, { ...base, linkBadge: true, narrow: true }), 'left')
 	assert.match(acc, /class="knorke-topbar__headbadge"[^>]*data-knorke-action="link-badge"[^>]*><span class="knorke-topbar__title-text">Retro<\/span><span class="knorke-topbar__subline">Open by link</, 'an account that does not own the board')

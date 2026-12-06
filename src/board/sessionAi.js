@@ -52,12 +52,21 @@
  * connectors (insertAiDiagram, async: aiFlow.js comes as a part).
  * (Job 276) The shape workshop: route 59 brings workshop {parts}, kept the
  * same way; the host inserts its frames (aiWorkshop.js, the same part).
+ * (Job 340) The shape process: route 59 brings flow {nodes, edges, lanes,
+ * title}, kept the same way; the host inserts a frame with lanes. A
+ * flowchart with lanes: runDiagram(shape, prompt, lanes) sends lanes true
+ * (route 60), the window keeps lanes (route 59 lanes true after a reload).
+ * (Job 341) "Change with AI" of the bar: board/sessionAiChange.js (this.change),
+ * its tasks of kind change come through take(); while one runs the bar offers
+ * nothing and no other task starts.
  */
 import { aiState, forgetAi, startAi } from '../api/ai.js'
 import { isLocked } from '../model/locks.js'
 import { HttpError } from '../sync/http.js'
 import { t } from '../util/l10n.js'
 import { readingOrder, sortableNotes } from './actions.js'
+import { pureDiagram } from './checkOffer.js'
+import { AiChangeFlow } from './sessionAiChange.js'
 
 /** How often a running task is asked for (ms). */
 export const POLL_MS = 2000
@@ -70,10 +79,10 @@ const TEXT_PATHS = Object.freeze({ sticky: 'text', text: 'text', shape: 'text', 
 export const AI_STATE = Object.freeze(['board', 'boardId', 'clientMode', 'deps', 'destroyed', 'frozen', 'mode', 'model', 'scene', 'selection', 'sync', 'ui', 'undoStack', 'viewOnly'])
 
 /** The session's methods the host hands over under the same name. */
-export const AI_CALLS = Object.freeze(['boundsOf', 'emitSelection', 'emitUndo', 'flushVisible', 'info', 'insertAiDiagram', 'reserveTop', 'select', 'toast', 'viewTop', 'viewportWorld', 'zoomToRect'])
+export const AI_CALLS = Object.freeze(['boundsOf', 'emitSelection', 'emitUndo', 'flushVisible', 'info', 'insertAiDiagram', 'applyAiChange', 'previewAiChange', 'aiTextCheck', 'openProcessText', 'reserveTop', 'select', 'toast', 'viewTop', 'viewportWorld', 'zoomToRect'])
 
 /** (Jobs 268, 269) The shapes of a diagram from a prompt, and the most code points of the prompt (AiLayout). */
-export const DIAGRAM_SHAPES = Object.freeze(['mindmap', 'org', 'tree', 'flowchart', 'workshop'])
+export const DIAGRAM_SHAPES = Object.freeze(['mindmap', 'org', 'tree', 'flowchart', 'process', 'workshop'])
 export const PROMPT_MAX = 1000
 
 /**
@@ -108,6 +117,8 @@ export function aiMessage(code, body = {}) {
 	case 'ai_empty': return t('knorke', 'There is no text the AI could work with.')
 	case 'ai_too_much': return t('knorke', 'Too much text for the AI. Select fewer items.')
 	case 'ai_answer': return t('knorke', 'The AI answer could not be used. Try again.')
+	// job 341: a locked part of the diagram
+	case 'ai_locked': return t('knorke', 'Unlock the items first.')
 	case 'ai_gone': return t('knorke', 'The items changed meanwhile, so the AI result was not placed.')
 	// job 275: summarise and cluster wait for the reveal of private writing
 	case 'private_on': return t('knorke', 'Not possible during private writing.')
@@ -151,8 +162,10 @@ export class SessionAi {
 		this.inserting = false
 		/** card ids this session already corrected */
 		this.fixed = new Set()
-		/** (job 268) the diagram window: {open, task, shape, status: null|running|done|failed, tree, error} */
-		this.diagram = { open: false, task: null, shape: 'mindmap', status: null, tree: null, error: null }
+		/** (job 268) the diagram window: {open, task, shape, status: null|running|done|failed, tree, error}; (job 340) lanes */
+		this.diagram = { open: false, task: null, shape: 'mindmap', lanes: false, status: null, tree: null, error: null }
+		/** (job 341) the window "Change with AI" */
+		this.change = new AiChangeFlow(this)
 	}
 
 	/** @return {object} the route calls (tests: deps.ai) */
@@ -200,7 +213,8 @@ export class SessionAi {
 			return none
 		}
 		return {
-			summarise: all.some(hasText),
+			// job 371: a pure diagram gets "Process text" instead (its summary would get no arrows)
+			summarise: all.some(hasText) && !pureDiagram(model, all),
 			cluster: this.clusterTarget(all) !== null,
 		}
 	}
@@ -237,6 +251,7 @@ export class SessionAi {
 			if (target === null) return false
 			body = { kind, ids: target.ids, frame: target.frame }
 		} else if (kind === 'summarise') {
+			if (pureDiagram(model, all)) return false
 			const ids = readingOrder(model, all.filter(hasText).map((it) => it.id))
 			if (ids.length === 0) return false
 			body = { kind, ids }
@@ -320,10 +335,15 @@ export class SessionAi {
 		if (!Array.isArray(tasks)) return
 		const seen = new Set()
 		const diagrams = []
+		const changes = []
 		for (const tk of tasks) {
 			if (!tk || !Number.isInteger(tk.task)) continue
 			if (tk.kind === 'diagram') {
 				diagrams.push(tk)
+				continue
+			}
+			if (tk.kind === 'change') {
+				changes.push(tk)
 				continue
 			}
 			seen.add(tk.task)
@@ -338,6 +358,7 @@ export class SessionAi {
 			if (!seen.has(task)) this.running.delete(task)
 		}
 		this.takeDiagram(diagrams, adopt)
+		this.change.take(changes, adopt && this.diagram.task === null)
 		if (this.running.size > 0 || this.diagramRunning()) this.schedule()
 	}
 
@@ -352,14 +373,14 @@ export class SessionAi {
 		const d = this.diagram
 		if (d.task === null && adopt && list.length > 0) {
 			const tk = list[list.length - 1]
-			this.diagram = { open: true, task: tk.task, shape: DIAGRAM_SHAPES.includes(tk.shape) ? tk.shape : 'mindmap', status: 'running', tree: null, error: null }
+			this.diagram = { open: true, task: tk.task, shape: DIAGRAM_SHAPES.includes(tk.shape) ? tk.shape : 'mindmap', lanes: tk.lanes === true, status: 'running', tree: null, error: null }
 			this.emitDiagram()
 		}
 		const cur = this.diagram
 		if (cur.task === null || cur.status !== 'running') return
 		const tk = list.find((x) => x.task === cur.task)
 		// (job 269) a flowchart's result is its flow {nodes, edges}, (job 276) a workshop's its parts; the window keeps it as tree
-		const result = tk?.[cur.shape === 'flowchart' ? 'flow' : cur.shape === 'workshop' ? 'workshop' : 'tree']
+		const result = tk?.[cur.shape === 'flowchart' || cur.shape === 'process' ? 'flow' : cur.shape === 'workshop' ? 'workshop' : 'tree']
 		if (!tk) {
 			// gone (forgotten elsewhere or dropped after a day)
 			this.diagram = { ...cur, task: null, status: 'failed', error: 'ai_failed' }
@@ -376,7 +397,7 @@ export class SessionAi {
 
 	/** @return {boolean} a diagram task of this tab runs */
 	diagramRunning() {
-		return this.diagram.status === 'running'
+		return this.diagram.status === 'running' || this.change.running()
 	}
 
 	/** @param {number} task route 61, errors only logged */
@@ -398,9 +419,10 @@ export class SessionAi {
 	 *
 	 * @param {string} shape DIAGRAM_SHAPES
 	 * @param {string} prompt the request
+	 * @param {boolean} [lanes] (job 340) a flowchart with lanes
 	 * @return {Promise<boolean>} started
 	 */
-	async runDiagram(shape, prompt) {
+	async runDiagram(shape, prompt, lanes = false) {
 		const h = this.h
 		const text = typeof prompt === 'string' ? prompt.trim() : ''
 		if (!DIAGRAM_SHAPES.includes(shape) || text === '' || [...text].length > PROMPT_MAX || this.starting || this.diagramRunning()
@@ -409,7 +431,8 @@ export class SessionAi {
 		}
 		const old = this.diagram.task
 		if (old !== null) this.forget(old)
-		this.diagram = { open: true, task: null, shape, status: null, tree: null, error: null }
+		const laned = shape === 'flowchart' && lanes === true
+		this.diagram = { open: true, task: null, shape, lanes: laned, status: null, tree: null, error: null }
 		this.starting = true
 		this.emitDiagram()
 		h.emitSelection()
@@ -418,7 +441,7 @@ export class SessionAi {
 				const accept = await this.confirmNotice()
 				if (accept === null) return false
 				try {
-					const task = await this.api().startAi(h.boardId(), { kind: 'diagram', shape, prompt: text, acceptNotice: accept })
+					const task = await this.api().startAi(h.boardId(), { kind: 'diagram', shape, prompt: text, acceptNotice: accept, ...(laned ? { lanes: true } : {}) })
 					if (!Number.isInteger(task)) return false
 					if (this.state?.notice) this.state.notice.confirmed = true
 					if (this.state?.limit) this.state.limit.used = (this.state.limit.used ?? 0) + 1
@@ -472,7 +495,7 @@ export class SessionAi {
 		if (ok !== true) return false
 		if (d.task !== null) this.forget(d.task)
 		if (this.diagram === d) {
-			this.diagram = { open: false, task: null, shape: d.shape, status: null, tree: null, error: null }
+			this.diagram = { open: false, task: null, shape: d.shape, lanes: false, status: null, tree: null, error: null }
 			this.emitDiagram()
 		}
 		return true
@@ -482,7 +505,7 @@ export class SessionAi {
 	closeDiagram() {
 		const d = this.diagram
 		if (d.task !== null) this.forget(d.task)
-		this.diagram = { open: false, task: null, shape: d.shape, status: null, tree: null, error: null }
+		this.diagram = { open: false, task: null, shape: d.shape, lanes: false, status: null, tree: null, error: null }
 		this.emitDiagram()
 		this.emit()
 		this.h.emitSelection()
@@ -495,6 +518,7 @@ export class SessionAi {
 			open: d.open,
 			working: this.starting || d.status === 'running',
 			shape: d.shape,
+			lanes: d.lanes === true,
 			tree: d.status === 'done' ? d.tree : null,
 			error: d.status === 'failed' ? diagramMessage(d.error, d.limit) : null,
 		})
@@ -611,6 +635,7 @@ export class SessionAi {
 	destroy() {
 		this.stop()
 		this.running.clear()
-		this.diagram = { open: false, task: null, shape: 'mindmap', status: null, tree: null, error: null }
+		this.diagram = { open: false, task: null, shape: 'mindmap', lanes: false, status: null, tree: null, error: null }
+		this.change.reset()
 	}
 }

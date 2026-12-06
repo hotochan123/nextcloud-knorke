@@ -10,7 +10,7 @@ namespace OCA\Knorke\Tests\Support;
 use OCA\Knorke\Db\ItemStore;
 
 /**
- * ItemStore whose query-builder reads (loadItems, liveChildren,
+ * ItemStore whose query-builder reads (loadItems, liveChildren, liveFrameParents,
  * groupMembers, boundConnectors, the two block-boundary SELECTs of the purge
  * and the changes cap, SPEC-M1 §4.13.7, and the per-rev byte sums of the
  * byte cap, P7) are the same SELECTs in raw SQL, for SqliteDb.
@@ -29,6 +29,15 @@ final class SqlItemStore extends ItemStore {
 
     public function groupMembers(int $board, array $groupIds): array {
         return $this->keyed('SELECT ' . self::PARTIAL . ' FROM *PREFIX*knorke_items WHERE board_id = ? AND group_id IN (%s) AND deleted = 0 ORDER BY id', $board, $groupIds);
+    }
+
+    public function liveFrameParents(int $board): array {
+        $out = [];
+        foreach ($this->rows("SELECT id, parent_id FROM *PREFIX*knorke_items WHERE board_id = ? AND type = 'frame' AND deleted = 0 ORDER BY id", [$board], []) as $r) {
+            $pid = (string)($r['parent_id'] ?? '');
+            $out[(string)$r['id']] = $pid === '' ? null : $pid;
+        }
+        return $out;
     }
 
     public function boundConnectors(int $board, array $itemIds): array {

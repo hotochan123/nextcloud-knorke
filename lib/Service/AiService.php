@@ -34,7 +34,8 @@ use Psr\Log\LoggerInterface;
  * language; the hash of what it confirmed in the user value ai_notice; a
  * changed text asks again: 409 ai_notice until the request carries
  * acceptNotice), at most dailyLimit() tasks per account and UTC day (the
- * user value ai_day "YYYY-MM-DD n", counted when the task is scheduled; 429
+ * user value ai_day "YYYY-MM-DD n", counted when the task is scheduled; with
+ * Redis the slot is first taken atomically in ad:<uh>:<day>, reserve(); 429
  * ai_limit with max). The server reads the texts itself (AiLayout), the
  * client only names ids. The task is scheduled for the account with
  * custom id "board:<id>"; its state lives in the user value ai_task_<task>:
@@ -53,8 +54,36 @@ use Psr\Log\LoggerInterface;
  * board: the client shows a preview and inserts it as a mind map.
  * (Job 269) The shape flowchart stores the cleaned steps and arrows
  * (AiLayout::flow) as flow instead; route 59 gives flow, not tree.
+ * (Job 340) The shape process the same, with lanes; a flowchart with
+ * body lanes true keeps ln in the state (route 59: lanes true) and gets
+ * lanes too.
  * (Job 276) The shape workshop stores its parts (AiLayout::workshop) as
  * workshop; route 59 gives workshop.
+ * (Job 341) kind change {ids, prompt, base}: a selected diagram (AiChange:
+ * shapes with the connectors between them, or one mind map) changed by a
+ * prompt. The state keeps cm (shapes | mindmap), the ids the server took
+ * (shapes first, ns of them, then connectors) and base (the client's
+ * fingerprint of those ids), never the prompt; finish() stores the cleaned
+ * answer as change and writes nothing to the board: the client compares
+ * base, shows the preview and applies it.
+ * (Job 358) An unusable change answer is asked once more (retry(): same
+ * input, counted, only below the limit): the first state stays run with rt
+ * = the second task, whose own state is a pointer {of: the first task};
+ * its result lands in the first state, the pointer goes. Route 59 shows
+ * only the first task; forget() cancels the second too.
+ * (Job 364) The AI may ask back (AiChange::reply): the state is done with q
+ * (route 59: question), no second try; route 60 then gets question and
+ * answer with the request, both go into the request part of the prompt.
+ * An empty list of changes fails with ai_nothing, no second try. A mind
+ * map's second try gets its reason too.
+ * (Job 370) A diagram of shapes is changed through its process text only:
+ * route 60 carries text (the client's process text, 1 … TEXT_MAX code
+ * points) and, for the client's second try, fix {answer, error}; the state
+ * is cm text (never the text), the ids of the live shapes and connectors
+ * among ids; the answer (AiChange::textAnswer) is stored as pt (route 59:
+ * text) or q (question), unusable fails with ai_answer without a second
+ * try on the server: the client reads the text and asks once more with the
+ * parser's error line. A change of shapes without text is ai_empty.
  *
  * tasks() (route 59) lists the account's tasks of a board and drops states
  * older than KEEP_MS; forget() (route 61) cancels a running task (it still
@@ -67,6 +96,8 @@ class AiService {
     public const DEFAULT_LIMIT = 30;
     public const LIMIT_MAX = 1000;
     public const PREF_DAY = 'ai_day';
+    /** TTL (s) of the Redis day counter ad:<uh>:<day> (reserve()): the day plus one, any time zone. */
+    private const DAY_KEY_TTL = 2 * 86400;
     public const PREF_NOTICE = 'ai_notice';
     public const PREF_TASK = 'ai_task_';
     /** A task state is dropped after this. */
@@ -75,7 +106,7 @@ class AiService {
     public const FINISH_LATE_S = 30;
     /** Client id of the AI's writes (change rows). */
     public const CLIENT = 'knorke-ai';
-    public const KINDS = ['summarise', 'cluster', 'diagram'];
+    public const KINDS = ['summarise', 'cluster', 'diagram', 'change'];
     private const ULID_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
     public function __construct(
@@ -92,6 +123,7 @@ class AiService {
         private ISecureRandom $random,
         private LoggerInterface $logger,
         private IUserConfig $userConfig,
+        private FastCache $cache,
     ) {
     }
 
@@ -237,13 +269,18 @@ class AiService {
         $frame = $body['frame'] ?? null;
         $accept = $body['acceptNotice'] ?? false;
         $shape = $body['shape'] ?? null;
+        $lanes = $body['lanes'] ?? false;
         $request = null;
-        if ($kind === 'diagram') {
-            // (job 268) a prompt instead of items
-            $ids = [];
+        $base = $body['base'] ?? null;
+        if ($kind === 'diagram' || $kind === 'change') {
+            // (job 268) a prompt instead of items; (job 341) a prompt on the selected diagram
+            if ($kind === 'diagram') {
+                $ids = [];
+            }
             $frame = null;
             $request = is_string($body['prompt'] ?? null) ? Input::text($body['prompt'], PHP_INT_MAX) : null;
-            if ($request === null || !in_array($shape, AiLayout::DIAGRAM_SHAPES, true)) {
+            if ($request === null || ($kind === 'diagram' && (!in_array($shape, AiLayout::DIAGRAM_SHAPES, true) || !is_bool($lanes)))
+                || ($kind === 'change' && (!is_string($base) || preg_match('/\A[0-9a-f]{16}\z/', $base) !== 1))) {
                 throw new HttpError(400, 'bad_request');
             }
             $request = trim($request);
@@ -252,6 +289,37 @@ class AiService {
             }
             if (mb_strlen($request, 'UTF-8') > AiLayout::PROMPT_MAX) {
                 throw new HttpError(400, 'ai_too_much', '', ['max' => AiLayout::PROMPT_MAX]);
+            }
+        }
+        if (($body['question'] ?? null) !== null || ($body['answer'] ?? null) !== null) {
+            // (job 364) the AI asked back: its question and the answer go with the request, both or none
+            $q = is_string($body['question'] ?? null) ? trim(Input::text($body['question'], PHP_INT_MAX) ?? '') : '';
+            $a = is_string($body['answer'] ?? null) ? trim(Input::text($body['answer'], PHP_INT_MAX) ?? '') : '';
+            if ($kind !== 'change' || $q === '' || $a === '' || mb_strlen($q, 'UTF-8') > AiChange::QUESTION_MAX || mb_strlen($a, 'UTF-8') > AiLayout::PROMPT_MAX) {
+                throw new HttpError(400, 'bad_request');
+            }
+            $request .= "\n\nYou asked: " . $q . "\nThe answer: " . $a;
+        }
+        // (job 370) the process text of a diagram of shapes, and the client's second try
+        $text = null;
+        $fix = null;
+        if (($body['text'] ?? null) !== null || ($body['fix'] ?? null) !== null) {
+            $text = is_string($body['text'] ?? null) && $kind === 'change' ? Input::text($body['text'], PHP_INT_MAX) : null;
+            if ($text === null || trim($text) === '') {
+                throw new HttpError(400, 'bad_request');
+            }
+            $text = trim($text);
+            if (mb_strlen($text, 'UTF-8') > AiChange::TEXT_MAX) {
+                throw new HttpError(400, 'ai_too_much', '', ['max' => AiChange::TEXT_MAX]);
+            }
+            $f = $body['fix'] ?? null;
+            if ($f !== null) {
+                $fa = is_array($f) && is_string($f['answer'] ?? null) ? Input::text($f['answer'], AiChange::TEXT_MAX) : null;
+                $fe = is_array($f) && is_string($f['error'] ?? null) ? Input::text($f['error'], AiChange::ERROR_MAX) : null;
+                if ($fa === null || $fe === null || trim($fa) === '' || trim($fe) === '') {
+                    throw new HttpError(400, 'bad_request');
+                }
+                $fix = ['answer' => $fa, 'error' => AiLayout::cleanText($fe, AiChange::ERROR_MAX, false)];
             }
         }
         if (!in_array($kind, self::KINDS, true) || !is_array($ids) || !array_is_list($ids) || count($ids) > AiLayout::MAX_ITEMS
@@ -264,7 +332,7 @@ class AiService {
             }
         }
         $ids = array_values(array_unique($ids));
-        if ($kind !== 'diagram' && PrivateWriting::state($meta) !== null) {
+        if (($kind === 'summarise' || $kind === 'cluster') && PrivateWriting::state($meta) !== null) {
             // (job 275) summarise and cluster read the notes' texts: not while some are hidden
             throw new HttpError(409, 'private_on');
         }
@@ -276,25 +344,33 @@ class AiService {
             $this->config->setUserValue($uid, Application::APP_ID, self::PREF_NOTICE, $hash);
         }
         $max = $this->dailyLimit();
-        if ($this->usedToday($uid, $nowMs) >= $max) {
+        if (!$this->reserve($uid, $nowMs, $max)) {
             throw new HttpError(429, 'ai_limit', '', ['max' => $max]);
         }
-        [$prompt, $keep] = match ($kind) {
-            'summarise' => $this->summaryRequest($board, $ids, $frame),
-            'cluster' => $this->clusterRequest($board, $ids, $frame),
-            default => [AiLayout::diagramPrompt((string)$shape, (string)$request), []],
-        };
-        $task = new Task(self::TASK_TYPE, ['input' => $prompt], Application::APP_ID, $uid, 'board:' . $board);
+        $extra = $kind === 'diagram' ? ['sh' => $shape] + ($shape === 'flowchart' && $lanes === true ? ['ln' => true] : []) : [];
         try {
-            $this->tasks->scheduleTask($task);
+            [$prompt, $keep] = match ($kind) {
+                'summarise' => $this->summaryRequest($board, $ids, $frame),
+                'cluster' => $this->clusterRequest($board, $ids, $frame),
+                'change' => $this->changeRequest($board, $ids, (string)$request, $base, $extra, $this->l10n->getUserLanguage($this->users->get($uid)), $text, $fix),
+                default => [AiLayout::diagramPrompt((string)$shape, (string)$request, $shape === 'flowchart' && $lanes === true), []],
+            };
+            $task = new Task(self::TASK_TYPE, ['input' => $prompt], Application::APP_ID, $uid, 'board:' . $board);
+            try {
+                $this->tasks->scheduleTask($task);
+            } catch (\Throwable $e) {
+                $this->logger->warning('Knorke: AI task could not be scheduled', ['exception' => $e, 'app' => 'knorke']);
+                throw new HttpError(503, 'ai_failed');
+            }
         } catch (\Throwable $e) {
-            $this->logger->warning('Knorke: AI task could not be scheduled', ['exception' => $e, 'app' => 'knorke']);
-            throw new HttpError(503, 'ai_failed');
+            // nothing was scheduled: the reserved task goes back to the budget
+            $this->unreserve($uid, $nowMs);
+            throw $e;
         }
         $tid = (int)$task->getId();
         $this->count($uid, $nowMs);
         $this->config->setUserValue($uid, Application::APP_ID, self::PREF_TASK . $tid, self::encode(
-            ['b' => $board, 'k' => $kind, 'ids' => $keep, 'f' => $frame, 'at' => $nowMs, 's' => 'run'] + ($kind === 'diagram' ? ['sh' => $shape] : [])
+            ['b' => $board, 'k' => $kind, 'ids' => $keep, 'f' => $frame, 'at' => $nowMs, 's' => 'run'] + $extra
         ));
         return ['task' => $tid];
     }
@@ -310,8 +386,12 @@ class AiService {
             throw new HttpError(400, 'bad_request');
         }
         $st = $this->readState($uid, $tid);
-        if ($st === null || $st['b'] !== $board) {
+        if ($st === null || $st['b'] !== $board || isset($st['of'])) {
             throw new HttpError(404, 'not_found');
+        }
+        if (isset($st['rt'])) {
+            // (job 358) its second try goes too
+            $this->drop($uid, (int)$st['rt']);
         }
         if ($st['s'] === 'run') {
             try {
@@ -371,12 +451,31 @@ class AiService {
         }
         $raw = $this->config->getUserValue($uid, Application::APP_ID, $key, '');
         $st = self::decode($raw);
-        if ($st === null || $st['s'] !== 'run') {
+        $tid = (int)$task->getId();
+        $pointer = null;
+        if ($st !== null && isset($st['of'])) {
+            // (job 358) the second try of a change: its result belongs to the first task's state
+            $pointer = $key;
+            $key = self::PREF_TASK . $st['of'];
+            $raw = $this->config->getUserValue($uid, Application::APP_ID, $key, '');
+            $first = self::decode($raw);
+            if ($first !== null && $first['s'] === 'run' && !isset($first['rt']) && $first['b'] === $st['b']) {
+                // the first state does not name this try yet: route 59 finishes it later (checkTask)
+                return;
+            }
+            if ($first === null || $first['s'] !== 'run' || ($first['rt'] ?? null) !== $tid || $first['b'] !== $st['b']) {
+                $this->config->deleteUserValue($uid, Application::APP_ID, $pointer);
+                return;
+            }
+            $st = $first;
+        } elseif ($st === null || $st['s'] !== 'run' || isset($st['rt'])) {
+            // gone, finished, or waiting for its second try
             return;
         }
+        $retry = $pointer === null && $st['k'] === 'change' ? fn (array $s, ?string $reason): ?int => $this->retry($uid, $task, $s, $nowMs, $reason) : null;
         try {
             $st = $task->getStatus() === Task::STATUS_SUCCESSFUL
-                ? $this->apply($uid, $st, $task->getOutput()['output'] ?? null, $nowMs)
+                ? $this->apply($uid, $st, $task->getOutput()['output'] ?? null, $nowMs, $retry)
                 : ['s' => 'failed', 'e' => 'ai_failed'] + $st;
         } catch (\Throwable $e) {
             $this->logger->error('Knorke: the AI result could not be written', ['exception' => $e, 'app' => 'knorke']);
@@ -386,8 +485,54 @@ class AiService {
             // run → done/failed once, even if the event came twice
             $this->config->setUserValue($uid, Application::APP_ID, $key, self::encode($st), $raw);
         } catch (\Throwable) {
-            // someone else finished or forgot it meanwhile
+            // someone else finished or forgot it meanwhile; a second try scheduled for it is not needed
+            if (isset($st['rt']) && $pointer === null) {
+                $this->drop($uid, (int)$st['rt']);
+            }
         }
+        if ($pointer !== null) {
+            $this->config->deleteUserValue($uid, Application::APP_ID, $pointer);
+        }
+    }
+
+    /**
+     * (Job 358) The second try of a change whose answer was unusable: the
+     * same input once more, counted against the daily limit; its state is a
+     * pointer {of: the first task} + the first state. Null: limit reached or
+     * not scheduled.
+     */
+    private function retry(string $uid, Task $first, array $st, int $nowMs, ?string $reason = null): ?int {
+        $input = $first->getInput()['input'] ?? null;
+        if (is_string($input) && $reason !== null && $reason !== '') {
+            // (job 362) the second try learns why the first answer was not usable
+            $input .= "\nYour answer was not usable: " . $reason . ". Answer again with the whole corrected list of changes.";
+        }
+        if (!is_string($input) || !$this->reserve($uid, $nowMs, $this->dailyLimit())) {
+            return null;
+        }
+        $task = new Task(self::TASK_TYPE, ['input' => $input], Application::APP_ID, $uid, $first->getCustomId());
+        try {
+            $this->tasks->scheduleTask($task);
+        } catch (\Throwable $e) {
+            $this->unreserve($uid, $nowMs);
+            $this->logger->warning('Knorke: the second AI try could not be scheduled', ['exception' => $e, 'app' => 'knorke']);
+            return null;
+        }
+        $next = (int)$task->getId();
+        $this->count($uid, $nowMs);
+        unset($st['rt']);
+        $this->config->setUserValue($uid, Application::APP_ID, self::PREF_TASK . $next, self::encode(['of' => (int)$first->getId()] + $st));
+        return $next;
+    }
+
+    /** (Job 358) A second try cancelled and its pointer dropped. */
+    private function drop(string $uid, int $tid): void {
+        try {
+            $this->tasks->cancelTask($tid);
+        } catch (\Throwable) {
+            // gone already
+        }
+        $this->config->deleteUserValue($uid, Application::APP_ID, self::PREF_TASK . $tid);
     }
 
     /**
@@ -395,7 +540,7 @@ class AiService {
      *
      * @return array the new state (done with ops/inv/sel, or failed with e)
      */
-    private function apply(string $uid, array $st, mixed $output, int $nowMs): array {
+    private function apply(string $uid, array $st, mixed $output, int $nowMs, ?\Closure $retry = null): array {
         $fail = static fn (string $e): array => ['s' => 'failed', 'e' => $e] + $st;
         $board = $st['b'];
         $user = $this->users->get($uid);
@@ -418,6 +563,40 @@ class AiService {
         if ($why === 'ai_disabled' || $why === 'ai_board_off') {
             return $fail('ai_unavailable');
         }
+        if ($st['k'] === 'change') {
+            // (job 341) the answer only; the client compares, previews and applies it
+            if ($st['cm'] === 'text') {
+                // (job 370) the changed process text or a question; the client reads it and asks once more itself
+                $a = AiChange::textAnswer($output);
+                if ($a === null) {
+                    return $fail('ai_answer');
+                }
+                return isset($a['question']) ? ['s' => 'done', 'q' => $a['question']] + $st : ['s' => 'done', 'pt' => $a['text']] + $st;
+            }
+            $reply = AiChange::reply($output);
+            if ($reply['question'] !== null) {
+                // (job 364) the AI asks back: the window shows the question, no second try
+                return ['s' => 'done', 'q' => $reply['question']] + $st;
+            }
+            if ($reply['nothing']) {
+                return $fail('ai_nothing');
+            }
+            $gone = false;
+            $reason = null;
+            $change = $this->changeAnswer($board, $st, $output, $gone, $reason);
+            if ($change === null && !$gone && $retry !== null) {
+                // (job 358) an unusable answer is asked once more before the message shows
+                $next = $retry($st, $reason);
+                if ($next !== null) {
+                    return ['rt' => $next] + $st;
+                }
+            }
+            if ($change === null && AiChange::listsNone($output)) {
+                // (job 368) an empty list with a sentence that was not asked again: nothing found
+                return $fail('ai_nothing');
+            }
+            return $change === null ? $fail('ai_answer') : ['s' => 'done', 'change' => $change] + $st;
+        }
         if ($st['k'] === 'diagram') {
             // (job 268) the preview's tree only; the client inserts it; (job 269) a flowchart's steps and arrows
             if ($st['sh'] === 'workshop') {
@@ -425,8 +604,9 @@ class AiService {
                 $ws = AiLayout::workshop($output);
                 return $ws === null ? $fail('ai_answer') : ['s' => 'done', 'workshop' => $ws] + $st;
             }
-            if ($st['sh'] === 'flowchart') {
-                $flow = AiLayout::flow($output);
+            if ($st['sh'] === 'flowchart' || $st['sh'] === 'process') {
+                // (job 340) a process, and a flowchart with lanes, with a lane per step
+                $flow = AiLayout::flow($output, (string)$st['sh'], ($st['ln'] ?? false) === true);
                 return $flow === null ? $fail('ai_answer') : ['s' => 'done', 'flow' => $flow] + $st;
             }
             $tree = AiLayout::tree($output, (string)($st['sh'] ?? 'mindmap'));
@@ -468,7 +648,7 @@ class AiService {
         $frame = null;
         $selFrames = array_values(array_filter($sel, static fn (array $it): bool => $it['t'] === 'frame'));
         if (count($selFrames) === 1 && count($sel) === 1) {
-            $frame = $selFrames[0];
+            $frame = $this->absFrame($board, $selFrames[0]);
         } else {
             $parents = array_unique(array_map(static fn (array $it): string => (string)$it['parent'], $sel));
             if (count($parents) === 1 && $sel[0]['parent'] !== null && isset($frames[$sel[0]['parent']])) {
@@ -521,7 +701,7 @@ class AiService {
         }
         $ids = array_map(fn (): string => $this->ulid(), $kept);
         $zs = AiLayout::zAbove($this->items->contentZ($board), count($kept));
-        return AiLayout::clusterOps($notes, $kept, $frame, $ids, $zs);
+        return AiLayout::clusterOps($notes, $kept, $frame === null ? null : $this->absFrame($board, $frame), $ids, $zs);
     }
 
     // ── Requests ─────────────────────────────────────────────────────────
@@ -583,6 +763,91 @@ class AiService {
         return [AiLayout::clusterPrompt($notes), array_map(static fn (array $n): string => $n['id'], $notes)];
     }
 
+    /**
+     * (Job 341) The diagram of a selection: one live mind map among $ids,
+     * else the live shapes of a diagram (AiChange::isPart) in the order of
+     * $ids and the live connectors with both ends among them (by id).
+     *
+     * @param list<string> $ids
+     * @return array{0: list<array>, 1: list<array>, 2: ?array} shapes, connectors, the mind map
+     */
+    private function diagramOf(int $board, array $ids): array {
+        $live = $this->live($board, $ids);
+        foreach ($live as $it) {
+            if ($it['t'] === 'mindmap') {
+                return [[], [], $it];
+            }
+        }
+        $shapes = array_values(array_filter($live, static fn (array $it): bool => AiChange::isPart($it)));
+        $own = array_flip(array_column($shapes, 'id'));
+        $connectors = [];
+        if ($shapes !== []) {
+            foreach ($this->items->boundConnectors($board, array_keys($own)) as $row) {
+                $c = AiLayout::item($row);
+                $a = AiChange::endOf($c, 'start');
+                $b = AiChange::endOf($c, 'end');
+                if (!$c['deleted'] && $c['t'] === 'connector' && $a !== null && $b !== null && $a !== $b && isset($own[$a], $own[$b])) {
+                    $connectors[] = $c;
+                }
+            }
+        }
+        return [$shapes, $connectors, null];
+    }
+
+    /**
+     * (Job 341) The prompt of "Change with AI"; $extra gets cm, base and ns.
+     * (Job 370) A diagram of shapes only with its process text ($text, cm
+     * text): the text goes to the AI, the board only gives the ids taken.
+     *
+     * @param array{answer: string, error: string}|null $fix (job 370) the client's second try
+     * @return array{0: string, 1: list<string>} prompt, the ids taken (shapes, then connectors; or the mind map)
+     * @throws HttpError 400 ai_empty|ai_too_much|ai_locked
+     */
+    private function changeRequest(int $board, array $ids, string $request, string $base, array &$extra, string $lang = 'en', ?string $text = null, ?array $fix = null): array {
+        [$shapes, $connectors, $mind] = $this->diagramOf($board, $ids);
+        $tooMuch = new HttpError(400, 'ai_too_much', '', ['max' => AiChange::MAX_NODES]);
+        if ($mind !== null && $text === null) {
+            $nodes = AiChange::mindNodes($mind['data']);
+            if ($nodes === null) {
+                throw new HttpError(400, 'ai_empty');
+            }
+            if (count($nodes) > AiChange::MAX_NODES) {
+                throw $tooMuch;
+            }
+            if ($mind['locked']) {
+                throw new HttpError(400, 'ai_locked');
+            }
+            $extra = ['cm' => 'mindmap', 'base' => $base, 'ns' => 0];
+            return [AiChange::treePrompt($nodes, $request, $lang), [$mind['id']]];
+        }
+        if ($shapes === [] || $mind !== null || $text === null) {
+            // job 370: the list of changes for shapes is gone, only the process text changes them
+            throw new HttpError(400, 'ai_empty');
+        }
+        if (count($shapes) > AiChange::MAX_NODES || count($connectors) > AiChange::MAX_EDGES) {
+            throw $tooMuch;
+        }
+        foreach (array_merge($shapes, $connectors) as $it) {
+            if ($it['locked']) {
+                throw new HttpError(400, 'ai_locked');
+            }
+        }
+        $extra = ['cm' => 'text', 'base' => $base, 'ns' => count($shapes)];
+        return [AiChange::textPrompt($text, $request, $lang, $fix),
+            array_merge(array_column($shapes, 'id'), array_column($connectors, 'id'))];
+    }
+
+    /**
+     * (Job 341) The cleaned answer of a mind map change task, null when
+     * unusable or the mind map is gone ($gone true).
+     */
+    private function changeAnswer(int $board, array $st, mixed $output, bool &$gone = false, ?string &$why = null): ?array {
+        $mind = $this->live($board, $st['ids'])[0] ?? null;
+        $nodes = $mind === null || $mind['t'] !== 'mindmap' ? null : AiChange::mindNodes($mind['data']);
+        $gone = $nodes === null;
+        return $nodes === null ? null : AiChange::tree($output, $nodes, $why);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────
 
     /**
@@ -626,10 +891,12 @@ class AiService {
         foreach ($rows as $r) {
             $x = (float)$r['x'];
             $y = (float)$r['y'];
+            // job 290: the whole chain of frames (frames lie in frames)
             $p = $r['parent_id'] === null ? null : ($byId[(string)$r['parent_id']] ?? null);
-            if ($p !== null && $p['type'] === 'frame') {
+            for ($i = 0; $p !== null && $p['type'] === 'frame' && $i < 8; $i++) {
                 $x += (float)$p['x'];
                 $y += (float)$p['y'];
+                $p = $p['parent_id'] === null ? null : ($byId[(string)$p['parent_id']] ?? null);
             }
             $out[] = ['id' => (string)$r['id'], $x, $y, $x + (float)$r['w'], $y + (float)$r['h']];
         }
@@ -642,10 +909,31 @@ class AiService {
         $out = [];
         foreach ($this->live($board, $ids) as $f) {
             if ($f['t'] === 'frame') {
-                $out[$f['id']] = $f;
+                $out[$f['id']] = $this->absFrame($board, $f);
             }
         }
         return $out;
+    }
+
+    /**
+     * (Job 290) The frame with x, y absolute: the corners of the frames it
+     * lies in added (frames lie in frames, at most 8 levels), so AiLayout,
+     * which adds one parent corner, places its content right; `ancestors`
+     * lists the ids of those frames (no obstacle for a card in it).
+     */
+    private function absFrame(int $board, array $f): array {
+        $up = $f['parent'];
+        for ($i = 0; $up !== null && $i < 8; $i++) {
+            $p = $this->live($board, [$up])[0] ?? null;
+            if ($p === null || $p['t'] !== 'frame') {
+                break;
+            }
+            $f['x'] += $p['x'];
+            $f['y'] += $p['y'];
+            $f['ancestors'][] = $p['id'];
+            $up = $p['parent'];
+        }
+        return $f;
     }
 
     /** @return array{text: ?string, url: string, hash: string} the notice in the account's language */
@@ -663,6 +951,42 @@ class AiService {
         $v = $this->config->getUserValue($uid, Application::APP_ID, self::PREF_DAY, '');
         $parts = explode(' ', $v);
         return count($parts) === 2 && $parts[0] === self::day($nowMs) && ctype_digit($parts[1]) ? (int)$parts[1] : 0;
+    }
+
+    /**
+     * Takes one task of today's budget before it is scheduled. Without Redis
+     * only the stored count (ai_day) is compared, as before. With Redis the
+     * counter ad:<uh>:<day> counts atomically, so parallel starts cannot all
+     * read a count below the limit; it never counts lower than ai_day (after
+     * a lost Redis or a new epoch it catches up first). False: limit reached.
+     */
+    private function reserve(string $uid, int $nowMs, int $max): bool {
+        $used = $this->usedToday($uid, $nowMs);
+        if ($used >= $max) {
+            return false;
+        }
+        $key = self::dayKey($uid, $nowMs);
+        $n = $this->cache->windowInc($key, self::DAY_KEY_TTL, 1);
+        if ($n === null) {
+            return true;
+        }
+        if ($n <= $used) {
+            $n = $this->cache->windowInc($key, self::DAY_KEY_TTL, $used + 1 - $n) ?? $n;
+        }
+        if ($n > $max) {
+            $this->cache->windowInc($key, self::DAY_KEY_TTL, -1);
+            return false;
+        }
+        return true;
+    }
+
+    /** Gives back a task of reserve() that was not scheduled. */
+    private function unreserve(string $uid, int $nowMs): void {
+        $this->cache->windowInc(self::dayKey($uid, $nowMs), self::DAY_KEY_TTL, -1);
+    }
+
+    private static function dayKey(string $uid, int $nowMs): string {
+        return 'ad:' . substr(hash('sha256', $uid), 0, 24) . ':' . self::day($nowMs);
     }
 
     private function count(string $uid, int $nowMs): void {
@@ -688,7 +1012,8 @@ class AiService {
                 $this->config->deleteUserValue($uid, Application::APP_ID, (string)$key);
                 continue;
             }
-            if ($st['b'] !== $board) {
+            if ($st['b'] !== $board || isset($st['of'])) {
+                // (job 358) the pointer of a second try shows as its first task
                 continue;
             }
             if ($st['s'] === 'run') {
@@ -698,11 +1023,26 @@ class AiService {
             if ($st['s'] === 'failed') {
                 $t['error'] = $st['e'] ?? 'ai_failed';
             }
-            if ($st['k'] === 'diagram') {
+            if ($st['k'] === 'change') {
+                // (job 341) what the client compares and previews
+                $t += ['mode' => $st['cm'], 'ids' => $st['ids'], 'base' => $st['base']];
+                if ($st['s'] === 'done' && is_string($st['q'] ?? null)) {
+                    // (job 364) a question back instead of a change
+                    $t['question'] = $st['q'];
+                } elseif ($st['s'] === 'done' && $st['cm'] === 'text') {
+                    // (job 370) the changed process text
+                    $t['text'] = is_string($st['pt'] ?? null) ? $st['pt'] : null;
+                } elseif ($st['s'] === 'done') {
+                    $t['change'] = $st['change'] ?? null;
+                }
+            } elseif ($st['k'] === 'diagram') {
                 $t['shape'] = $st['sh'];
+                if (($st['ln'] ?? false) === true) {
+                    $t['lanes'] = true;
+                }
                 if ($st['s'] === 'done' && $st['sh'] === 'workshop') {
                     $t['workshop'] = $st['workshop'] ?? null;
-                } elseif ($st['s'] === 'done' && $st['sh'] === 'flowchart') {
+                } elseif ($st['s'] === 'done' && ($st['sh'] === 'flowchart' || $st['sh'] === 'process')) {
                     $t['flow'] = $st['flow'] ?? null;
                 } elseif ($st['s'] === 'done') {
                     $t['tree'] = $st['tree'] ?? null;
@@ -726,7 +1066,8 @@ class AiService {
     private function checkTask(string $uid, int $tid, array $st, int $nowMs): array {
         $task = null;
         try {
-            $task = $this->tasks->getUserTask($tid, $uid);
+            // (job 358) a first try waiting for its second: the second is the one to watch
+            $task = $this->tasks->getUserTask(isset($st['rt']) ? (int)$st['rt'] : $tid, $uid);
             $status = $task->getStatus();
         } catch (\Throwable) {
             $status = Task::STATUS_UNKNOWN;
@@ -741,6 +1082,9 @@ class AiService {
         }
         $st = ['s' => 'failed', 'e' => $status === Task::STATUS_CANCELLED ? 'ai_cancelled' : 'ai_failed'] + $st;
         $this->config->setUserValue($uid, Application::APP_ID, self::PREF_TASK . $tid, self::encode($st));
+        if (isset($st['rt'])) {
+            $this->config->deleteUserValue($uid, Application::APP_ID, self::PREF_TASK . (int)$st['rt']);
+        }
         return $st;
     }
 
@@ -759,7 +1103,13 @@ class AiService {
             return null;
         }
         $d['f'] = is_string($d['f'] ?? null) ? $d['f'] : null;
+        if ((isset($d['rt']) && !is_int($d['rt'])) || (isset($d['of']) && !is_int($d['of']))) {
+            return null;
+        }
         if ($d['k'] === 'diagram' && !in_array($d['sh'] ?? null, AiLayout::DIAGRAM_SHAPES, true)) {
+            return null;
+        }
+        if ($d['k'] === 'change' && (!in_array($d['cm'] ?? null, ['shapes', 'mindmap', 'text'], true) || !is_string($d['base'] ?? null) || !is_int($d['ns'] ?? null))) {
             return null;
         }
         return $d;

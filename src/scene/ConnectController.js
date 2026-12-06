@@ -85,7 +85,9 @@ export function worldAnchors(model, id) {
  * @param {object} model SceneModel
  * @param {string} id bindable item
  * @param {number} offset distance in world units
- * @param {number} [below] extra distance of plus-b (world units; missing or not > 0: none)
+ * @param {number|{t?: number, r?: number, b?: number, l?: number}} [below] extra distance of plus-b
+ *   (world units; missing or not > 0: none); (job 365) or one per side, so the "+" of the side a
+ *   label stands on goes beyond it
  * @return {Array<{name:string, x:number, y:number, ax:number, ay:number}>}
  */
 export function plusHandles(model, id, offset, below = 0) {
@@ -95,10 +97,11 @@ export function plusHandles(model, id, offset, below = 0) {
 	const c = Math.cos(r)
 	const s = Math.sin(r)
 	const names = ['plus-t', 'plus-r', 'plus-b', 'plus-l']
-	const extra = Number.isFinite(below) && below > 0 ? below : 0
+	const sides = typeof below === 'object' && below !== null ? below : { b: below }
+	const extra = (k) => (Number.isFinite(sides[k]) && sides[k] > 0 ? sides[k] : 0)
 	return worldAnchors(model, id).map((p, i) => {
 		const [nx, ny] = anchorNormal(p.ax, p.ay)
-		const d = names[i] === 'plus-b' ? offset + extra : offset
+		const d = offset + extra(names[i].slice(5))
 		return { name: names[i], x: p.x + (nx * c - ny * s) * d, y: p.y + (nx * s + ny * c) * d, ax: p.ax, ay: p.ay }
 	})
 }

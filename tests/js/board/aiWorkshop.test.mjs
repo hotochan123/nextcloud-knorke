@@ -185,8 +185,8 @@ test('AK6 the chip and the preview: n frames, a note square per question; markup
 	const x = aiPreview({ parts: [{ title: '<b>a</b>', question: '<i>x</i>' }, { title: 'b' }] }, 'workshop')
 	assert.equal(x.boxes[0].label, '<b>a</b>')
 	assert.equal(aiPreview({ parts: [] }, 'workshop'), null)
-	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8')
-	assert.match(vue, /\{ id: 'flowchart', label: t\('knorke', 'Flowchart'\) \},\n\t\{ id: 'workshop', label: t\('knorke', 'Workshop'\) \},\n\]/, 'the fifth chip, after the flowchart (arrow keys go round)')
+	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8') + readFileSync(new URL('../../../src/components/FlowPreview.vue', import.meta.url), 'utf8') // job 361: the preview's SVG in its own component
+	assert.match(vue, /\{ id: 'process', label: t\('knorke', 'Process \(BPMN\)'\) \},\n\t\{ id: 'workshop', label: t\('knorke', 'Workshop'\) \},\n\]/, 'the last chip, after the process (job 340; arrow keys go round)')
 	assert.match(vue, /'Preview: %n frame', 'Preview: %n frames', preview\.frames/)
 	assert.doesNotMatch(vue, /v-html|innerHTML/)
 })

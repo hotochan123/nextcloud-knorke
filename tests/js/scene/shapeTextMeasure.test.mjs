@@ -116,3 +116,22 @@ describe('shapeTextBlock: where Konva draws the lines', () => {
 		}
 	}
 })
+
+describe('job 289 AK5: a list in centred or right text grabs from the left edge', () => {
+	for (const align of ['center', 'right']) {
+		test(`${align}: the block starts at the inner left edge, as wide as the inner box`, async () => {
+			const { shapeTextAttrs } = await import('../../../src/scene/nodes/shape.js')
+			const it = item('Hello\n- a', { fontSize: 20, align })
+			const a = shapeTextAttrs(it, ABS)
+			const b = shapeTextBlock(shapeTextBox(it, ABS), renderer.measureShapeLines(it, ABS))
+			assert.equal(b.x, a.x, 'the left inner edge, where the bullet is drawn')
+			assert.equal(b.w, a.width)
+		})
+	}
+
+	test('center without a list: the block as before (the widest line, centred)', () => {
+		const it = item('Hello **b**', { fontSize: 20, align: 'center' })
+		const b = shapeTextBlock(shapeTextBox(it, ABS), renderer.measureShapeLines(it, ABS))
+		assert.ok(b.w < shapeTextBox(it, ABS).w - 2 * shapeTextBox(it, ABS).pad)
+	})
+})

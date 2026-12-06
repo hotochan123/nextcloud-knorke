@@ -30,10 +30,19 @@
  *   every role and mode, frozen too; (job 180) insert-template ("Insert template…") while this person edits
  *   (mode edit, board not frozen), (job 181) insert-board-file ("Insert
  *   board file…") right after it, (job 205) insert-bpmn-file ("Insert BPMN
- *   file…") and (job 220) import-csv ("Import CSV…") as the last actions,
+ *   file…"), (job 361) insert-process-text ("Process text…") and (job 220) import-csv ("Import CSV…") as the last actions,
  *   under the same condition;
  *   (job 191) filter-tags ("Filter by tags…") first, for every person in
- *   every mode, frozen too, once the board has tags (tags)
+ *   every mode, frozen too, once the board has tags (tags); (job 287) history
+ *   ("History…") right after it for the owner and facilitators (history); (job 366)
+ *   check-board ("Check diagram") and process-text-board ("Process text") after
+ *   them on the root while the board is loaded, holds a diagram and this
+ *   person does not edit now (modes view and vote, a frozen board): the whole
+ *   board, as nobody selects there; (security audit point 9) leave-board
+ *   ("Leave board") as the last action on the root of the guest page once
+ *   the board is loaded (guest): the board view asks, saves what is open, and
+ *   PublicApp forgets the guest identity stored on this device
+ *   (localStorage knorke.guest.<boardId>)
  * - link entries {kind: 'link', key, label, href}: the legal links of the
  *   instance (legal.js legalLinks, [data-knorke-legal=<key>], a new tab),
  *   for guests since U9 and (job 228) for accounts too
@@ -56,7 +65,7 @@ import { legalLinks } from './legal.js'
 export const TEMPLATE_RIGHTS = Object.freeze(['suggest', 'save'])
 
 /** The action keys of the board menu, in menu order. */
-export const BOARD_ACTIONS = Object.freeze(['filter-tags', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'import-csv', 'keyboard-shortcuts'])
+export const BOARD_ACTIONS = Object.freeze(['filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'])
 
 /** (Job 228) The submenus of "More", in menu order. */
 export const BOARD_SUBMENUS = Object.freeze(['export', 'insert', 'legal'])
@@ -73,16 +82,27 @@ export const BOARD_SUBMENUS = Object.freeze(['export', 'insert', 'legal'])
  *   legal?: (object|null), tags?: boolean, shortcuts?: boolean}} [o] (job 191) tags: the board has tags (filter-tags);
  *   ready: the board is loaded; canEdit: this person may edit the board (job 179: export-csv); edit: this person edits
  *   now (mode edit, board not frozen; job 180: insert-template, job 181: insert-board-file); templateRight: 'suggest'
- *   or 'save' of route 28 (job 182: save-template), else none; guest: the guest page (kept for the callers, job 228:
- *   the legal links follow `legal` on every page); legal: the initial state `legal` ({imprintUrl, privacyUrl});
- *   (job 228) shortcuts: "Keyboard shortcuts" on the root (not in the narrow layout)
+ *   or 'save' of route 28 (job 182: save-template), else none; guest: the guest page (job 228: the legal links follow
+ *   `legal` on every page; audit point 9: leave-board once the board is loaded); legal: the initial state `legal` ({imprintUrl, privacyUrl});
+ *   (job 228) shortcuts: "Keyboard shortcuts" on the root (not in the narrow layout); (job 287) history: "History…"
+ *   on the root right after filter-tags, for the owner and facilitators of a board opened by an account (board/history.js
+ *   mayUseHistory); (job 366) diagram: the board holds a diagram (checkOffer.js boardCheckable), with ready and
+ *   without edit check-board ("Check diagram") and process-text-board ("Process text") on the root after history
  * @return {BoardMenuItem[]}
  */
-export function boardMenuItems({ ready = false, canEdit = false, edit = false, templateRight = null, legal = null, tags = false, shortcuts = false } = {}) {
+export function boardMenuItems({ ready = false, canEdit = false, edit = false, templateRight = null, guest = false, legal = null, tags = false, shortcuts = false, history = false, diagram = false } = {}) {
 	const out = []
 	const action = (group, key, label, icon) => out.push({ kind: 'action', key, label, icon, group })
 	if (ready === true && tags === true) {
 		action('root', 'filter-tags', t('knorke', 'Filter by tags…'), icons.tag)
+	}
+	if (ready === true && history === true) {
+		action('root', 'history', t('knorke', 'History…'), icons.refresh)
+	}
+	// job 366: "Check diagram" and "Process text" of the whole board for people who do not edit now (no selection there)
+	if (ready === true && edit !== true && diagram === true) {
+		action('root', 'check-board', t('knorke', 'Check diagram'), icons.checkDiagram)
+		action('root', 'process-text-board', t('knorke', 'Process text'), icons.processText)
 	}
 	if (ready === true) {
 		action('export', 'export-png', t('knorke', 'As image (PNG)'), icons.image)
@@ -101,10 +121,15 @@ export function boardMenuItems({ ready = false, canEdit = false, edit = false, t
 		action('insert', 'insert-template', t('knorke', 'Template…'), icons.frame)
 		action('insert', 'insert-board-file', t('knorke', 'Board file…'), icons.upload)
 		action('insert', 'insert-bpmn-file', t('knorke', 'BPMN file…'), icons.upload)
+		// job 361: a diagram from a process text
+		action('insert', 'insert-process-text', t('knorke', 'Process text…'), icons.processText)
 		action('insert', 'import-csv', t('knorke', 'CSV…'), icons.table)
 	}
 	if (ready === true && shortcuts === true) {
 		action('root', 'keyboard-shortcuts', t('knorke', 'Keyboard shortcuts'), icons.keyboard)
+	}
+	if (ready === true && guest === true) {
+		action('root', 'leave-board', t('knorke', 'Leave board'), icons.back)
 	}
 	for (const l of legalLinks(legal)) {
 		out.push({ kind: 'link', key: l.key, label: l.label, href: l.href, group: 'legal' })

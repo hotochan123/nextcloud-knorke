@@ -129,7 +129,7 @@ export const E93 = {
 			await p.locator(`${MENUS} [data-knorke-submenu-back]`).first().click()
 			t.check(await until(async () => (await menuHooks(p))[0] === 'submenu:export', { timeout: 3000 }), '[C] (3) Zurück führt zur obersten Ebene', await menuHooks(p))
 			await p.locator(`${MENUS} [data-knorke-submenu=insert]`).first().click()
-			t.check(await until(async () => (await menuHooks(p)).join() === 'back,insert-template,insert-board-file,insert-bpmn-file,import-csv', { timeout: 3000 }), '[C] (3) „Insert“ zeigt seine vier Einträge', await menuHooks(p))
+			t.check(await until(async () => (await menuHooks(p)).join() === 'back,insert-template,insert-board-file,insert-bpmn-file,insert-process-text,import-csv', { timeout: 3000 }), '[C] (3) „Insert“ zeigt seine fünf Einträge (Job 361: Process text…)', await menuHooks(p))
 			await p.keyboard.press('Escape')
 			t.must(await until(async () => (await menuHooks(p)).length === 0, { timeout: 3000 }), '[D] Vorbedingung: „More“ ist zu')
 			await trigger.click()

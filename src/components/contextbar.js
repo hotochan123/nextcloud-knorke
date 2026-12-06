@@ -196,6 +196,8 @@ import { PEN_COLORS, PEN_WIDTHS } from '../model/ink.js'
 import { FLOWS } from '../model/connectors.js'
 import { MM_LAYOUTS, MM_SHAPES, isBoxLayout } from '../model/mindmap.js'
 import { BASIC_KINDS, FLOWCHART_KINDS, bpmnGroupOf, isSymbolKind } from '../model/shapes.js'
+import { TL_KINDS, TL_UNITS } from '../model/timeline.js'
+import { CH_KINDS, CH_UNITS } from '../model/chrono.js'
 import { n, t } from '../util/l10n.js'
 import { shortcut } from '../util/shortcuts.js'
 
@@ -224,6 +226,9 @@ export const SELECTION_FIELDS = Object.freeze({
 	// job 265: the header column
 	headerCol: 'style.headerCol',
 })
+
+/** (Job 365) The choices of "Label" in the context bar: four sides by hand, and back to automatic. */
+export const LABEL_CHOICES = Object.freeze(['below', 'above', 'left', 'right', 'auto'])
 
 /** Font size steps of the context bar. */
 export const FONT_SIZES = Object.freeze([12, 16, 20, 24, 32, 48, 64, 96, 128])
@@ -388,6 +393,7 @@ export function strokePalette(types, redesigned = false) {
  * the common kind is one of its own (not rect or diamond), none for a symbol,
  * else the six of M1 (also for mixed kinds). (Job 204) A BPMN kind: the
  * kinds of its group (shapes.js BPMN_GROUPS: events, tasks, gateways, data).
+ * (Job 291) None for a timeline's bar or milestone.
  *
  * @param {object|null} sel selection v2 (kind, mixed)
  * @return {string[]|null} kinds in button order, null: no section
@@ -398,6 +404,10 @@ export function kindChoices(sel) {
 	const group = bpmnGroupOf(k)
 	if (group) return [...group]
 	if (isSymbolKind(k)) return null
+	// job 291: a timeline's bar or milestone keeps its kind
+	if (TL_KINDS.includes(k)) return null
+	// job 509: and a chronology's event or period
+	if (CH_KINDS.includes(k)) return null
 	if (FLOWCHART_KINDS.includes(k) && !BASIC_KINDS.includes(k)) return [...FLOWCHART_KINDS]
 	return [...BASIC_KINDS]
 }
@@ -468,6 +478,8 @@ export function contextSections(sel) {
 		fontSize: null,
 		align: has('style.align') ? [...ENUMS.aligns] : null,
 		valign: has('style.valign') ? [...ENUMS.valigns] : null,
+		// job 365: where the labels of symbols, BPMN events and gateways stand (sel.labelSide)
+		labelSide: sel?.labelled === true && has('data.labelSide') ? [...LABEL_CHOICES] : null,
 		kind: has('data.kind') ? kindChoices(sel) : null,
 		route: has('data.route') ? [...ENUMS.routes] : null,
 		startCap: has('style.startCap') ? [...ENUMS.caps] : null,
@@ -481,6 +493,13 @@ export function contextSections(sel) {
 		// job 267: "Summarise" and "Cluster by topic" (selection v2 ai, sessionAi.js offer)
 		aiSummarise: sel?.ai?.summarise === true,
 		aiCluster: sel?.ai?.cluster === true,
+		// job 341: "Change with AI" (ok, or many / locked: greyed with its hint);
+		// job 369: frozen for diagrams; job 370: back for BPMN and flowcharts (offerChange, through their process text)
+		aiChange: sel?.ptext === true && ['ok', 'many', 'locked'].includes(sel?.ai?.change) ? sel.ai.change : null,
+		// job 360: "Check diagram"
+		check: sel?.check === true,
+		// job 361: "Process text"
+		ptext: sel?.ptext === true,
 		rename: oneFrame(sel) && unlockedOf(sel) === 1,
 		header: [...types].length > 0 && [...types].every((t) => t === 'table') && has('style.header') ? { palette: [...HEADER_FILLS] } : null,
 		// job 195: the focused node of the one unlocked mind map, and its layout
@@ -488,6 +507,11 @@ export function contextSections(sel) {
 			? { colors: [...STRONG_COLORED], shapes: MM_SHAPES.filter((s) => s !== 'line' || !isBoxLayout(sel.mindmap.layout)) }
 			: null,
 		mmLayout: sel?.mindmap && sel.mindmap.locked !== true ? { layouts: [...MM_LAYOUTS] } : null,
+		// job 291: the axis of the one unlocked timeline (its start date and unit)
+		timeline: sel?.timeline && sel.timeline.locked !== true ? { units: [...TL_UNITS] } : null,
+		// job 509: the line of the one unlocked chronology, the dates of its one event or period
+		chrono: sel?.chrono && sel.chrono.locked !== true ? { units: [...CH_UNITS] } : null,
+		chDates: sel?.chItem && sel.chItem.locked !== true ? { fields: sel.chItem.kind === 'chEvent' ? ['at'] : ['from', 'to'] } : null,
 		styled: false,
 	}
 	if (has('style.fontSize')) {
@@ -576,6 +600,10 @@ export const MENU_ITEMS = Object.freeze([
 	'column-add', 'column-rename', 'column-left', 'column-right', 'column-move-left', 'column-move-right', 'column-delete',
 	// job 225: its group
 	'column-group', 'column-group-rename', 'column-ungroup',
+	// job 291: on the one selected timeline
+	'tl-bar', 'tl-milestone', 'tl-csv',
+	// job 509: on the one selected chronology, on its event
+	'ch-event', 'ch-period', 'ch-even', 'ch-log', 'ch-csv', 'ch-flip',
 	'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group',
 	'ungroup', 'frame-around', 'lock', 'unlock',
 	'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'save-template', 'comment',
@@ -656,12 +684,22 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'mm-rearrange': return t('knorke', 'Rearrange')
 	case 'mm-delete': return t('knorke', 'Delete branch')
 	case 'mm-text': return t('knorke', 'Copy as text')
-	case 'lane-rename': return t('knorke', 'Rename lane')
-	case 'lane-above': return t('knorke', 'Add lane above')
-	case 'lane-below': return t('knorke', 'Add lane below')
-	case 'lane-up': return t('knorke', 'Move lane up')
-	case 'lane-down': return t('knorke', 'Move lane down')
-	case 'lane-delete': return t('knorke', 'Delete lane')
+	// job 291: a timeline's lanes are its rows
+	case 'lane-rename': return env?.timeline ? t('knorke', 'Rename row') : t('knorke', 'Rename lane')
+	case 'lane-above': return env?.timeline ? t('knorke', 'Add row above') : t('knorke', 'Add lane above')
+	case 'lane-below': return env?.timeline ? t('knorke', 'Add row below') : t('knorke', 'Add lane below')
+	case 'lane-up': return env?.timeline ? t('knorke', 'Move row up') : t('knorke', 'Move lane up')
+	case 'lane-down': return env?.timeline ? t('knorke', 'Move row down') : t('knorke', 'Move lane down')
+	case 'lane-delete': return env?.timeline ? t('knorke', 'Delete row') : t('knorke', 'Delete lane')
+	case 'tl-bar': return t('knorke', 'Add bar')
+	case 'tl-milestone': return t('knorke', 'Add milestone')
+	case 'tl-csv': return t('knorke', 'Export as CSV')
+	case 'ch-event': return t('knorke', 'Add event')
+	case 'ch-period': return t('knorke', 'Add period')
+	case 'ch-even': return t('knorke', 'Even spacing')
+	case 'ch-log': return t('knorke', 'Logarithmic spacing')
+	case 'ch-csv': return t('knorke', 'Export as CSV')
+	case 'ch-flip': return t('knorke', 'Move card to other side')
 	case 'column-add': return t('knorke', 'Add column')
 	case 'column-rename': return t('knorke', 'Rename column')
 	case 'column-left': return t('knorke', 'Add column left')
@@ -894,11 +932,15 @@ function pointEntries(env) {
 		if (ln.count > 1) {
 			out.push('lane-delete')
 		}
+		// job 291: a timeline has neither groups nor columns
+		const timed = !!env.timeline
 		// job 225: the lane's group
-		out.push(...(ln.group === true ? ['lane-group-rename', 'lane-ungroup'] : ['lane-group']))
+		if (!timed) {
+			out.push(...(ln.group === true ? ['lane-group-rename', 'lane-ungroup'] : ['lane-group']))
+		}
 		// job 208: the column under W (none yet: the first one)
 		const c = ln.cols
-		if (c && typeof c === 'object' && Number.isInteger(c.index) && Number.isInteger(c.count)) {
+		if (c && !timed && typeof c === 'object' && Number.isInteger(c.index) && Number.isInteger(c.count)) {
 			out.push('column-rename', 'column-left', 'column-right')
 			if (c.index > 0) {
 				out.push('column-move-left')
@@ -909,9 +951,28 @@ function pointEntries(env) {
 			out.push('column-delete')
 			// job 225: the column's group
 			out.push(...(c.group === true ? ['column-group-rename', 'column-ungroup'] : ['column-group']))
-		} else if (c === null || c === undefined) {
+		} else if ((c === null || c === undefined) && !timed) {
 			out.push('column-add')
 		}
+	}
+	// job 291: a timeline: bars and milestones, and its CSV (also locked)
+	const tl = env.timeline
+	if (tl && typeof tl === 'object') {
+		if (tl.locked !== true) {
+			out.push('tl-bar', 'tl-milestone')
+		}
+		out.push('tl-csv')
+	}
+	// job 509: a chronology: events, periods, its spacing and its CSV (also locked); an event's side
+	const ch = env.chrono
+	if (ch && typeof ch === 'object') {
+		if (ch.locked !== true) {
+			out.push('ch-event', 'ch-period', 'ch-even', 'ch-log')
+		}
+		out.push('ch-csv')
+	}
+	if (env.chEvent && typeof env.chEvent === 'object' && env.chEvent.locked !== true) {
+		out.push('ch-flip')
 	}
 	return out
 }
@@ -965,7 +1026,7 @@ export function colorTabs(sec) {
 	const out = []
 	if (sec?.fill) out.push('fill')
 	if (sec?.stroke) out.push('border')
-	if (sec?.textColor || sec?.fontSize || sec?.align || sec?.valign) out.push('text')
+	if (sec?.textColor || sec?.fontSize || sec?.align || sec?.valign || sec?.labelSide) out.push('text')
 	return out
 }
 
@@ -1001,7 +1062,8 @@ export const FORMAT_ITEMS = Object.freeze(['bold', 'italic', 'strike', 'list'])
  * (a separator between two groups): [chip or count, "Align items", colour
  * dot] · the type's toggles (kind, label, rename, route, caps, header,
  * mm-node, mm-layout) · collaboration (react, comment, tags) · (job 267) AI
- * (ai-summarise, ai-cluster) · lock badge and
+ * (ai-summarise, ai-cluster, job 341 ai-change), before it (job 360)
+ * check-diagram (job 361: and process-text) in a group of its own · lock badge and
  * "Select n locked items" · "…" (more). The chip ('chip') from two items on
  * when there is something to narrow (narrowEntries), else the plain count
  * ('count'); none for one item. Without a selection (count 0) only 'offer'.
@@ -1038,6 +1100,9 @@ export function barGroups(sel) {
 	if (sec.header) type.push('header')
 	if (sec.mmNode) type.push('mm-node')
 	if (sec.mmLayout) type.push('mm-layout')
+	if (sec.timeline) type.push('timeline')
+	if (sec.chrono) type.push('chrono')
+	if (sec.chDates) type.push('ch-dates')
 	// job 279: the links of the one selected item
 	if (Array.isArray(sel?.links) && sel.links.length > 0) type.push('link')
 	const collab = []
@@ -1048,11 +1113,16 @@ export function barGroups(sel) {
 	const ai = []
 	if (sec.aiSummarise) ai.push('ai-summarise')
 	if (sec.aiCluster) ai.push('ai-cluster')
+	if (sec.aiChange) ai.push('ai-change')
+	// job 360: "Check diagram", before the AI
+	const check = sec.check ? ['check-diagram'] : []
+	// job 361: "Process text" beside it
+	if (sec.ptext) check.push('process-text')
 	const lock = []
 	if ((sel?.locked ?? 0) > 0) lock.push('badge')
 	if (offer) lock.push('offer')
 	const more = moreGroups(sel).length > 0 ? ['more'] : []
-	return [lead, type, collab, ai, lock, more].filter((g) => g.length > 0)
+	return [lead, type, collab, check, ai, lock, more].filter((g) => g.length > 0)
 }
 
 /**
@@ -1252,13 +1322,14 @@ export function groupHintText(reason) {
  * model/groups.js frameAroundPlan): the bar's and the menu's title and the
  * toast frame-blocked.
  *
- * @param {unknown} reason 'parent' or 'locked'
+ * @param {unknown} reason 'parent', 'locked' or (job 290) 'depth'
  * @return {string|null} the text, null for no (or an unknown) reason
  */
 export function frameHintText(reason) {
 	switch (reason) {
 	case 'parent': return t('knorke', 'Only items in the same frame, or all outside frames, can be framed.')
 	case 'locked': return t('knorke', 'Locked items cannot be framed.')
+	case 'depth': return t('knorke', 'Frames are nested too deep.')
 	default: return null
 	}
 }

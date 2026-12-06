@@ -34,7 +34,7 @@ const FIRST_RE = /\/(api\/v1\/boards\/\d+\/snapshot|pub\/v1\/boards\/\d+\/snapsh
 /** Requests of the app (served by Nextcloud's front controller or as a custom app file). */
 const APP_RE = /\/(custom_)?apps\/knorke\//
 /** Factory jobs 172 and 217: the lazy chunks, which a page never loads at the start. */
-export const LAZY_RE = /^js\/(emoji|vector|bpmn|csv|shapelib|admin|share|shortcuts|search|outline|moderate|ai)-[A-Za-z0-9_-]+\.chunk\.mjs$/
+export const LAZY_RE = /^js\/(emoji|vector|bpmn|csv|shapelib|admin|share|shortcuts|search|outline|moderate|check|ptext|ai)-[A-Za-z0-9_-]+\.chunk\.mjs$/
 
 /** M0's totals per page (SPEC-M1 §8.4 E12: 85 signed in, 34 guest public, 32 guest base; the vote link against 34). */
 export const M0_TOTALS = Object.freeze({ user: 85, public: 34, base: 32, vote: 34 })

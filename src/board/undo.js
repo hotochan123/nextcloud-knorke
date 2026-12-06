@@ -512,6 +512,22 @@ export class UndoStack {
 		this.undone = []
 	}
 
+	/**
+	 * (Job 365) Adds ops to the top step (the one just pushed): its ops after
+	 * the step's, their inverse before the step's. Nothing without a plain top step.
+	 *
+	 * @param {object[]} ops ops that went out with the step
+	 * @param {object[]} inverse their inverse
+	 */
+	amend(ops, inverse) {
+		const top = this.done[this.done.length - 1]
+		if (!top || top.tag || !Array.isArray(ops) || ops.length === 0) {
+			return
+		}
+		top.ops = [...top.ops, ...structuredClone(ops)]
+		top.inverse = [...structuredClone(inverse ?? []), ...top.inverse]
+	}
+
 	/** Keeps at most `limit` steps to undo. */
 	cap() {
 		if (this.done.length > this.limit) {

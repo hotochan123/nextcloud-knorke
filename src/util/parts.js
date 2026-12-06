@@ -16,11 +16,18 @@
  * - share: the share dialog with QR code, people search and link settings;
  * - aiDialog: (job 268) the window "Create with AI" with its preview;
  *   aiFlow (job 269) the layout of an AI flowchart, in the same chunk;
+ *   (job 341) aiChange and aiChangeDialog, "Change with AI", there too;
  * - search: (job 271) the board search, its panel with board/search.js;
  * - shortcuts: (job 271) the shortcuts overview (job 145) with its list;
  * - outline: (job 274) the board as an outline with board/outline.js.
+ * - check: (job 360) "Check diagram" (board/diagramCheck.js), checkPanel its
+ *   panel, one chunk.
+ * - processText: (job 361) process text ⇔ diagram (board/processText.js,
+ *   board/filesSave.js), processTextDialog its window, one chunk.
  * - privateDialog, voteDialog, timerDialog: (job 275) the moderators' dialogs
- *   (private writing, voting, timer), one chunk.
+ *   (private writing, voting, timer), one chunk; (job 287) historyDialog the
+ *   board history and history its logic (board/history.js, api/history.js),
+ *   in the same chunk.
  *
  * loadPart(name) runs the part's import() and keeps a loaded module (also
  * while it loads, so two calls share one request); a failed import is
@@ -54,6 +61,17 @@ export const PARTS = Object.freeze({
 	privateDialog: () => import('../components/PrivateWritingDialog.vue'),
 	voteDialog: () => import('../components/VoteSetupDialog.vue'),
 	timerDialog: () => import('../components/TimerDialog.vue'),
+	historyDialog: () => import('../components/HistoryDialog.vue'),
+	history: () => import('../board/history.js'),
+	// job 341: "Change with AI", in the chunk of the part ai
+	aiChange: () => import('../board/aiChange.js'),
+	aiChangeDialog: () => import('../components/AiChangeDialog.vue'),
+	// job 360: "Check diagram" and its panel
+	check: () => import('../board/diagramCheck.js'),
+	checkPanel: () => import('../components/CheckPanel.vue'),
+	// job 361: process text ⇔ diagram and its window
+	processText: () => import('../board/processText.js'),
+	processTextDialog: () => import('../components/ProcessTextDialog.vue'),
 })
 
 /** @type {WeakMap<object, Map<string, Promise<object|null>>>} loaded (or loading) parts per loader table */

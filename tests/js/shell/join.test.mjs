@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { accountJoinState, editLinkOf, guestJoinOutcome, isLinksDisabled, shareView, withEditLink } from '../../../src/components/join.js'
+import { accountJoinState, editLinkOf, guestJoinOutcome, isLinksDisabled, joinConfirmInfo, shareView, withEditLink } from '../../../src/components/join.js'
 import { HttpError } from '../../../src/sync/http.js'
 import { guestTransport } from '../../../src/sync/transport.js'
 
@@ -137,7 +137,7 @@ test('M1 stage 2: a signed-in user on a link with password → the account passw
 	const app = readFileSync(new URL('../../../src/App.vue', import.meta.url), 'utf8')
 	assert.match(app, /<LinkPasswordDialog v-if="route\.name === 'join' && joinState === 'password' && passwordOpen"/)
 	assert.match(app, /@submit="\(pw\) => join\(route\.token, pw\)"/)
-	assert.match(app, /boardsApi\.joinLink\(token, password\)/)
+	assert.match(app, /boardsApi\.joinLink\(token, password, /)
 })
 
 test('M1 stage 2: PublicApp passes the guest password once (BoardView → session.open) and forgets it after the join', () => {
@@ -182,4 +182,20 @@ test('R23 (job 028) guest page: the error guestTransport().join() throws for a 2
 		assert.deepEqual(guestJoinOutcome(fromEnd), { phase, error: '' }, code + ' (200 end answer)')
 		assert.deepEqual(guestJoinOutcome(fromEnd), guestJoinOutcome(from403), code + ': the same as the 403')
 	}
+})
+
+test('audit info item "auto-join": the account confirms before a link makes it a member', () => {
+	const read = (p) => readFileSync(new URL('../../../' + p, import.meta.url), 'utf8')
+	const e = new HttpError(409, 'join_confirm', '', null, true, { error: 'join_confirm', title: 'Retro', owner: 'Alice' })
+	assert.equal(accountJoinState(e), 'confirm')
+	assert.deepEqual(joinConfirmInfo(e), { title: 'Retro', owner: 'Alice' })
+	assert.deepEqual(joinConfirmInfo(new HttpError(409, 'join_confirm', '', null, true, { title: 5 })), { title: '', owner: '' })
+	assert.equal(accountJoinState(err(409, 'protocol')), 'error')
+	const app = read('src/App.vue')
+	assert.match(app, /const id = await boardsApi\.joinLink\(token, password, password === null && !confirmed\)/, 'opening the link only asks; the password or "Join board" joins')
+	assert.match(app, /if \(joinState\.value === 'confirm'\) \{\s+joinConfirm\.value = joinConfirmInfo\(e\)/)
+	assert.match(app, /data-knorke-action="join-confirm"\s+:disabled="joinBusy"\s+@click="join\(route\.token, null, true\)"/)
+	assert.match(app, /data-knorke-action="join-cancel" @click="push\(\{ name: 'list' \}\)"/)
+	const api = read('src/api/boards.js')
+	assert.match(api, /if \(preview === true\) \{\s+body\.preview = true/)
 })

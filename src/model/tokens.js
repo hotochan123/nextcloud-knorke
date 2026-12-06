@@ -73,6 +73,14 @@ export const NOTE_SIZE_S = 16
 export const NOTE_SIZE_M = 22
 export const NOTE_SIZE_L = 32
 
+/**
+ * (Job 293) A flat note (style.flat on, model/flatNote.js): the box a note
+ * gets on a timeline, three units wide and one row high; its text is never
+ * smaller than NOTE_SIZE_S.
+ */
+export const NOTE_FLAT_W = 240
+export const NOTE_FLAT_H = 80
+
 /** (Job 227) Text on the canvas: tokens.css --canvas-text (Black). */
 export const TEXT_COLOR = '#191b1d'
 /**
@@ -960,6 +968,10 @@ export const DROP_TARGET_STROKE_PX = 3
 export const SEARCH_HIT_COLOR = '#0082c9'
 export const SEARCH_HIT_STROKE_PX = 3
 export const SEARCH_HIT_GAP_PX = 6
+/** (Job 360) A mark of "Check diagram": a dot of CHECK_MARK_PX (screen px) on the top right corner, red "!" (error) or yellow "i" (hint). */
+export const CHECK_MARK_PX = 18
+export const CHECK_ERROR_COLOR = '#c62828'
+export const CHECK_HINT_COLOR = '#f2c94c'
 /**
  * Snap guides of a drag (M2, R12), drawn in screen px: magenta, ≈ 4.4 : 1
  * against white (≥ 3 : 1 for graphics, WCAG 1.4.11) and clearly apart from
@@ -1106,3 +1118,28 @@ export const MM_FILL = '#ffffff'
 export const MM_INK_BORDER = '#3d4044'
 export const MM_ROLE_COLOR = '#5c5f63'
 export const MM_COARSE = '#dee2e6'
+
+/**
+ * (Job 291) Timeline: a new bar (light blue with its strong border), a new
+ * milestone (indigo), the line of today (coral, strong) and the opacity of the
+ * unit lines (drawn in the lanes' line tone).
+ */
+export const TL_BAR_FILL = '#a2d9fe'
+export const TL_BAR_STROKE = '#0275a9'
+export const TL_MS_FILL = '#5165d3'
+export const TL_TODAY = '#c43e45'
+export const TL_GRID_OPACITY = 0.45
+
+/**
+ * (Job 509) Chronology: its line (dark grey), a new event's card (light
+ * yellow with an amber border, its stem and point in the border's colour), a
+ * new period's band (light green, its text dark) and the line of today (red).
+ */
+export const CH_LINE = '#3d4044'
+export const CH_EVENT_FILL = '#fff3bf'
+export const CH_EVENT_STROKE = '#b35c00'
+export const CH_PERIOD_FILL = '#b2f2bb'
+export const CH_PERIOD_STROKE = '#2b8a3e'
+export const CH_TODAY = '#e03131'
+/** (Job 513) The tint of a logarithmic chronology's future area: CH_LINE at this opacity. */
+export const CH_FUTURE_OPACITY = 0.06

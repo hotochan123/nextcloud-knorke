@@ -128,6 +128,10 @@ export function frameKindLabel(kind) {
 	switch (kind) {
 	case 'frame': return t('knorke', 'Frame')
 	case 'lanes': return t('knorke', 'Swimlanes')
+	// job 291
+	case 'timeline': return t('knorke', 'Timeline')
+	// job 509
+	case 'chrono': return t('knorke', 'Chronology')
 	default: return String(kind)
 	}
 }
@@ -198,6 +202,21 @@ export function valignLabel(valign) {
 	case 'middle': return t('knorke', 'Align middle')
 	case 'bottom': return t('knorke', 'Align bottom')
 	default: return String(valign)
+	}
+}
+
+/**
+ * @param {string} side below|above|left|right|auto (contextbar.js LABEL_CHOICES)
+ * @return {string} (job 365) its button in the context bar's "Label"
+ */
+export function labelSideLabel(side) {
+	switch (side) {
+	case 'below': return t('knorke', 'Below')
+	case 'above': return t('knorke', 'Above')
+	case 'left': return t('knorke', 'Left')
+	case 'right': return t('knorke', 'Right')
+	case 'auto': return t('knorke', 'Automatic')
+	default: return String(side)
 	}
 }
 
@@ -351,4 +370,21 @@ export function colorName(color) {
 	}
 	const s = shownColor(c)
 	return PALETTE_NAMES[KEY_OF.get(s) ?? KEY_OF.get(nearestColor(s, NAMED_COLORS))]()
+}
+
+/**
+ * (Job 291) The units of a timeline's axis (model/timeline.js TL_UNITS).
+ *
+ * @param {string} unit day|week|month
+ * @return {string} label
+ */
+export function tlUnitLabel(unit) {
+	switch (unit) {
+	case 'day': return t('knorke', 'Day')
+	case 'week': return t('knorke', 'Week')
+	case 'month': return t('knorke', 'Month')
+	// job 509: a chronology's unit
+	case 'year': return t('knorke', 'Year')
+	default: return String(unit)
+	}
 }

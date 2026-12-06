@@ -94,6 +94,8 @@ final class HttpError extends \RuntimeException {
         'tag_gone' => 'This tag no longer exists.',
         // own shape libraries (routes 46–54, factory job 203)
         'library_limit' => 'You have reached the most shape libraries an account may have.',
+        // route 11 with preview (security audit, info item "auto-join")
+        'join_confirm' => 'Confirm that you want to join this board.',
     ];
 
     /** Keys of the error form itself; $extra never overrides them. */

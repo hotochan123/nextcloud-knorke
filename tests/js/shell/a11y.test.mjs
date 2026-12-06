@@ -171,7 +171,7 @@ test('M1 context bar: a named toolbar; every button named and stateful (aria-pre
 		assert.ok(has(b, 'aria-label'), 'NcButton without aria-label')
 	}
 	// job 230: one NcButton for every toggle (TOGGLES), with its hook, its state and its panel
-	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout'])
+	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates'])
 	const toggles = nc.filter((b) => b.props.some((p) => p.type === 7 && p.name === 'else-if' && p.exp?.content === 'TOGGLES[item]'))
 	assert.equal(toggles.length, 1)
 	for (const a of ['aria-expanded', 'aria-controls', 'pressed', 'aria-label', 'title']) {
@@ -251,7 +251,7 @@ test('018 AK6, job 230: the open panel follows the element that opened it (PANEL
 	assert.equal(prop(panel, 'role').value.content, 'group')
 	assert.equal(prop(panel, 'aria-label').exp.content, 'panelLabel')
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
-	assert.match(src, /const PANEL_AT = Object\.freeze\(\{\n\tcolor: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',\n\talign: 'align', filter: 'chip', arrange: 'more',\n\}\)/)
+	assert.match(src, /const PANEL_AT = Object\.freeze\(\{\n\tcolor: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',\n\ttimeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates',\n\talign: 'align', filter: 'chip', arrange: 'more',\n\}\)/)
 })
 
 test('M2 distribute (AK9): one v-for NcButton [data-knorke-distribute] over DISTRIBUTE_AXES, named, a command (no pressed) emitting distribute(axis, event), in a row of its own (v-if sections.distribute) inside the align panel; no toggle of its own; the board view wires @distribute', () => {
@@ -278,7 +278,7 @@ test('M2 distribute (AK9): one v-for NcButton [data-knorke-distribute] over DIST
 	assert.ok(branch[0].children.includes(row), 'a row of the align panel')
 	assert.ok(branch[0].children.indexOf(row) > branch[0].children.findIndex((c) => c.type === 1 && findAll(c, (x) => has(x, 'data-knorke-align')).length > 0), 'after the align rows')
 	// no toggle of its own: the panel toggles stay the same
-	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout'], 'job 230: the toggles of the bar')
+	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates'], 'job 230: the toggles of the bar')
 	assert.ok(!nc.some((b) => /distribute/.test(prop(b, 'data-knorke-action')?.value?.content ?? '')))
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
 	assert.match(src, /defineEmits\(\[[^\]]*'distribute'/)
@@ -322,7 +322,7 @@ test('M2 tidy up (AK8): one named NcButton [data-knorke-action=tidy], a command 
 	const distributeRow = kids.findIndex((c) => findAll(c, (x) => has(x, 'data-knorke-distribute')).length > 0)
 	assert.ok(distributeRow >= 0 && kids.indexOf(row) > distributeRow, 'after the distribute row')
 	// no toggle of its own: the panel toggles stay the same
-	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout'], 'job 230: the toggles of the bar')
+	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates'], 'job 230: the toggles of the bar')
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
 	assert.match(src, /defineEmits\(\[[^\]]*'tidy'/)
 	// the board view runs the command (refocus after a pointer click)

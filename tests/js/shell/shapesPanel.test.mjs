@@ -59,7 +59,9 @@ describe('job 201 AK4: the libraries', () => {
 		for (const k of ENUMS.shapeKinds) {
 			const n = all.filter((e) => e.kind === k).length
 			// job 203: the own shape stands only in own and adopted libraries
-			assert.equal(n, k === 'rect' || k === 'diamond' ? 2 : k === 'image' ? 0 : 1, k)
+			// job 291: a timeline's bar and milestone in none (the timeline's menu places them)
+			// job 509: a chronology's event and period in none (its menu places them)
+			assert.equal(n, k === 'rect' || k === 'diamond' ? 2 : ['image', 'tlBar', 'tlMilestone', 'chEvent', 'chPeriod'].includes(k) ? 0 : 1, k)
 		}
 		assert.deepEqual(SHAPE_LIBS[0].entries.map((e) => e.kind), [...BASIC_KINDS])
 		assert.deepEqual(SHAPE_LIBS[1].entries.map((e) => e.kind), [...FLOWCHART_KINDS])

@@ -97,6 +97,26 @@ describe('names.js', () => {
 		assert.equal(reportFiles({ mode: 'ipad', shadows: 'off', label: 'r1' }).json, 'ipad-check-r1.json')
 	})
 
+	test('job 292: --pictures off appends -nopicture after -noshadow (before the label); on is the default; gates/ipad ignore it', () => {
+		const copies = { json: 'measure.json', md: 'report.md' }
+		const cases = [
+			[{ gpu: false, pictures: 'off' }, 'chromium-cpu-nopicture'],
+			[{ gpu: false, browser: 'webkit', pictures: 'off', label: 'r1' }, 'webkit-cpu-nopicture-r1'],
+			[{ gpu: true, set: 'mdnotes', shadows: 'off', pictures: 'off' }, 'chromium-gpu-mdnotes-noshadow-nopicture'],
+		]
+		for (const [o, stem] of cases) {
+			assert.deepEqual(reportFiles({ mode: 'measure', ...o }), { json: `measure-${stem}.json`, md: `report-${stem}.md`, copies }, stem)
+		}
+		assert.deepEqual(reportFiles({ mode: 'measure', gpu: false, pictures: 'on', label: 'r2' }), reportFiles({ mode: 'measure', gpu: false, label: 'r2' }))
+		const on = reportFiles({ mode: 'measure', gpu: false, label: 'r1' })
+		const off = reportFiles({ mode: 'measure', gpu: false, pictures: 'off', label: 'r1' })
+		assert.equal(new Set([on.json, on.md, off.json, off.md]).size, 4)
+		for (const bad of ['', 'no', 'OFF', true, null, 0]) {
+			assert.throws(() => reportFiles({ mode: 'measure', gpu: false, pictures: bad }), /invalid pictures/, JSON.stringify(bad))
+		}
+		assert.equal(reportFiles({ mode: 'gates', gpu: false, pictures: 'off' }).json, 'gates-cpu.json')
+	})
+
 	test('ipad (R18-C2): ipad-check[-<label>].{json,md}, copies ipad-check.json/ipad-check.md', () => {
 		const copies = { json: 'ipad-check.json', md: 'ipad-check.md' }
 		assert.deepEqual(reportFiles({ mode: 'ipad' }), { json: 'ipad-check.json', md: 'ipad-check.md', copies }, 'without a label the report is its own copy')
@@ -143,9 +163,12 @@ describe('run.mjs, ipad/check.mjs and run.sh use the names', () => {
 		assert.match(runMjs, /const LABEL = opt\('label', null\)/)
 		assert.match(runMjs, /LABEL !== null && \(typeof LABEL !== 'string' \|\| !LABEL_RE\.test\(LABEL\)\)/)
 		// K8: run.mjs hands --shadows to the names
-		const files = runMjs.indexOf('const FILES = reportFiles({ mode: MODE, gpu: GPU, browser: BROWSER, set: SET, shadows: SHADOWS, label: LABEL })')
+		const files = runMjs.indexOf('const FILES = reportFiles({ mode: MODE, gpu: GPU, browser: BROWSER, set: SET, shadows: SHADOWS, pictures: PICTURES, label: LABEL })')
 		const shadows = runMjs.indexOf("const SHADOWS = String(opt('shadows', 'on'))")
 		assert.ok(shadows > 0 && files > shadows, 'SHADOWS is read before the names')
+		// job 292: --pictures too
+		const pictures = runMjs.indexOf("const PICTURES = String(opt('pictures', 'on'))")
+		assert.ok(pictures > 0 && files > pictures, 'PICTURES is read before the names')
 		const unlink = runMjs.indexOf('unlinkSync(join(OUT, name))')
 		const launch = runMjs.indexOf('const browser = IS_CHROMIUM')
 		assert.ok(files > 0 && unlink > files && launch > unlink, 'names, then unlink, then the browser')

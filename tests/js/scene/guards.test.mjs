@@ -164,7 +164,7 @@ describe('Konva usage', () => {
 		assert.doesNotMatch(code, /\.(scaleX|scaleY|rotation|offsetX|offsetY)\(/)
 	})
 
-	test('LOD 2 (SPEC-M1 §6.3): entry = staticLayer.removeChildren() + the ONE coarse node; no node.cache(), no bitmaps anywhere', () => {
+	test('LOD 2 (SPEC-M1 §6.3): entry = staticLayer.removeChildren() + the ONE coarse node; no bitmaps but the note pictures (job 292) and the exports', () => {
 		const enter = code.slice(code.indexOf('#enterCoarse() {'), code.indexOf('#leaveCoarse() {'))
 		assert.match(enter, /this\.#static\.removeChildren\(\)\s+this\.#attached\.clear\(\)\s+this\.#static\.add\(this\.#coarseNode\(\)\)/)
 		assert.equal([...code.matchAll(/buildCoarse\(/g)].length, 1, 'one place builds the coarse node')
@@ -186,14 +186,21 @@ describe('Konva usage', () => {
 		assert.equal([...code.matchAll(/getImageData\(/g)].length, 2, 'two getImageData, in exportRasterText and exportRasterImage')
 		assert.ok(raster.includes('getImageData(') && pictures.includes('getImageData('))
 		// job 203: drawImage only for the decoded pictures of own shapes: the shape node, the coarse painting and the PDF
-		const drawsPictures = { 'KonvaRenderer.js': 1, 'shape.js': 1, 'coarse.js': 2 }
+		const drawsPictures = { 'KonvaRenderer.js': 2, 'shape.js': 1, 'coarse.js': 2 }
 		for (const p of [...sceneFiles, ...modelFiles]) {
 			const c = stripComments(read(p))
 			const name = p.split('/').pop()
 			const allowed = drawsPictures[name] ?? 0
 			assert.equal([...c.matchAll(/\.drawImage\(/g)].length, allowed, rel(p) + ': drawImage calls')
-			assert.doesNotMatch(p.endsWith('KonvaRenderer.js') ? c.replace('root.toCanvas(', '') : c, /\.cache\(|toImage|toCanvas|toDataURL|createImageBitmap/, rel(p))
+			assert.doesNotMatch(p.endsWith('KonvaRenderer.js') ? c.replace('root.toCanvas(', '').replace('e.root.cache({', '') : c, /\.cache\(|toImage|toCanvas|toDataURL|createImageBitmap/, rel(p))
 		}
+		// job 292: the one node.cache() is the note picture, in #syncPictures, for notes on the static layer at LOD 0 only
+		assert.equal([...code.matchAll(/\.cache\(\{/g)].length, 1, 'one cache call')
+		const sync = code.slice(code.indexOf('#syncPictures(final = false) {'), code.indexOf('#pixelGrid(e) {'))
+		assert.match(sync, /for \(const id of this\.#attached\) \{[\s\S]*e\.type !== 'sticky' \|\| e\.lod !== 0[\s\S]*this\.#makePicture\(id, e,[\s\S]*e\.root\.cache\(\{/)
+		// the second drawImage: drawPicture, the note picture 1 : 1 onto its device pixels
+		assert.match(code, /function drawPicture\(context\) \{[\s\S]*context\.drawImage\(cv, 0, 0, cv\.width, cv\.height, 0, 0, cv\.width \/ scene\.pixelRatio, cv\.height \/ scene\.pixelRatio\)/)
+		assert.match(sync, /const want = P\.on && this\.#ctx\.shadows && this\.#lod < 2/)
 		const coarse = stripComments(read(join(ROOT, 'src/scene/nodes/coarse.js')))
 		assert.doesNotMatch(coarse, /new ctx\.(Rect|Text|Line)\(/, 'boxes are fillRect, titles fillText: no node per item')
 		assert.equal([...coarse.matchAll(/new ctx\.Shape\(/g)].length, 1)

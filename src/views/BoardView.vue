@@ -102,6 +102,7 @@
 			:is-guest="mode === 'guest'"
 			:mod="isMod"
 			:can-moderate="canModerate"
+			:history="historyAllowed"
 			:can-go-back="mode === 'user'"
 			:participants="participants"
 			:following="followState.following ? followState.following.pid : null"
@@ -119,6 +120,7 @@
 			:link-info-open="privacyCard !== null && privacyCard.kind === badgeKind"
 			:link-info-id="privacyCardId"
 			:has-tags="tagView.tags.length !== 0"
+			:has-diagram="boardDiagram"
 			:template-right="templateRight"
 			:edit="canInsert"
 			:ready="ready"
@@ -155,6 +157,12 @@
 			:narrow="narrow"
 			@jump="outlineJump"
 			@close="() => setView('escape')" />
+		<CheckPanel v-if="checkView && ready"
+			:view="checkView"
+			:narrow="narrow"
+			@jump="checkJump"
+			@again="(ids) => session?.checkOpen(ids)"
+			@close="() => session?.checkClose()" />
 		<SearchPanel v-if="searchOpen && ready"
 			ref="searchEl"
 			:source="searchSource"
@@ -192,6 +200,17 @@
 			@close="closeShapes" />
 		<div ref="stackEl" class="knorke-topstack">
 			<div ref="bannersEl" class="knorke-banners" data-knorke-chrome aria-live="polite">
+				<div v-if="historyState"
+					class="knorke-banner knorke-banner--history"
+					data-knorke-banner="history">
+					<span>{{ t('knorke', 'Saved state {time} · read-only', { time: historyTime }) }}<template v-if="historyState.name"> · {{ historyState.name }}</template></span>
+					<NcButton :disabled="restoring" data-knorke-action="history-restore-view" @click="restoreState(historyState)">
+						{{ t('knorke', 'Restore as copy') }}
+					</NcButton>
+					<NcButton variant="primary" data-knorke-action="history-back" @click="$emit('history-view', null)">
+						{{ t('knorke', 'Back to board') }}
+					</NcButton>
+				</div>
 				<ConnectionBanner :status="status"
 					:reason="statusReason"
 					:role-banner="roleBanner"
@@ -248,8 +267,13 @@
 				@away="focusCanvasHost"
 				@style="(p, v, e) => act(e, (s) => s.setStyle(p, v))"
 				@mindmap="(w, v, e) => act(e, (s) => s.mindmapStyle(w, v))"
+				@timeline="(f, v, e) => f === 'start' ? session?.setTimeline(session.selection[0], f, v) : act(e, (s) => s.setTimeline(s.selection[0], f, v))"
+				@chrono="(f, v, e) => f === 'unit' ? act(e, (s) => s.setChrono(s.selection[0], f, v)) : session?.setChrono(session.selection[0], f, v)"
+				@ch-date="(f, v) => session?.setChronoDate(session.selection[0], f, v)"
+				@ch-flip="(e) => act(e, (s) => s.chronoFlip(s.selection[0]))"
 				@kind="(k, e) => act(e, (s) => s.setShapeKind(k))"
 				@swap-direction="(e) => act(e, (s) => s.swapDirection())"
+				@label-side="(side, e) => act(e, (s) => s.setLabelSide(side))"
 				@flow="(f, e) => act(e, (s) => s.setFlow(f))"
 				@arrange="(b) => session && session.arrange(b)"
 				@align="(edge, e) => act(e, (s) => s.align(edge))"
@@ -259,6 +283,9 @@
 				@sort-frame="(e) => sortAct(e, (s) => s.sortFrameByColor())"
 				@ai-summarise="() => session?.aiSummarise()"
 				@ai-cluster="() => session?.aiCluster()"
+				@ai-change="() => session?.aiChangeOpen()"
+				@check="() => session?.checkOpen()"
+				@process-text="() => session?.processTextOpen()"
 				@copy="(e) => act(e, (s) => s.copy())"
 				@cut="(e) => act(e, (s) => s.cut())"
 				@duplicate="(e) => act(e, (s) => s.duplicate())"
@@ -490,6 +517,13 @@
 			data-knorke-dialog="template-withdraw"
 			@confirm="withdraw"
 			@cancel="closeWithdraw" />
+		<HistoryDialog v-if="historyOpen && historyAllowed"
+			:board-id="boardId"
+			:confirm="confirmAsk"
+			:restoring="restoring"
+			@open="openState"
+			@restore="restoreState"
+			@close="historyOpen = false" />
 		<PrivateWritingDialog v-if="privateDialog && canModerate"
 			:frames="privateDialog.frames"
 			:initial="privateDialog.initial"
@@ -551,9 +585,24 @@
 		</div>
 		<AiDiagramDialog v-if="aiDiagram && aiDiagram.open"
 			:view="aiDiagram"
-			@run="(shape, prompt) => session?.aiDiagramRun(shape, prompt)"
+			@run="(shape, prompt, lanes) => session?.aiDiagramRun(shape, prompt, lanes)"
 			@insert="session?.aiDiagramInsert()"
 			@close="session?.aiDiagramClose()" />
+		<ProcessTextDialog v-if="processText && processText.open"
+			:view="processText"
+			:ai="aiChange && aiChange.open && aiChange.mode === 'text' ? aiChange : null"
+			@preview="(x) => session?.processTextPreview(x)"
+			@apply="(x) => session?.processTextApply(x)"
+			@note="(x) => session?.processTextNote(x)"
+			@save="(x) => session?.processTextSave(x)"
+			@ai-run="(prompt, answer, text) => session?.processTextAi(prompt, answer, text)"
+			@ai-reset="session?.processTextAiReset()"
+			@close="session?.processTextClose()" />
+		<AiChangeDialog v-if="aiChange && aiChange.open && aiChange.mode !== 'text'"
+			:view="aiChange"
+			@run="(prompt, answer) => session?.aiChangeRun(prompt, answer)"
+			@apply="session?.aiChangeApply()"
+			@close="session?.aiChangeClose()" />
 		<ConfirmDialog v-if="ask"
 			:name="ask.name"
 			:confirm-label="ask.confirmLabel"
@@ -989,9 +1038,11 @@ const props = defineProps({
 	guestPrivacyInfo: { type: Boolean, default: false },
 	/** origin of the board in this tab's board list (own|share|link), null when unknown (factory job 049) */
 	knownSource: { type: String, default: null },
+	/** (job 287) the board history state shown read-only ({id, at, kind, name}), null = the running board */
+	historyState: { type: Object, default: null },
 })
 
-const emit = defineEmits(['back', 'open-failed', 'opened', 'password-required'])
+const emit = defineEmits(['back', 'open-failed', 'opened', 'password-required', 'history-view', 'open-board', 'leave'])
 
 const host = ref(null)
 const catcher = ref(null)
@@ -1013,6 +1064,15 @@ const aiBusy = ref(false)
 /** (job 268) the window "Create with AI" (session ui.onAiDiagram), a lazy part */
 const aiDiagram = ref(null)
 const AiDiagramDialog = partComponent('aiDialog')
+/** (job 341) the window "Change with AI" (session ui.onAiChange), a lazy part */
+const aiChange = ref(null)
+const AiChangeDialog = partComponent('aiChangeDialog')
+/** (job 360) the panel of "Check diagram" (session ui.onCheck), a lazy part */
+const checkView = ref(null)
+const CheckPanel = partComponent('checkPanel')
+/** (job 361) the window "Process text" (session ui.onProcessText), a lazy part */
+const processText = ref(null)
+const ProcessTextDialog = partComponent('processTextDialog')
 const participants = ref([])
 const zoom = ref(100)
 const tool = ref('select')
@@ -1041,6 +1101,9 @@ const setupError = ref('')
 const timerOpen = ref(false)
 /** (job 275) the start dialog of private writing: {frames, initial} while open, else null */
 const privateDialog = ref(null)
+/** (job 287) the board history dialog is open; a restore runs */
+const historyOpen = ref(false)
+const restoring = ref(false)
 /** (Job 233) "End voting" of the session bar or the menu asks first */
 const voteEndAsk = ref(false)
 /** (Job 233) "Edit voting …" of the session bar */
@@ -1133,6 +1196,8 @@ const SearchPanel = partComponent('search')
 const ShortcutsDialog = partComponent('shortcuts')
 // (job 275) the moderators' dialogs are one lazy part (util/parts.js): each opens once loaded
 const PrivateWritingDialog = partComponent('privateDialog')
+// job 287: the board history (lazy part moderate)
+const HistoryDialog = partComponent('historyDialog')
 const VoteSetupDialog = partComponent('voteDialog')
 const TimerDialog = partComponent('timerDialog')
 const searchOpen = ref(false)
@@ -1176,6 +1241,8 @@ let deepComment = readDeepComment()
 let threadRaf = 0
 /** Job 180: the session's model holds no item (ui.onEmpty); (job 232) null before its first report. */
 const boardEmpty = ref(null)
+/** Job 366: the board holds a diagram (ui.onDiagram, board/checkOffer.js boardCheckable): the board menu's "Check diagram" and "Process text" without edit. */
+const boardDiagram = ref(false)
 /** Job 232: the template "New board" picked for this board (components/boardList.js takeStart), until inserted. */
 const startPick = ref(takeStart(props.boardId))
 /** Job 232: "Blank" of the start tiles was picked on this visit. */
@@ -1235,6 +1302,11 @@ const mentionSearch = computed(() => (props.mode === 'user' && comments.value.ma
 const isMod = computed(() => props.mode === 'user' && !isOwner.value && me.value?.mod === true)
 /** This client moderates (me.mod, owners included; stage 3 moderation menu). */
 const canModerate = computed(() => props.mode === 'user' && me.value?.mod === true)
+/** (job 287) "History…": owner and facilitators of the running board (never in the view of a state) */
+const historyAllowed = computed(() => props.mode === 'user' && !props.historyState && me.value?.mod === true)
+/** (job 287) the board history logic (lazy part history), loaded to show or restore a state */
+const historyPart = shallowRef(null)
+const historyTime = computed(() => (props.historyState && historyPart.value ? historyPart.value.longTime(props.historyState.at) : ''))
 /** (Job 179) This person may edit the board (canEdit of me.role; guests with the edit link too): "Save as CSV". */
 const mayEdit = computed(() => canEdit(me.value?.role))
 /** The one role/device banner (SPEC-M1 §6.5.4, R13); none before the board is known. */
@@ -1614,6 +1686,56 @@ function answerLeave(leave) {
 }
 
 /**
+ * (Job 287) The confirm dialog of the board view as a promise (the history dialog's "Delete").
+ *
+ * @param {{name: string, confirmLabel?: string}} q question
+ * @return {Promise<boolean>}
+ */
+function confirmAsk(q) {
+	return new Promise((resolve) => {
+		ask.value?.resolve(false)
+		ask.value = { name: q.name, confirmLabel: q.confirmLabel ?? '', resolve }
+	})
+}
+
+/**
+ * (Job 287) "Open" of a saved state: the running board ends like a leave
+ * (what is not saved yet asks first), then the app shows the state read-only.
+ *
+ * @param {{id: string, at: number, kind: string, name: (string|null)}} s state
+ */
+async function openState(s) {
+	if (!(await guardLeave())) {
+		return
+	}
+	historyOpen.value = false
+	emit('history-view', { id: s.id, at: s.at, kind: s.kind, name: s.name ?? null })
+}
+
+/**
+ * (Job 287) "Restore as copy": a new board of this account from the state,
+ * titled "<title> (state 02.11. 14:00)"; it opens once it exists.
+ *
+ * @param {{id: string, at: number}} s state
+ */
+async function restoreState(s) {
+	if (restoring.value || !props.boardId) {
+		return
+	}
+	restoring.value = true
+	try {
+		historyPart.value ??= await loadPart('history')
+		const id = historyPart.value ? await historyPart.value.restoreCopy(props.boardId, s, boardTitle.value) : null
+		if (id !== null) {
+			historyOpen.value = false
+			emit('open-board', id)
+		}
+	} finally {
+		restoring.value = false
+	}
+}
+
+/**
  * @param {unknown} e error of open()
  * @return {string|null} banner status for the error, null for a retryable error
  */
@@ -1648,6 +1770,14 @@ onMounted(async () => {
 	observeRoom()
 	// job 182: the template right for the menus (accounts only)
 	loadTemplates()
+	// job 287: a saved state needs the history logic (lazy) before the session starts
+	if (props.historyState) {
+		historyPart.value = await loadPart('history')
+		if (!historyPart.value) {
+			emit('history-view', null)
+			return
+		}
+	}
 	const s = markRaw(new BoardSession({
 		container: host.value,
 		mode: props.mode,
@@ -1685,6 +1815,9 @@ onMounted(async () => {
 			// job 267: the AI buttons and the chip; the notice before the first AI task
 			onAi: (x) => { aiView.value = x && typeof x === 'object' ? x : null },
 			onAiDiagram: (x) => { aiDiagram.value = x && typeof x === 'object' ? x : null },
+			onAiChange: (x) => { aiChange.value = x && typeof x === 'object' ? x : null },
+			onCheck: (x) => { checkView.value = x && typeof x === 'object' ? x : null },
+			onProcessText: (x) => { processText.value = x && typeof x === 'object' ? x : null },
 			onAiNotice: (n) => new Promise((resolve) => {
 				aiAsk.value?.resolve(false)
 				aiAsk.value = { text: typeof n?.text === 'string' ? n.text : null, url: typeof n?.url === 'string' ? n.url : '', resolve }
@@ -1719,6 +1852,7 @@ onMounted(async () => {
 				if (outlineShown.value) outlineRev.value++
 			},
 			onEmpty: (x) => { boardEmpty.value = x === true },
+			onDiagram: (x) => { boardDiagram.value = x === true },
 			onTemplates: () => openTemplates(),
 			// job 230: the context menu's "Arrange…" opens the bar's panel
 			onArrange: () => contextBar.value?.openArrange?.({ focus: true }),
@@ -1734,7 +1868,7 @@ onMounted(async () => {
 			viewBottom: () => viewBottom(),
 			viewInsets: () => viewInsets(),
 		},
-		deps: { SceneModel, SceneManager, installDebug },
+		deps: { SceneModel, SceneManager, installDebug, ...(historyPart.value ? { transport: historyPart.value.historyTransport(props.boardId, props.historyState.id), copyInView: true } : {}) }, // job 287: a saved state comes through its own transport (board/history.js, no sync)
 	}))
 	session.value = s
 	try {
@@ -2029,13 +2163,40 @@ function boardAction(key) {
 		pickFile(boardFileEl.value)
 	} else if (key === 'insert-bpmn-file') {
 		pickFile(bpmnFileEl.value)
+	} else if (s && key === 'insert-process-text') {
+		s.processTextOpen(true)
+	} else if (s && key === 'check-board') {
+		// job 366: people who do not edit check the whole board
+		s.checkBoard()
+	} else if (s && key === 'process-text-board') {
+		s.processTextBoard()
 	} else if (key === 'import-csv') {
 		pickFile(csvFileEl.value)
 	} else if (s && key === 'filter-tags') {
 		s.openTagFilter()
+	} else if (key === 'history' && historyAllowed.value) {
+		historyOpen.value = true
 	} else if (key === 'keyboard-shortcuts') {
 		openShortcuts('pointer')
+	} else if (key === 'leave-board' && props.mode === 'guest') {
+		leaveBoard()
 	}
+}
+
+/**
+ * (Security audit point 9) "Leave board" of a guest: asks, then ends the board
+ * like a leave (what is not saved yet asks first); PublicApp then forgets the
+ * guest identity stored on this device and shows the name dialog.
+ */
+async function leaveBoard() {
+	const ok = await confirmAsk({
+		name: t('knorke', 'Leave this board? This device forgets your guest name. If you open the link again, you join as a new guest.'),
+		confirmLabel: t('knorke', 'Leave board'),
+	})
+	if (!ok || !(await guardLeave())) {
+		return
+	}
+	emit('leave')
 }
 
 /**
@@ -2577,6 +2738,17 @@ function searchSource() {
  * @param {object} hit a hit of board/search.js
  * @param {'step'|'open'} how key or arrow, or a row
  */
+/**
+ * (Job 360) An entry of the check's list: its shape into view beside the panel.
+ *
+ * @param {string} id the shape
+ */
+function checkJump(id) {
+	const board = host.value?.getBoundingClientRect?.() ?? null
+	const panel = boardEl.value?.querySelector?.('[data-knorke-check]')?.getBoundingClientRect?.() ?? null
+	session.value?.checkJump(id, narrow.value ? {} : focusPlan(false, board, panel).reserve)
+}
+
 function searchJump(hit, how) {
 	const s = session.value
 	if (!s || !hit) {

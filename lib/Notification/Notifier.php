@@ -77,7 +77,8 @@ use Psr\Log\LoggerInterface;
  *  - comment_reply (object comment_thread/<thread>, subject parameter
  *    comment = the reply): "{user} replied in a comment thread on {board}".
  *  Both read fresh (CommentService::noteContext): {user} is the author's
- *  display name, "{name} (guest)" or "Deleted user"; the message is the
+ *  display name, "Guest \"{name}\"" (a guest's free name in quotes, never a
+ *  sender line) or "Deleted user"; the message is the
  *  text with @name, at most 200 characters plus "…"; the link is the board
  *  page with ?comment=<thread>. Dropped (AlreadyProcessedException) when
  *  the comment, its thread or the board is gone or the account has no role
@@ -300,7 +301,8 @@ class Notifier implements INotifier {
         $author = $ctx['author'];
         $name = match ($author['type']) {
             'user' => $author['name'],
-            'guest' => strtr($l->t('{name} (guest)'), ['{name}' => $author['name']]),
+            // security audit, info item "guest names in mails": the free name in quotes after "Guest", so it never reads as a sender line
+            'guest' => strtr($l->t('Guest "{name}"'), ['{name}' => $author['name']]),
             default => $l->t('Deleted user'),
         };
         $text = $mention ? $l->t('{user} mentioned you in a comment on {board}') : $l->t('{user} replied in a comment thread on {board}');

@@ -10,6 +10,74 @@ All notable changes to Knorke are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-05
+
+Updating from 0.4.0 needs no database migration; existing boards keep every
+item.
+
+### Added
+- Chronology: a frame option for a line with real dates (day, week, month,
+  year or logarithmic spacing), a line for today, events and periods you drag
+  along the line, dates far back in time ("44 BC", "65M BC"), a "Future" side
+  on logarithmic lines and a CSV export.
+- Timeline: a frame option for a project plan with a dated axis, named rows,
+  bars, milestones, connectors between them and a CSV export of the bars.
+- Diagrams: "Check diagram" checks a BPMN process or flowchart by rules
+  (start and end, reachability, decisions, pools, deadlocks, parallel paths)
+  and marks the problems, without AI.
+- Diagrams: "Process text" writes a BPMN process or flowchart as numbered
+  steps to copy, put on the board or save in Files, and turns such a text
+  back into a diagram or updates the selected one, without AI. Both also work
+  for viewers, guests of a view link, phones and frozen boards.
+- AI: "Create with AI" makes BPMN processes with one lane per role, and
+  flowcharts in swimlanes per role.
+- AI: "Change with AI" for BPMN processes and flowcharts, through their
+  process text, with every changed line marked and a preview before "Apply".
+- Board history: owners and facilitators find saved states under
+  "History…", open one read-only to copy items back or restore it as a new
+  board; pressing "Reveal" after private writing saves a state at once.
+- Frames in frames: a frame inside another frame belongs to it and moves,
+  copies and locks with it, up to 8 levels deep.
+
+### Changed
+- Labels of symbols, BPMN events and gateways move aside, and slide along
+  their side, when a line or another item takes their place; "Label" in the
+  context bar sets the side by hand.
+- Labels of connectors and shapes lie above every line, also in the PNG, SVG
+  and PDF export.
+- Notes on a timeline are flat (240 × 80) and resize freely.
+- "Summarise with AI" is no longer offered for a selection that is only a
+  diagram; "Process text" describes it instead.
+- "Change with AI" is no longer offered for mind maps, org charts and trees.
+- Lists in centred or right-aligned text start at the left edge.
+- Large boards with many notes pan and zoom smoothly again on devices
+  without a graphics chip.
+
+### Fixed
+- AI: "Change with AI" keeps arrows, texts and the order of shapes, finds the
+  shape a request names, asks back when a request is unclear, and no longer
+  fails with "bad request".
+- BPMN import: lanes of a file without a pool are no longer dropped.
+- AI summary: an answer over 6000 characters no longer makes the task fail.
+
+### Security
+- Link passwords, guest joins and the daily AI limit hold against many
+  requests sent at the same moment.
+- A signed-in account opening an edit or voting link is asked "Join this
+  board?" before it becomes a member.
+- Guests: "Leave board" forgets the guest identity stored on the device.
+- Comment notifications show a guest as Guest "name", so a guest name cannot
+  pass as the sender.
+- Private writing: board sketches no longer show the colour of covered
+  notes.
+- Daily clean-up no longer deletes boards when many accounts or groups go
+  missing at once (as after an LDAP change); it logs a warning instead.
+- Template suggestions: administrators can check the real content before
+  adopting one.
+- Own shapes: SVG pictures with event handlers, embeds, entities or foreign
+  links are refused.
+- Dependencies updated: DOMPurify, fast-xml-parser, minimatch.
+
 ## [0.4.0] – 2026-11-03
 
 First release in the Nextcloud App Store. Updating from 0.3.0 runs one

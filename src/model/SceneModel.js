@@ -346,7 +346,7 @@ export function isUnfilledShape(it) {
  */
 export function shapeLabelOf(it, a) {
 	if (it?.t !== 'shape' || !a) return null
-	return symbolLabelBox(fieldValue(it, 'data.kind'), fieldValue(it, 'data.text'), fieldValue(it, 'style.fontSize'), a.w, a.h)
+	return symbolLabelBox(fieldValue(it, 'data.kind'), fieldValue(it, 'data.text'), fieldValue(it, 'style.fontSize'), a.w, a.h, fieldValue(it, 'data.labelSide'), fieldValue(it, 'data.labelShift'))
 }
 
 /**
@@ -357,7 +357,27 @@ export function shapeLabelOf(it, a) {
  */
 export function labelReach(it, a) {
 	const l = shapeLabelOf(it, a)
-	return l ? l.y + l.h - a.h : 0
+	return l ? Math.max(0, l.y + l.h - a.h) : 0
+}
+
+/** (Job 365) The side of the box whose "+" a label on data.labelSide covers. */
+const PLUS_OF_SIDE = Object.freeze({ below: 'b', belowRight: 'b', above: 't', right: 'r', left: 'l' })
+
+/**
+ * @param {object|undefined} it WireItem
+ * @param {{w:number, h:number}} a its absolute box
+ * @return {{t: number, r: number, b: number, l: number}} (job 365) how far the label of a symbol,
+ *   BPMN event or gateway reaches beyond the side of its box where it stands (world units, along
+ *   the item's own axes), 0 on the other sides and without a label
+ */
+export function labelReachSides(it, a) {
+	const out = { t: 0, r: 0, b: 0, l: 0 }
+	const l = shapeLabelOf(it, a)
+	if (!l) return out
+	const side = PLUS_OF_SIDE[fieldValue(it, 'data.labelSide')] ?? 'b'
+	const reach = { t: -l.y, r: l.x + l.w - a.w, b: l.y + l.h - a.h, l: -l.x }[side]
+	out[side] = Math.max(0, reach)
+	return out
 }
 
 /**
@@ -597,7 +617,7 @@ export class SceneModel {
 			// a connector's route, caps and label box follow its data, style and label
 			else if (isRouted(it.t)) dirty.add(it.id)
 			if (fields.has('type') && isRouted(old.t) && !isRouted(it.t)) this.#dropConnState(it.id)
-			if (fields.has('z') || fields.has('type')) summary.reordered = true
+			if (fields.has('z') || fields.has('type') || (fields.has('parent') && typeInfo(it.t).container)) summary.reordered = true
 		}
 		this.#recompute(dirty, added, summary.geometry, touched, goneEntries)
 		return summary
@@ -1095,12 +1115,57 @@ export class SceneModel {
 		if (ra !== rb) {
 			return ra < rb ? -1 : 1
 		}
+		// (job 290) frames lie in frames: containers in tree order, each by the
+		// chain of its container ancestors (outermost first); an ancestor lies
+		// below everything inside it, siblings by (z, id) as before
+		if (ia && ib && (ia.parent ?? null) !== (ib.parent ?? null) && typeInfo(ia.t).container && typeInfo(ib.t).container) {
+			const ca = this.#containerChain(a)
+			const cb = this.#containerChain(b)
+			let i = 0
+			while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++
+			if (i === ca.length) return -1
+			if (i === cb.length) return 1
+			return this.#compareFlat(ca[i], cb[i])
+		}
+		return this.#compareFlat(a, b)
+	}
+
+	/**
+	 * @param {string} a item id
+	 * @param {string} b item id
+	 * @return {number} the order by z key and id alone
+	 */
+	#compareFlat(a, b) {
+		const ia = this.#items.get(a)
+		const ib = this.#items.get(b)
 		const za = ia && typeof ia.z === 'string' ? ia.z : ''
 		const zb = ib && typeof ib.z === 'string' ? ib.z : ''
 		if (za !== zb) {
 			return za < zb ? -1 : 1
 		}
 		return a < b ? -1 : 1
+	}
+
+	/**
+	 * (Job 290) The container ancestors of id that the model holds, outermost
+	 * first, then id itself; at most MAX_DEPTH of them, a cycle ends the chain
+	 * (like #computeAbs).
+	 *
+	 * @param {string} id item id
+	 * @return {string[]}
+	 */
+	#containerChain(id) {
+		const out = [id]
+		const seen = new Set(out)
+		let p = this.#items.get(id)?.parent ?? null
+		for (let depth = 0; depth < MAX_DEPTH && p !== null; depth++) {
+			const it = this.#items.get(p)
+			if (!it || !typeInfo(it.t).container || seen.has(p)) break
+			seen.add(p)
+			out.push(p)
+			p = it.parent ?? null
+		}
+		return out.reverse()
 	}
 
 	/**

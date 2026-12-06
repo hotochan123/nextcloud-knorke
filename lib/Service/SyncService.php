@@ -112,6 +112,8 @@ class SyncService {
         private BoardStore $boards,
         private VoteService $votes,
         private WriteBudget $budget,
+        // job 287: queues the automatic board history state after a write (null in tests)
+        private ?HistoryTrigger $history = null,
     ) {
     }
 
@@ -164,6 +166,7 @@ class SyncService {
         if (!$this->devSkipBump()) {
             $this->cache->bumpRev($board, $rev);
         }
+        $this->history?->changed($board);
         return [$rev, $res, $derived];
     }
 
@@ -207,7 +210,8 @@ class SyncService {
     protected function authorize(Principal $p, array $op, ?array $cur, ?array $row): ?string {
         $o = $op['o'] ?? null;
         if ($cur !== null && $row !== null && $this->batchBoard !== null && in_array($o, ['patch', 'remove', 'lock', 'react'], true)
-            && (($row['type'] === 'sticky' && (string)($row['created_by'] ?? '') !== $p->id) || ($o === 'remove' && $row['type'] === 'frame'))) {
+            && (($row['type'] === 'sticky' && (string)($row['created_by'] ?? '') !== $p->id)
+                || ($row['type'] === 'frame' && ($o === 'remove' || ($o === 'patch' && array_key_exists('parent', $op['p'] ?? [])))))) {
             if ($this->batchPrivate === false) {
                 $this->batchPrivate = $this->privateState($this->batchBoard);
             }
@@ -217,6 +221,10 @@ class SyncService {
                 return 'denied';
             }
             if ($o === 'remove' && $priv !== null && ($priv['frame'] ?? null) === ($op['id'] ?? null)) {
+                return 'denied';
+            }
+            // job 290: a frame inside the frame of private writing stays inside it (its notes would show)
+            if ($o === 'patch' && $row['type'] === 'frame' && PrivateWriting::leavesScope($priv, (string)($op['id'] ?? ''), $op['p']['parent'] ?? null)) {
                 return 'denied';
             }
         }
@@ -279,6 +287,10 @@ class SyncService {
             }
         }
         $rows = $this->items->loadItems($board, array_map('strval', array_keys($ids)));
+        // Job 290: frames may lie in frames; the parent rule (cycle, depth) walks
+        // the chain above every loaded frame, so its ancestors are loaded too
+        // (no query on a board whose frames all lie at the root).
+        $this->loadFrameAncestors($board, $rows);
         $work = [];
         // Containers whose stored children are in $work already (keep, rule 15).
         $kids = [];
@@ -995,9 +1007,10 @@ class SyncService {
             throw new \LogicException('Knorke: anchor of the partial item ' . $e);
         }
         $target = $work[$e]['cur'];
-        $parent = null;
+        // Job 290: the offset of the whole parent chain (frames lie in frames)
+        $off = null;
         $pid = $target['parent'];
-        if ($pid !== null) {
+        for ($i = 0; $pid !== null && $i < self::MAX_ANCESTORS; $i++) {
             if (isset($work[$pid]) && $work[$pid]['cur'] !== null) {
                 $parent = $work[$pid]['cur'];
             } else {
@@ -1006,8 +1019,13 @@ class SyncService {
                 }
                 $parent = isset($rows[$pid]) ? self::fromRow($rows[$pid]) : null;
             }
+            if ($parent === null) {
+                break;
+            }
+            $off = ['x' => ($off['x'] ?? 0.0) + $parent['x'], 'y' => ($off['y'] ?? 0.0) + $parent['y']];
+            $pid = $parent['parent'];
         }
-        [$x, $y] = Connectors::anchorPoint($target, $parent === null ? null : ['x' => $parent['x'], 'y' => $parent['y']], $ep);
+        [$x, $y] = Connectors::anchorPoint($target, $off, $ep);
         return ['x' => $x, 'y' => $y];
     }
 
@@ -1040,19 +1058,87 @@ class SyncService {
         if (!ItemRegistry::canBeChildOf($childType, $parent['t'])) {
             return null;
         }
+        // Job 290: a frame may lie in a frame, never in one with lanes (a lane or a column)
+        if ($childType === 'frame' && array_key_exists('lanes', $parent['data'] ?? [])) {
+            return null;
+        }
+        // job 290: the parent has at most MAX_ANCESTORS - 1 ancestors, so no item gets more than MAX_ANCESTORS
         $up = $parent['parent'];
         for ($i = 0; $up !== null; $i++) {
-            if ($up === $childId || $i >= self::MAX_ANCESTORS) {
+            if ($up === $childId || $i >= self::MAX_ANCESTORS - 1) {
                 return null;
             }
-            $up = $work[$up]['cur']['parent'] ?? (isset($rows[$up]) ? self::fromRow($rows[$up])['parent'] : null);
+            // the working copy when the batch touched it (also one moved to the root), else the stored row
+            $up = isset($work[$up]) ? ($work[$up]['cur']['parent'] ?? null) : (isset($rows[$up]) ? self::fromRow($rows[$up])['parent'] : null);
         }
         if (!in_array($work[$pid]['state'], self::LIVE, true)) {
+            // Job 290: frames lie in frames, so P.x is relative to P's own parent: walk up past
+            // the removed frames (their offsets added) to the first live one, as step 16 does
+            $x = (float)($values['x'] ?? 0) + $parent['x'];
+            $y = (float)($values['y'] ?? 0) + $parent['y'];
+            $to = $parent['parent'];
+            for ($i = 0; $to !== null && $i < self::MAX_ANCESTORS; $i++) {
+                if (!isset($work[$to]) && !isset($rows[$to])) {
+                    $to = null;
+                    break;
+                }
+                self::touch($work, $rows, $to);
+                $a = $work[$to]['cur'];
+                if ($a === null) {
+                    $to = null;
+                    break;
+                }
+                if (in_array($work[$to]['state'], self::LIVE, true)) {
+                    break;
+                }
+                $x += $a['x'];
+                $y += $a['y'];
+                $to = $a['parent'];
+            }
+            if ($to !== null && in_array($work[$to]['state'] ?? '', self::LIVE, true)) {
+                $into = self::resolveParent($work, $rows, $childId, $childType, ['parent' => $to, 'x' => $x, 'y' => $y] + $values);
+                if ($into !== null) {
+                    return $into;
+                }
+                // the rule does not hold there (type, lanes, depth): the root, at the full absolute place
+                [$ax, $ay] = self::absOffset($work, $rows, $to);
+                $x += $ax;
+                $y += $ay;
+            }
             $values['parent'] = null;
-            $values['x'] = (float)($values['x'] ?? 0) + $parent['x'];
-            $values['y'] = (float)($values['y'] ?? 0) + $parent['y'];
+            $values['x'] = $x;
+            $values['y'] = $y;
         }
         return $values;
+    }
+
+    /**
+     * (Job 290) The absolute top-left of item $id: its x, y plus those of its
+     * containers (working copies first, stored rows else), at most
+     * MAX_ANCESTORS of them.
+     *
+     * @return array{0: float, 1: float}
+     */
+    private static function absOffset(array &$work, array $rows, string $id): array {
+        $x = 0.0;
+        $y = 0.0;
+        for ($i = 0; $i <= self::MAX_ANCESTORS; $i++) {
+            if (!isset($work[$id]) && !isset($rows[$id])) {
+                break;
+            }
+            self::touch($work, $rows, $id);
+            $c = $work[$id]['cur'];
+            if ($c === null) {
+                break;
+            }
+            $x += (float)$c['x'];
+            $y += (float)$c['y'];
+            if ($c['parent'] === null) {
+                break;
+            }
+            $id = $c['parent'];
+        }
+        return [$x, $y];
     }
 
     /**
@@ -1108,8 +1194,10 @@ class SyncService {
     /**
      * Step 16: for every container whose END state is removed (or that was
      * created and removed in this batch), every child that is still live —
-     * from the DB or from the batch — goes to the root with x += C.x,
-     * y += C.y. The paths join the child's other patches into ONE change row.
+     * from the DB or from the batch — goes to C's parent with x += C.x,
+     * y += C.y (job 290: frames lie in frames; a parent removed too is
+     * skipped, its offset added, up to the root). The paths join the
+     * child's other patches into ONE change row.
      */
     private function releaseChildren(int $board, array &$work, array &$rows): void {
         $gone = [];
@@ -1143,10 +1231,17 @@ class SyncService {
             if (!in_array($w['state'], self::LIVE, true) || !isset($gone[$w['cur']['parent'] ?? ''])) {
                 continue;
             }
-            $c = $gone[$w['cur']['parent']];
-            $w['cur']['parent'] = null;
-            $w['cur']['x'] = (float)$w['cur']['x'] + $c['x'];
-            $w['cur']['y'] = (float)$w['cur']['y'] + $c['y'];
+            $x = (float)$w['cur']['x'];
+            $y = (float)$w['cur']['y'];
+            $to = $w['cur']['parent'];
+            for ($i = 0; $to !== null && isset($gone[$to]) && $i <= self::MAX_ANCESTORS; $i++) {
+                $x += $gone[$to]['x'];
+                $y += $gone[$to]['y'];
+                $to = $gone[$to]['parent'];
+            }
+            $w['cur']['parent'] = isset($gone[$to ?? '']) ? null : $to;
+            $w['cur']['x'] = $x;
+            $w['cur']['y'] = $y;
             foreach (OpValidator::PLACEMENT as $path) {
                 $w['paths'][$path] = true;
             }
@@ -1398,6 +1493,29 @@ class SyncService {
      * columns) counts as unlocked and is never written beyond its placement
      * and its group.
      */
+    /**
+     * Job 290: loads the stored ancestors of every frame in $rows (frames may
+     * lie in frames), up to MAX_ANCESTORS levels, so the parent rule sees the
+     * whole chain. One query per level that has a missing parent.
+     */
+    private function loadFrameAncestors(int $board, array &$rows): void {
+        $level = $rows;
+        for ($i = 0; $i < self::MAX_ANCESTORS && $level !== []; $i++) {
+            $missing = [];
+            foreach ($level as $r) {
+                $pid = (string)($r['parent_id'] ?? '');
+                if ((string)($r['type'] ?? '') === 'frame' && $pid !== '' && !isset($rows[$pid])) {
+                    $missing[$pid] = true;
+                }
+            }
+            if ($missing === []) {
+                return;
+            }
+            $level = $this->items->loadItems($board, array_map('strval', array_keys($missing)));
+            $rows += $level;
+        }
+    }
+
     private static function fromRow(array $r): array {
         $data = json_decode((string)($r['data'] ?? ''), true);
         $style = json_decode((string)($r['style'] ?? ''), true);
@@ -1747,7 +1865,7 @@ class SyncService {
         // snapshot hands it out) hides it, and also when its rev is above the
         // snapshot rev: it may have been written after a start during this
         // stream, and the next sync (since = rev) sends it again anyway.
-        $priv = PrivateWriting::state(MetaService::decode($meta['meta']));
+        $priv = $this->withFrames($board, PrivateWriting::state(MetaService::decode($meta['meta'])));
         $who = $p->id;
         $cover = static fn (array $r): bool => PrivateWriting::hides($priv, $who, $r)
             || ((string)$r['type'] === 'sticky' && (int)$r['rev'] > $rev && (string)($r['created_by'] ?? '') !== $who);
@@ -1840,7 +1958,12 @@ class SyncService {
     /** (job 275) meta.private as stored now (PrivateWriting::state), null when off. */
     private function privateState(int $board): ?array {
         $m = $this->boards->meta($board) ?? throw new HttpError(404, 'not_found');
-        return PrivateWriting::state(MetaService::decode($m['meta']));
+        return $this->withFrames($board, PrivateWriting::state(MetaService::decode($m['meta'])));
+    }
+
+    /** (job 290) A frame scope gets the set of its frame and the frames inside it (PrivateWriting::withFrames). */
+    private function withFrames(int $board, ?array $priv): ?array {
+        return $priv !== null && $priv['scope'] === 'frame' ? PrivateWriting::withFrames($priv, $this->items->liveFrameParents($board)) : $priv;
     }
 
     /** `board` of the slow sync path: {"title", "meta", "metaRev"} as stored now. */

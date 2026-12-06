@@ -54,7 +54,8 @@
 				:guest-privacy-info="guestPrivacyInfo"
 				@open-failed="onOpenFailed"
 				@opened="onOpened"
-				@password-required="onPasswordRequired" />
+				@password-required="onPasswordRequired"
+				@leave="onLeave" />
 		</template>
 	</div>
 </template>
@@ -72,6 +73,9 @@
  * 403 link_revoked shows the revoked state; (U12) 403 links_disabled the
  * final "link sharing is disabled" state ([data-knorke-banner=links_disabled]).
  * The decisions live in components/join.js.
+ * (Security audit point 9) "Leave board" of the board menu (BoardView emits
+ * leave): the stored guest and the stored copy leave this device, the name
+ * dialog comes back empty; opening the link again joins as a new guest.
  *
  * SPEC-M0 §16.2 / SPEC-M1 §1.4: the empty states sit in a
  * .knorke-public__card (Nextcloud's guest-box look: main background, main
@@ -267,6 +271,17 @@ function onPasswordRequired(info = {}) {
 		return
 	}
 	toName({ error: '', needsPassword: true, passwordError: t('knorke', 'Enter the password for this board.'), passwordCode: 'password_required' })
+}
+
+/** "Leave board": this device forgets the guest (its token was the only key to that identity). */
+function onLeave() {
+	if (boardId !== null) {
+		removeItem('local', keys.guest(boardId))
+	}
+	dropClip()
+	guestName.value = null
+	lastName.value = ''
+	toName({})
 }
 
 /** @param {unknown} e error of the join */

@@ -10,7 +10,8 @@
  * factory job 191, then routes 46–54 of the own shape libraries, factory job
  * 203, then routes 55–56 of the board list favorites, factory job 219, then
  * route 57 of the board list sketches, factory job 221, then routes 58–62 of
- * the AI, factory job 267) and the only place
+ * the AI, factory job 267, then routes 63–65 of jobs 272 and 275, then routes
+ * 66–70 of the board history, factory job 287) and the only place
  * that builds app URLs.
  * tests/js/shell/routes.test.mjs reads appinfo/routes.php as text and keeps
  * ROUTES identical to it (name, verb, URL, requirements).
@@ -108,6 +109,11 @@ export const ROUTES = Object.freeze({
 	'moderationApi#moveSummon': Object.freeze({ verb: 'PUT', url: '/api/v1/boards/{id}/summon' }),
 	'moderationApi#slides': Object.freeze({ verb: 'PUT', url: '/api/v1/boards/{id}/slides' }),
 	'moderationApi#privateWriting': Object.freeze({ verb: 'PUT', url: '/api/v1/boards/{id}/private' }),
+	'historyApi#index': Object.freeze({ verb: 'GET', url: '/api/v1/boards/{id}/history' }),
+	'historyApi#create': Object.freeze({ verb: 'POST', url: '/api/v1/boards/{id}/history' }),
+	'historyApi#show': Object.freeze({ verb: 'GET', url: '/api/v1/boards/{id}/history/state' }),
+	'historyApi#destroy': Object.freeze({ verb: 'DELETE', url: '/api/v1/boards/{id}/history' }),
+	'historyApi#restore': Object.freeze({ verb: 'POST', url: '/api/v1/boards/{id}/history/restore' }),
 })
 
 /**
@@ -266,6 +272,12 @@ export const api = Object.freeze({
 	moveSummon: (id) => route('moderationApi#moveSummon', { id }),
 	saveSlides: (id) => route('moderationApi#slides', { id }),
 	privateWriting: (id) => route('moderationApi#privateWriting', { id }),
+	// Factory job 287: the board history (saved states, a state read-only, restore as copy).
+	historyStates: (id) => route('historyApi#index', { id }),
+	saveHistoryState: (id) => route('historyApi#create', { id }),
+	historyState: (id, s) => withQuery(route('historyApi#show', { id }), { s: stateId(s) }),
+	deleteHistoryState: (id, s) => withQuery(route('historyApi#destroy', { id }), { s: stateId(s) }),
+	restoreHistoryState: (id) => route('historyApi#restore', { id }),
 })
 
 /**
@@ -290,3 +302,18 @@ export const pages = Object.freeze({
 	join: (token) => route('page#join', { token }),
 	publicLink: (token) => route('publicPage#show', { token }),
 })
+
+/**
+ * (Job 287) A board history state id for a query: 15 digits without a
+ * leading zero (the server's HistoryStore::SID_RE); anything else throws like
+ * a bad route parameter.
+ *
+ * @param {string} v state id
+ * @return {string}
+ */
+export function stateId(v) {
+	if (typeof v !== 'string' || !/^[1-9][0-9]{14}$/.test(v)) {
+		throw new Error('Invalid state id')
+	}
+	return v
+}

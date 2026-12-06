@@ -10,6 +10,7 @@ namespace OCA\Knorke\Tests\Support;
 use OC\Notification\Notification;
 use OC\RichObjectStrings\RichTextFormatter;
 use OC\RichObjectStrings\Validator;
+use OCA\Knorke\Db\BoardStore;
 use OCA\Knorke\Db\ItemStore;
 use OCA\Knorke\Notification\CommentNotifications;
 use OCA\Knorke\Notification\ShareNotifications;
@@ -590,8 +591,19 @@ final class AccessHarness {
      * without $items an ItemStore over a bare connection (the routes that
      * never read items).
      */
-    public function sketches(?ItemStore $items = null): BoardSketch {
-        return new BoardSketch($this->access, $items ?? new ItemStore(Fake::of(IDBConnection::class)));
+    /** The counter of new guest identities (Access::countNewGuest) in the current window + $offset. */
+    public function guestNewKey(int $board, int $linkId, string $ip, int $offset = 0): string {
+        return 'gn:' . $board . ':' . $linkId . ':' . substr(hash('sha256', $this->secrets->netOf($ip)), 0, 16) . ':'
+            . (intdiv($this->time, Access::GUEST_NEW_WINDOW) + $offset);
+    }
+
+    /** Uses up the new-guest budget of a board, link and network in the current window. */
+    public function fillGuestBudget(int $board, int $linkId, string $ip): void {
+        $this->mem->set($this->guestNewKey($board, $linkId, $ip), Access::GUEST_NEW_LIMIT, 2 * Access::GUEST_NEW_WINDOW + 60);
+    }
+
+    public function sketches(?ItemStore $items = null, ?BoardStore $boards = null): BoardSketch {
+        return new BoardSketch($this->access, $items ?? new ItemStore(Fake::of(IDBConnection::class)), $boards ?? $this->boards);
     }
 
     public function user(string $uid): ?IUser {

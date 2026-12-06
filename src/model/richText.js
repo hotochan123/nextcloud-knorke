@@ -321,8 +321,9 @@ function graphemes(s) {
  * @param {string} o.family font family
  * @param {boolean} [o.bold] every run bold (a header cell)
  * @param {(text: string, font: string) => number} o.measure width of a text in a CSS font
- * @return {{lines: {y: number, h: number, w: number, runs: object[], marker: (null|{x: number, text: string, font: string})}[], height: number, textHeight: number, cut: boolean}}
- *   runs {x, w, text, font, b, i, s, c, href, lk}; y = the line's top; height = all lines; textHeight = the shown lines
+ * @return {{lines: {y: number, h: number, w: number, list: boolean, runs: object[], marker: (null|{x: number, text: string, font: string})}[], height: number, textHeight: number, cut: boolean}}
+ *   runs {x, w, text, font, b, i, s, c, href, lk}; y = the line's top; height = all lines; textHeight = the shown lines;
+ *   list = a line of a list item (job 289: it starts at the left edge whatever the alignment)
  */
 export function layoutRich(parsed, o) {
 	const width = Math.max(1, o.width)
@@ -361,7 +362,7 @@ export function layoutRich(parsed, o) {
 				last.w = w
 				break
 			}
-			out.push({ runs: cur, w: x, indent, marker: first ? marker : null })
+			out.push({ runs: cur, w: x, indent, marker: first ? marker : null, list: marker !== null })
 			cur = []
 			x = 0
 			first = false
@@ -445,14 +446,17 @@ export function layoutRich(parsed, o) {
 		if (cut && n === shown - 1) ellipsis(l, width - l.indent, fs, o)
 		const full = l.w + (l.marker !== null ? l.indent : 0)
 		let x0 = 0
-		if (align === 'center') x0 = (width - full) / 2
-		else if (align === 'right') x0 = width - full
-		// left: every line of an item under its text (hanging indent); else each line on its own
-		const tx = align === 'left' ? x0 + l.indent : x0 + (l.marker !== null ? l.indent : 0)
+		// job 289: list lines start at the left edge (markers one below the other),
+		// also in centred or right-aligned text; other lines keep the alignment
+		if (!l.list && align === 'center') x0 = (width - full) / 2
+		else if (!l.list && align === 'right') x0 = width - full
+		// every line of an item under its text (hanging indent)
+		const tx = x0 + l.indent
 		lines.push({
 			y: n * lh,
 			h: lh,
 			w: full,
+			list: l.list,
 			runs: l.runs.map((r) => ({ x: tx + r.x, w: r.w, text: r.text, font: r.font, b: r.b, i: r.i, s: r.s, c: r.c, href: r.href, lk: r.lk })),
 			marker: l.marker !== null ? { x: x0, text: l.marker, font: base } : null,
 		})
@@ -465,6 +469,22 @@ export function layoutRich(parsed, o) {
 	}
 	if (dy !== 0) for (const l of lines) l.y += dy
 	return { lines, height: out.length * lh, textHeight, cut }
+}
+
+/**
+ * (Job 289) Widths of a layout's lines for the block they cover in a box of
+ * the layout's width (nodes/shape.js shapeTextBlock places it by align): a
+ * list line of centred or right-aligned text starts at the left edge, so it
+ * counts with the whole width.
+ *
+ * @param {{lines: {w: number, list: boolean}[]}} lay layoutRich
+ * @param {number} width the layout's width
+ * @param {string} [align] 'left' | 'center' | 'right'
+ * @return {number[]}
+ */
+export function blockWidths(lay, width, align) {
+	const pinned = align === 'center' || align === 'right'
+	return lay.lines.map((l) => (pinned && l.list ? Math.max(l.w, width) : l.w))
 }
 
 /**

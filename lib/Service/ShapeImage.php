@@ -13,10 +13,13 @@ namespace OCA\Knorke\Service;
  *
  * A picture is a data URI data:image/<png|jpeg|gif|webp|svg+xml>;base64,…
  * of at most MAX characters, base64 with padding (length a multiple of 4).
- * An SVG decodes to a text with "<svg" and without a script or
- * foreignObject element (any prefix, any case): pictures are only ever drawn
- * as images, where neither runs, but a foreignObject would taint the canvas
- * of the PNG export on Safari.
+ * An SVG decodes to a text with "<svg" and without active content (any
+ * prefix, any case): no script, foreignObject, iframe, embed, object, handler
+ * or listener element, no entity declaration, no on…= attribute, no href but
+ * to "#…" or a data:image/ picture, no animated href, no url(…) but to "#…"
+ * or data:. Pictures are only ever drawn as images, where none of it runs;
+ * the check keeps a picture harmless should it ever be shown inline (and a
+ * foreignObject would taint the canvas of the PNG export on Safari).
  *
  * On the board (ItemRegistry rule `image`, a shape's data.img) a picture is
  * a list of 1–CHUNKS strings of 1–CHUNK characters, so the generic string
@@ -33,13 +36,15 @@ final class ShapeImage {
 
     private const URI_RE = '/^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,([A-Za-z0-9+\/]+={0,2})\z/';
     /**
-     * SECURITY (factory job 251): a block list, safe only because the client
-     * draws pictures exclusively as images (Image.src, <img>, <image> in the
-     * SVG export), where an SVG runs no script (guard:
-     * tests/js/shell/svgOnlyAsImage.test.mjs). Whoever serves an SVG inline,
-     * as a document or as a download to open needs an allow list instead.
+     * SECURITY (factory job 251): the client draws pictures exclusively as
+     * images (Image.src, <img>, <image> in the SVG export), where an SVG runs
+     * no script (guard: tests/js/shell/svgOnlyAsImage.test.mjs). This list of
+     * active content (with an allow list for href and url() targets) is the
+     * second wall should a picture ever be shown inline; whoever serves an SVG
+     * as a document or as a download to open still sanitises it there.
+     * src/model/shapeImage.js holds the same pattern.
      */
-    private const SVG_BAD_RE ='/<([A-Za-z_][\w.-]*:)?(script|foreignobject)\b/i';
+    private const SVG_BAD_RE = '/<([A-Za-z_][\w.-]*:)?(script|foreignobject|iframe|embed|object|handler|listener)\b|<!entity\b|[\s"\'\/]on[a-z]+\s*=|(^|[\s:])href\s*=(?!\s*["\']\s*(#|data:image\/))|attributename\s*=\s*["\']?\s*([\w.-]+:)?href\b|url\((?!\s*["\']?\s*(#|data:))/i';
 
     /** A picture by the rule of the class comment. */
     public static function isUri(mixed $uri): bool {

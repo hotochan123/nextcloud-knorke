@@ -6,7 +6,8 @@
  * The AI of a board (factory job 267, routes 58–62): one caller per route,
  * through api/boards.js call (CSRF headers, the 412 rule). Bodies carry only
  * the keys the server allows:
- *   startAi          kind (summarise | cluster), ids, frame?, acceptNotice?
+ *   startAi          kind (summarise | cluster), ids, frame?, acceptNotice?; (job 340) diagram: shape, prompt, lanes?;
+ *                    (job 370) change: ids, prompt, base, question?, answer?, text?, fix?
  *   allowAi          allowed
  *   saveAiSettings   enabled?, dailyLimit?, notice?
  * Errors stay HttpErrors of sync/http.js: 403 ai_unavailable (body.reason),
@@ -27,15 +28,30 @@ export async function aiState(id) {
 }
 
 /**
+ * (Job 370) The process text of a change and its second try.
+ *
+ * @param {unknown} text the process text
+ * @param {unknown} fix {answer, error}
+ * @return {object} {text?, fix?}
+ */
+function changeText(text, fix) {
+	if (typeof text !== 'string') return {}
+	const f = fix && typeof fix.answer === 'string' && typeof fix.error === 'string' ? { fix: { answer: fix.answer, error: fix.error } } : {}
+	return { text, ...f }
+}
+
+/**
  * Route 60: start a task.
  *
  * @param {number} id board id
- * @param {{kind: string, ids?: string[], frame?: (string|null), acceptNotice?: boolean, shape?: string, prompt?: string}} o what to do
- *   (job 268: kind diagram with shape and prompt instead of ids)
+ * @param {{kind: string, ids?: string[], frame?: (string|null), acceptNotice?: boolean, shape?: string, prompt?: string, base?: string, question?: string, answer?: string}} o what to do
+ *   (job 268: kind diagram with shape and prompt instead of ids; job 341: kind change with ids, prompt and base;
+ *   job 364: a change after a question of the AI also with question and answer)
+ *   (job 370) a change of shapes with text, the process text of the window, and for its second try fix {answer, error}
  * @return {Promise<number>} the task id
  */
-export async function startAi(id, { kind, ids = [], frame = null, acceptNotice = false, shape, prompt }) {
-	const body = kind === 'diagram' ? { kind, shape, prompt } : { kind, ids: [...ids] }
+export async function startAi(id, { kind, ids = [], frame = null, acceptNotice = false, shape, prompt, lanes = false, base, question, answer, text, fix }) {
+	const body = kind === 'diagram' ? { kind, shape, prompt, ...(lanes === true ? { lanes: true } : {}) } : kind === 'change' ? { kind, ids: [...ids], prompt, base, ...(typeof question === 'string' && typeof answer === 'string' ? { question, answer } : {}), ...changeText(text, fix) } : { kind, ids: [...ids] }
 	if (frame) {
 		body.frame = frame
 	}

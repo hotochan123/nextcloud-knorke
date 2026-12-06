@@ -15,7 +15,8 @@ declare(strict_types=1);
 // those, routes 55–56 (factory job 219, board list favorites) after them,
 // route 57 (factory job 221, board list sketches) after them, and routes
 // 58–62 (factory job 267, AI: the admin setting and a board's AI tasks)
-// come last. Plain
+// come after them (then 63–65 of jobs 272 and 275), and routes 66–70 (factory
+// job 287, board history) come last. Plain
 // controller routes, no
 // OCS: /sync is the hottest request of the app and the OCS envelope would
 // only add bytes.
@@ -97,5 +98,10 @@ return [
         ['name' => 'moderationApi#moveSummon', 'url' => '/api/v1/boards/{id}/summon', 'verb' => 'PUT', 'requirements' => $id],
         ['name' => 'moderationApi#slides', 'url' => '/api/v1/boards/{id}/slides', 'verb' => 'PUT', 'requirements' => $id],
         ['name' => 'moderationApi#privateWriting', 'url' => '/api/v1/boards/{id}/private', 'verb' => 'PUT', 'requirements' => $id],
+        ['name' => 'historyApi#index', 'url' => '/api/v1/boards/{id}/history', 'verb' => 'GET', 'requirements' => $id],
+        ['name' => 'historyApi#create', 'url' => '/api/v1/boards/{id}/history', 'verb' => 'POST', 'requirements' => $id],
+        ['name' => 'historyApi#show', 'url' => '/api/v1/boards/{id}/history/state', 'verb' => 'GET', 'requirements' => $id],
+        ['name' => 'historyApi#destroy', 'url' => '/api/v1/boards/{id}/history', 'verb' => 'DELETE', 'requirements' => $id],
+        ['name' => 'historyApi#restore', 'url' => '/api/v1/boards/{id}/history/restore', 'verb' => 'POST', 'requirements' => $id],
     ],
 ];

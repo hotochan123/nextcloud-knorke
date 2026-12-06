@@ -12,6 +12,7 @@ use OCA\Knorke\Exception\HttpError;
 use OCA\Knorke\Service\Epoch;
 use OCA\Knorke\Service\FastCache;
 use OCA\Knorke\Service\Limits;
+use OCA\Knorke\Service\HistoryTrigger;
 use OCA\Knorke\Service\MetaService;
 use OCA\Knorke\Tests\Support\EpochStub;
 use OCA\Knorke\Tests\Support\Fake;
@@ -198,7 +199,8 @@ final class MetaServiceTest extends TestCase {
             static fn (\ReflectionParameter $p): string => (string)$p->getType(),
             (new \ReflectionMethod(MetaService::class, '__construct'))->getParameters(),
         );
-        $this->assertSame([BoardStore::class, FastCache::class, IDBConnection::class], $types);
+        // job 287: the board history trigger after the COMMIT (no item store either)
+        $this->assertSame([BoardStore::class, FastCache::class, IDBConnection::class, '?' . HistoryTrigger::class], $types);
         $cols = array_map('trim', explode(',', BoardStore::BOARD_COLS));
         $this->assertNotContains('b.meta', $cols, 'lockBoard/findBoardForUser never read meta (§4.13.4)');
         foreach (['b.meta_rev', 'b.vote_link_gen', 'b.item_bytes'] as $c) {

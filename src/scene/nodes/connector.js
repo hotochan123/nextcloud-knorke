@@ -32,6 +32,10 @@
  * Every field is read through fieldValue (rule 18: missing or unknown values
  * draw as the §3.10 defaults: straight, #1a1a1a, 2, solid, no caps).
  *
+ * Job 363: the label parts are children of entry.labels, not of the root;
+ * the renderer draws every label group above all items of its layer (and
+ * the exports after all items), so a later line never covers a label.
+ *
  * LOD 1: line and caps, no label (the label parts are destroyed, not hidden:
  * no visible() setter on re-entry, lab gate "Herausnehmen"); visible() is
  * only used while the label editor hides the label.
@@ -353,7 +357,8 @@ function addLabel(ctx, entry, item, route) {
 	})
 	text.transformsEnabled('position')
 	settleLabelText(text, route.label)
-	entry.root.add(bg, text)
+	// job 363: the label parts live in entry.labels, which the renderer draws above every item
+	entry.labels.add(bg, text)
 	entry.parts.bg = bg
 	entry.parts.text = text
 }
@@ -389,7 +394,10 @@ export const connector = {
 		})
 		line.transformsEnabled('position')
 		root.add(line)
-		const entry = { root, parts: { line, bg: null, text: null }, lod, transforms: 'position', textHidden }
+		// job 363: the label group (world coordinates, at (0, 0) like the root)
+		const labels = makeGroup(ctx)
+		labels.transformsEnabled('position')
+		const entry = { root, labels, parts: { line, bg: null, text: null }, lod, transforms: 'position', textHidden }
 		if (lod === 0 && route?.label) addLabel(ctx, entry, item, route)
 		return entry
 	},

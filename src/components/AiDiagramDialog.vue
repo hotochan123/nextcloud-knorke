@@ -28,6 +28,13 @@
 					{{ s.label }}
 				</button>
 			</div>
+			<label v-if="shape === 'flowchart'" class="knorke-aidialog__lanes">
+				<input v-model="lanes"
+					type="checkbox"
+					:disabled="working"
+					data-knorke-field="ai-lanes">
+				<span>{{ t('knorke', 'Lanes per role') }}</span>
+			</label>
 			<label class="knorke-aidialog__field">
 				<span class="hidden-visually">{{ t('knorke', 'What should the diagram show?') }}</span>
 				<textarea ref="promptEl"
@@ -49,61 +56,40 @@
 			<p v-else-if="view && view.error" class="knorke-dialog__error" role="alert" data-knorke-ai="diagram-error">
 				{{ view.error }}
 			</p>
-			<svg v-if="preview && !working"
-				class="knorke-aidialog__preview"
-				:viewBox="`-8 -8 ${preview.w + 16} ${preview.h + 16}`"
-				role="img"
-				:aria-label="preview.frames ? n('knorke', 'Preview: %n frame', 'Preview: %n frames', preview.frames) : n('knorke', 'Preview: %n node', 'Preview: %n nodes', preview.boxes.length)"
-				data-knorke-ai="diagram-preview">
-				<defs v-if="preview.arrows">
-					<marker id="knorke-ai-tip"
-						viewBox="0 0 10 10"
-						refX="9"
-						refY="5"
-						markerWidth="6"
-						markerHeight="6"
-						orient="auto">
-						<path d="M0 0L10 5L0 10Z" fill="#8a8f94" />
-					</marker>
-				</defs>
-				<path v-for="(d, i) in preview.lines"
-					:key="'l' + i"
-					:d="d"
-					fill="none"
-					stroke="#8a8f94"
-					stroke-width="2"
-					:marker-end="preview.arrows ? 'url(#knorke-ai-tip)' : null" />
-				<text v-for="(lb, i) in preview.labels || []"
-					:key="'t' + i"
-					:x="lb.x"
-					:y="lb.y"
-					font-size="13"
-					fill="#5b5f63">{{ lb.text }}</text>
-				<g v-for="b in preview.boxes" :key="b.key">
-					<path v-if="b.d"
-						:d="b.d"
-						:fill="b.fill"
-						:stroke="b.stroke"
-						stroke-width="2" />
-					<rect v-else
-						:x="b.x"
-						:y="b.y"
-						:width="b.w"
-						:height="b.h"
-						rx="8"
-						:fill="b.fill"
-						:stroke="b.stroke"
-						stroke-width="2" />
-					<text v-if="b.label"
-						:x="b.x + b.w / 2"
-						:y="b.ty ?? b.y + b.h / 2"
-						text-anchor="middle"
-						dominant-baseline="central"
-						:font-size="b.root ? 18 : 15"
-						:font-weight="b.root ? 'bold' : 'normal'"
-						fill="#191b1d">{{ b.label }}</text>
-				</g>
-			</svg>
+			<FlowPreview v-if="preview && !working" :preview="preview" data-knorke-ai="diagram-preview" />
+			<!-- job 361: what the diagram says, beside what was asked for -->
+			<section v-if="compare && preview && !working" class="knorke-ptext__compare" data-knorke-ai-compare="panel">
+				<div class="knorke-ptext__cols">
+					<div v-if="prompt.trim() !== ''" class="knorke-ptext__col">
+						<h3 class="knorke-ptext__head">
+							{{ t('knorke', 'Your description') }}
+						</h3>
+						<p class="knorke-ptext__prose" data-knorke-ai-compare="prose">
+							{{ prompt }}
+						</p>
+					</div>
+					<div class="knorke-ptext__col">
+						<h3 class="knorke-ptext__head">
+							{{ t('knorke', 'What the diagram says') }}
+						</h3>
+						<pre class="knorke-ptext__text" data-knorke-ai-compare="text">{{ compare.text }}</pre>
+					</div>
+				</div>
+				<p class="knorke-ptext__summary" data-knorke-ai-compare="summary">
+					{{ checkSummary }}
+				</p>
+				<ul v-if="compare.entries.length > 0" class="knorke-ptext__findings">
+					<li v-for="e in compare.entries"
+						:key="e.key"
+						data-knorke-ai-compare="entry"
+						:data-knorke-check-grade="e.grade">
+						{{ e.text }}: {{ e.names.join(', ') }}
+					</li>
+				</ul>
+				<p class="knorke-ptext__note">
+					{{ t('knorke', 'Only the form is checked, not whether the content is right.') }}
+				</p>
+			</section>
 		</div>
 		<template #actions>
 			<NcButton variant="secondary"
@@ -147,6 +133,14 @@
  * "Insert", "Try again" and "Cancel". Emits run(shape, prompt), insert and
  * close (Cancel, Esc, the close button); the board session does the rest
  * (sessionAi.js diagram). view = ui.onAiDiagram {working, shape, tree, error}.
+ * (Job 340) The choice "Process (BPMN)"; with "Flowchart" the tick "Lanes
+ * per role" ([data-knorke-field=ai-lanes], off when the window opens, from
+ * view.lanes after a reload); run(shape, prompt, lanes). A preview in lanes
+ * draws its pool (preview.pool) and the dashed associations (preview.dashed).
+ * (Job 361) Below the preview of a flowchart or process
+ * [data-knorke-ai-compare=panel]: the prompt and the process text of the
+ * answer side by side (stacked on a narrow screen), the findings of "Check
+ * diagram" on it, and that only the form is checked.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -154,6 +148,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import { PROMPT_MAX } from '../board/sessionAi.js'
 import { n, t } from '../util/l10n.js'
 import { aiPreview } from './aiPreview.js'
+import FlowPreview from './FlowPreview.vue'
 
 /** The count of characters shows from here. */
 const COUNT_FROM = 900
@@ -163,6 +158,7 @@ const SHAPES = [
 	{ id: 'org', label: t('knorke', 'Org chart') },
 	{ id: 'tree', label: t('knorke', 'Tree') },
 	{ id: 'flowchart', label: t('knorke', 'Flowchart') },
+	{ id: 'process', label: t('knorke', 'Process (BPMN)') },
 	{ id: 'workshop', label: t('knorke', 'Workshop') },
 ]
 
@@ -174,21 +170,40 @@ const emit = defineEmits(['run', 'insert', 'close'])
 
 const shape = ref(SHAPES.some((s) => s.id === props.view?.shape) ? props.view.shape : 'mindmap')
 const prompt = ref('')
+const lanes = ref(props.view?.lanes === true)
 const promptEl = ref(null)
 
 const working = computed(() => props.view?.working === true)
 const count = computed(() => [...prompt.value].length)
 const canCreate = computed(() => !working.value && prompt.value.trim() !== '' && count.value <= PROMPT_MAX)
 const preview = computed(() => (props.view?.tree ? aiPreview(props.view.tree, props.view.shape) : null))
+/** (Job 361) the text of a flowchart's or process's answer and its check (board/processText.js flowCompare, a part) */
+const compare = ref(null)
+const checkSummary = computed(() => {
+	const c = compare.value
+	if (!c) return ''
+	if (c.errors === 0 && c.hints === 0) return t('knorke', 'No problems found')
+	return [c.errors > 0 ? n('knorke', '%n error', '%n errors', c.errors) : '', c.hints > 0 ? n('knorke', '%n hint', '%n hints', c.hints) : ''].filter((x) => x !== '').join(', ')
+})
+watch(() => [props.view?.tree, props.view?.shape], async ([tree, s]) => {
+	compare.value = null
+	if (!tree || (s !== 'flowchart' && s !== 'process')) return
+	// a dynamic import of the part (util/parts.js stays in main: the vendor chunk would take it)
+	const m = await import('../board/processText.js').catch(() => null)
+	if (m && props.view?.tree === tree) compare.value = m.flowCompare(tree, s, t('knorke', 'Other'))
+}, { immediate: true })
 
 watch(() => props.view?.shape, (s) => {
 	if (SHAPES.some((x) => x.id === s)) shape.value = s
+})
+watch(() => props.view?.lanes, (v) => {
+	if (v === true) lanes.value = true
 })
 
 onMounted(() => nextTick(() => promptEl.value?.focus?.()))
 
 function create() {
-	if (canCreate.value) emit('run', shape.value, prompt.value)
+	if (canCreate.value) emit('run', shape.value, prompt.value, shape.value === 'flowchart' && lanes.value)
 }
 
 /** Arrow keys move the choice (radio group). @param {KeyboardEvent} e */

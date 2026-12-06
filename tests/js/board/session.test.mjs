@@ -4333,3 +4333,17 @@ test('job 153 AK4/AK6: no ops in view mode or on a frozen board, none for equal 
 	assert.deepEqual(sentSince(h, n), [{ o: 'patch', id: W1, p: { 'style.startCap': 'arrow', 'style.endCap': 'dot' } }])
 	h.s.destroy()
 })
+
+test('job 287: the read-only view of a saved state (deps.copyInView) copies with Ctrl/⌘+C, never cuts; a plain view-only session copies nothing', async () => {
+	for (const copyInView of [true, false]) {
+		const h = await open({ viewOnly: true, items: [sticky(A, { data: { text: 'hello' } })], extraDeps: copyInView ? { copyInView: true } : {} })
+		assert.equal(h.s.viewOnly, true)
+		h.scene.callbacks.onSelection([A])
+		h.scene.callbacks.onIntent({ type: 'copy' })
+		const stored = h.storage.getJson('local', CLIP_KEY)
+		assert.deepEqual(stored?.payload?.items?.map((it) => it.id) ?? null, copyInView ? [A] : null, 'copyInView ' + copyInView)
+		h.scene.callbacks.onIntent({ type: 'cut' })
+		assert.ok(h.model.has(A), 'nothing is cut in mode view')
+		h.s.destroy()
+	}
+})

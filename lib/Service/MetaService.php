@@ -62,6 +62,8 @@ class MetaService {
         private BoardStore $boards,
         private FastCache $cache,
         private IDBConnection $db,
+        // job 287: queues the automatic board history state after a write (null in tests)
+        private ?HistoryTrigger $history = null,
     ) {
     }
 
@@ -83,6 +85,7 @@ class MetaService {
         // After COMMIT, never before: a poller would look for a rev it cannot see yet.
         if ($out['written']) {
             $this->cache->bumpRev($board, $out['metaRev']);
+            $this->history?->changed($board);
         }
         unset($out['written']);
         return $out;

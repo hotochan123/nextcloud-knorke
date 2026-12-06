@@ -34,7 +34,8 @@ use OCP\IUserManager;
  *  - Route 29 create: an admin writes `adopted` (a note is not kept), any
  *    other account `pending`, at most MAX_PENDING open suggestions each
  *    (counted without a lock: two parallel requests may pass it by one).
- *  - Route 30 content: only of an adopted template, else 404.
+ *  - Route 30 content: of an adopted template; an admin also of a pending
+ *    suggestion (the admin page checks it before adopting); else 404.
  *  - Routes 31 rename, 33 adopt, 34 review: admins only (403).
  *  - Route 32 delete: an own pending row is withdrawn (no notification), a
  *    foreign pending row is rejected by an admin (template_rejected to
@@ -169,15 +170,17 @@ class TemplateStore {
     }
 
     /**
-     * Route 30: the content of an adopted template, verbatim.
+     * Route 30: the content of an adopted template, verbatim; for an admin
+     * also of a pending suggestion, so the admin page shows what the
+     * suggestion holds (its own sketch and links) before it is adopted.
      *
      * @throws HttpError 403 forbidden (Guests app), 404 not_found
      */
     public function content(IUser $user, int $id): string {
-        if ($this->rightOf($user) === null) {
-            throw new HttpError(403, 'forbidden');
-        }
-        $row = $this->select('SELECT content FROM *PREFIX*knorke_templates WHERE id = ? AND state = ?', [$id, self::ADOPTED], [self::INT, self::STR])[0] ?? null;
+        $right = $this->rightOf($user) ?? throw new HttpError(403, 'forbidden');
+        $row = $right === 'save'
+            ? $this->select('SELECT content FROM *PREFIX*knorke_templates WHERE id = ? AND state IN (?, ?)', [$id, self::ADOPTED, self::PENDING], [self::INT, self::STR, self::STR])[0] ?? null
+            : $this->select('SELECT content FROM *PREFIX*knorke_templates WHERE id = ? AND state = ?', [$id, self::ADOPTED], [self::INT, self::STR])[0] ?? null;
         if ($row === null || !is_string($row['content'])) {
             throw new HttpError(404, 'not_found');
         }

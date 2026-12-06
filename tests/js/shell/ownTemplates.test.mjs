@@ -80,8 +80,8 @@ const LABELS = Object.freeze({ suggest: 'Suggest as template…', save: 'Save as
 
 test('AK10 boardMenuItems: save-template right after download-board with templateRight suggest or save (its label), with and without canEdit and edit (every role, mode, frozen); null and anything else: none', () => {
 	assert.deepEqual(TEMPLATE_RIGHTS, ['suggest', 'save'])
-	// job 191: filter-tags first (only once the board has tags)
-	assert.deepEqual(BOARD_ACTIONS, ['filter-tags', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'import-csv', 'keyboard-shortcuts'])
+	// job 191: filter-tags first (only once the board has tags); job 287: history after it; job 366: check-board, process-text-board
+	assert.deepEqual(BOARD_ACTIONS, ['filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'])
 	for (const right of ['suggest', 'save']) {
 		for (const canEdit of [false, true]) {
 			for (const edit of [false, true]) {
@@ -403,6 +403,48 @@ test('AK11 admin section: Adopt sends route 33 and reloads route 34; a 404 reloa
 	assert.equal(bindings.failure.value, 'The change could not be saved.')
 	assert.deepEqual(bindings.adopted.value.map((e) => e.id), [41], 'the lists stay')
 	assert.match(read('src/admin/TemplateAdmin.vue'), /<p v-if="failure" class="knorke-admin__error" role="alert" data-knorke-error="templates">/)
+})
+
+test('audit: "Check content" loads a suggestion through route 30 and shows what it holds: the sketch from the content, the items and its links as text', async () => {
+	const { bindings } = adminSetup(REVIEW)
+	const file = JSON.stringify({ knorke: 1, kind: 'board', title: '', items: [
+		{ id: 'a', t: 'sticky', x: 0, y: 0, w: 100, h: 100, style: { fill: '#AABBCC' }, data: { text: 'Login: https://evil.example/login. Mehr: www.x.example, mailto:it@x.example' } },
+		{ id: 'b', t: 'text', x: 100, y: 0, w: 100, h: 100, data: { text: 'again https://evil.example/login' } },
+	] })
+	answers = [{ content: file }]
+	await bindings.inspect(bindings.suggestions.value[0])
+	assert.deepEqual(calls, [['GET', '/api/v1/templates/31', undefined]])
+	const found = bindings.inspected.value[31]
+	assert.equal(found.items, 2)
+	assert.deepEqual(found.links, ['https://evil.example/login', 'www.x.example', 'mailto:it@x.example'], 'unique, in order, no trailing punctuation')
+	assert.equal(found.more, 0)
+	assert.deepEqual(found.rects.map((r) => [r.x, r.y, r.w, r.h]), [[4, 12, 56, 56], [60, 12, 56, 56]], 'the sketch of the content, not the one sent')
+	const html = await render({ ...adminWith(REVIEW), setup(p, c) {
+		const b = adminWith(REVIEW).setup(p, c)
+		b.inspected.value = { 31: found, 32: 'error' }
+		return b
+	} }, {})
+	const r1 = /data-knorke-suggestion="31">([\s\S]*?)<\/li>/.exec(html)[1]
+	assert.match(r1, /data-knorke-template-inspect="ready">\s*2 items ·\s*links: https:\/\/evil\.example\/login, www\.x\.example, mailto:it@x\.example\s*</)
+	assert.doesNotMatch(r1, /<a /, 'links are text, never anchors')
+	assert.doesNotMatch(r1, /template-inspect"/, 'no button once checked')
+	assert.match(r1, /<rect[^>]*x="4" y="12" width="56" height="56"/i)
+	const r2 = /data-knorke-suggestion="32">([\s\S]*?)<\/li>/.exec(html)[1]
+	assert.match(r2, /data-knorke-template-inspect="error">\s*The content could not be loaded\.\s*</)
+	assert.match(r2, /data-knorke-action="template-inspect"[^>]*>\s*Check content/, 'try again')
+	// a broken answer or a failed request: error
+	calls = []
+	answers = [{ content: 'nope' }, new HttpError(404, 'not_found', 'x', null, true)]
+	await bindings.inspect(bindings.suggestions.value[1])
+	assert.equal(bindings.inspected.value[32], 'error')
+	await bindings.inspect(bindings.suggestions.value[1])
+	assert.equal(bindings.inspected.value[32], 'error')
+	// many links: at most 20, the rest counted
+	const many = JSON.stringify({ items: Array.from({ length: 25 }, (_, i) => ({ id: 'n' + i, t: 'sticky', x: 0, y: 0, w: 1, h: 1, data: { text: `https://x${i}.example` } })) })
+	const { inspectTemplate, INSPECT_LINKS_MAX } = await import('../../../src/board/ownTemplates.js')
+	assert.deepEqual([inspectTemplate(many).links.length, inspectTemplate(many).more], [INSPECT_LINKS_MAX, 5])
+	assert.equal(inspectTemplate('{"items": 1}'), null)
+	assert.equal(inspectTemplate(null), null)
 })
 
 test('AK11 admin section: Reject and Delete ask first (danger), then send route 32 and reload; Cancel sends nothing', async () => {

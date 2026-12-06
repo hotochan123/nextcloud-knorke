@@ -764,8 +764,8 @@ test('docs describe the privacy notice as built (SPEC-M1 R40, factory job 032)',
 	for (const x of [`${TEXT_MAX} characters`, `${LANGUAGES_MAX} languages`]) assert.ok(flat.includes(x), `the paragraph names ${x}`)
 })
 
-test('local values: the same three keys in dev/local.env.example, dev/lib.sh and the tables of ENTWICKLUNG §3.10 and §3.2; the KD_DNS row of §3.2 has no IP address (factory job 036, SPEC-M1 §12.1 R16)', () => {
-	const KEYS = ['KD_DNS', 'KD_LAN_HOST', 'KD_PROD_STACK_DIR']
+test('local values: the same keys in dev/local.env.example, dev/lib.sh and the tables of ENTWICKLUNG §3.10 and §3.2; the KD_DNS row of §3.2 has no IP address (factory job 036, SPEC-M1 §12.1 R16)', () => {
+	const KEYS = ['KD_DNS', 'KD_FACTORY_DIR', 'KD_LAN_HOST', 'KD_PROD_STACK_DIR', 'KD_TRY_HOST', 'KD_TRY_PROXY_NET']
 	const example = read('dev/local.env.example')
 	assert.equal((example.match(/SPDX-FileCopyrightText/g) || []).length, 1, 'the template has one SPDX header')
 	assert.ok(example.split('\n').every((l) => l === '' || l.startsWith('#')), 'every line of the template is a comment')

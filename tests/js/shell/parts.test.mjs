@@ -60,11 +60,11 @@ test('job 217 AK5: a loaded part is kept, two calls at once share one import', a
 })
 
 test('job 217: every import() of PARTS goes to a root of its lazy chunk; the vector part gives what renderVector draws with', async () => {
-	assert.deepEqual(Object.keys(PARTS), ['vector', 'pdfDialog', 'bpmn', 'csv', 'shapelib', 'shapeLibDialog', 'admin', 'share', 'aiDialog', 'aiFlow', 'search', 'shortcuts', 'outline', 'privateDialog', 'voteDialog', 'timerDialog'], 'job 220: csv after bpmn; job 268: aiDialog; job 269: aiFlow; job 271: search and shortcuts; job 274: outline; job 275: the moderators\' dialogs last')
+	assert.deepEqual(Object.keys(PARTS), ['vector', 'pdfDialog', 'bpmn', 'csv', 'shapelib', 'shapeLibDialog', 'admin', 'share', 'aiDialog', 'aiFlow', 'search', 'shortcuts', 'outline', 'privateDialog', 'voteDialog', 'timerDialog', 'historyDialog', 'history', 'aiChange', 'aiChangeDialog', 'check', 'checkPanel', 'processText', 'processTextDialog'], 'job 220: csv after bpmn; job 268: aiDialog; job 269: aiFlow; job 271: search and shortcuts; job 274: outline; job 275: the moderators\' dialogs; job 287: the history dialog and its logic; job 341: the change with AI; job 360: the diagram check; job 361: the process text last')
 	const roots = new Set(Object.values(LAZY_AREAS).flat())
 	const src = readFileSync(new URL('../../../src/util/parts.js', import.meta.url), 'utf8')
 	const targets = [...src.matchAll(/import\('\.\.\/([^']+)'\)/g)].map((m) => 'src/' + m[1])
-	assert.equal(targets.length, 18, 'job 275: privateDialog, voteDialog, timerDialog')
+	assert.equal(targets.length, 26, 'job 275: privateDialog, voteDialog, timerDialog; job 287: historyDialog, history; job 341: aiChange, aiChangeDialog; job 360: check, checkPanel; job 361: processText, processTextDialog')
 	for (const x of targets) {
 		assert.ok(roots.has(x), x + ' is a root of build/lazy-areas.mjs')
 	}

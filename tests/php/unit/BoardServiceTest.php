@@ -64,6 +64,26 @@ final class BoardServiceTest extends TestCase {
         $this->assertContains('lockBoard acl-', $this->h->boards->log, 'lock first, acl + 1');
     }
 
+    /** Security audit, info item "auto-join": preview writes nothing and asks where a membership would be written. */
+    public function testJoinPreviewAsksBeforeAMembershipIsWritten(): void {
+        $b = $this->h->service->create('alice', 'Retro')['id'];
+        $l = $this->h->service->enableLink('alice', $b, 'edit', []);
+        try {
+            $this->h->service->joinLinkAsUser('bob', $l['token'], null, true);
+            $this->fail('expected 409 join_confirm');
+        } catch (HttpError $e) {
+            $this->assertSame([409, 'join_confirm', ['title' => 'Retro', 'owner' => 'Alice Display']], [$e->status, $e->error, $e->extra]);
+        }
+        $this->assertArrayNotHasKey('bob', $this->h->boards->members[$b] ?? [], 'nothing written');
+        $this->assertSame($b, $this->h->service->joinLinkAsUser('alice', $l['token'], null, true), 'the owner: the board id');
+        $this->assertSame($b, $this->h->service->joinLinkAsUser('bob', $l['token']), 'confirmed: the join');
+        $this->assertSame($b, $this->h->service->joinLinkAsUser('bob', $l['token'], null, true), 'a member: the board id, no question');
+        $this->h->service->disableLink('alice', $b, 'edit');
+        $p = $this->h->service->enableLink('alice', $b, 'edit', ['password' => 'secret-1']);
+        $this->expectHttp(403, 'password_required', fn () => $this->h->service->joinLinkAsUser('carol', $p['token'], null, true));
+        $this->assertArrayNotHasKey('carol', $this->h->boards->members[$b] ?? [], 'a password link tells nothing before the password');
+    }
+
     public function testLinkLifecycle(): void {
         $b = $this->h->service->create('alice', 'A')['id'];
         $l1 = $this->h->service->enableLink('alice', $b, 'edit', []);

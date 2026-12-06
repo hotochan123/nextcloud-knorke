@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Knorke\Service;
 
+use OCA\Knorke\Db\BoardStore;
 use OCA\Knorke\Db\ItemStore;
 
 /**
@@ -28,7 +29,8 @@ use OCA\Knorke\Db\ItemStore;
  *     by id: the first SKETCH_MAX, drawn in that order;
  *  5. the style of the chosen items that are no frame (ItemStore stylesOf,
  *     at most SKETCH_MAX ids): fill = style.fill when it is #rrggbb (lower
- *     case), else FILL; broken JSON is FILL too.
+ *     case), else FILL; broken JSON is FILL too. ofBoard(): a note private
+ *     writing covers is FILL as well (PrivateWriting::hides for everyone).
  * A board without boxes has the sketch [] (step 5 is left out).
  *
  * The link preview of a board (factory job 236, BoardReferenceProvider)
@@ -48,6 +50,7 @@ class BoardSketch {
     public function __construct(
         private Access $access,
         private ItemStore $items,
+        private BoardStore $boards,
     ) {
     }
 
@@ -71,7 +74,44 @@ class BoardSketch {
      * @return list<array{0: int|float, 1: int|float, 2: int|float, 3: int|float, 4: string}>
      */
     public function ofBoard(int $board): array {
-        return self::of($this->items->sketchBoxes($board), fn (array $ids): array => $this->items->stylesOf($board, $ids));
+        $rows = $this->items->sketchBoxes($board);
+        $covered = $this->covered($board, $rows);
+        return self::of($rows, fn (array $ids): array => array_diff_key($this->items->stylesOf($board, $ids), $covered));
+    }
+
+    /**
+     * The notes private writing covers (for everyone, as HistoryStore
+     * captures them): they keep their box but not their colour (FILL).
+     *
+     * @param list<array> $rows sketchBoxes()
+     * @return array<string, true>
+     */
+    private function covered(int $board, array $rows): array {
+        $notes = array_filter($rows, static fn (array $r): bool => $r['type'] === 'sticky');
+        if ($notes === []) {
+            return [];
+        }
+        $row = $this->boards->meta($board);
+        $priv = $row === null ? null : PrivateWriting::state(MetaService::decode($row['meta']));
+        if ($priv === null) {
+            return [];
+        }
+        if ($priv['scope'] === 'frame') {
+            $parents = [];
+            foreach ($rows as $r) {
+                if ($r['type'] === 'frame') {
+                    $parents[(string)$r['id']] = ($r['parent_id'] ?? '') === '' ? null : (string)$r['parent_id'];
+                }
+            }
+            $priv = PrivateWriting::withFrames($priv, $parents);
+        }
+        $out = [];
+        foreach ($notes as $r) {
+            if (PrivateWriting::hides($priv, '', $r)) {
+                $out[(string)$r['id']] = true;
+            }
+        }
+        return $out;
     }
 
     /**

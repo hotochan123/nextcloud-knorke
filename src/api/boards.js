@@ -331,12 +331,21 @@ export function linkCalls(role) {
  * Signed-in user opens a link: becomes a member (F1). SPEC-M1 §4.11.4: the
  * link password goes along only when the user typed one.
  *
+ * (Security audit, info item "auto-join") preview: the server writes
+ * nothing and answers 409 join_confirm {title, owner} where the account
+ * would become a new member; owner, share and membership get the board id.
+ *
  * @param {string} token link token
  * @param {string|null} [password] link password (LinkPasswordDialog)
+ * @param {boolean} [preview] ask first, join nothing
  * @return {Promise<number>} board id
  */
-export async function joinLink(token, password = null) {
-	const res = await call(api.joinLink(token), typeof password === 'string' && password !== '' ? { password } : {})
+export async function joinLink(token, password = null, preview = false) {
+	const body = typeof password === 'string' && password !== '' ? { password } : {}
+	if (preview === true) {
+		body.preview = true
+	}
+	const res = await call(api.joinLink(token), body)
 	return res.boardId
 }
 

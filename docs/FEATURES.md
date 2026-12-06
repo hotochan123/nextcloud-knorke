@@ -140,8 +140,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
 - **Board as an outline:** "Board | Outline" in the top bar (on phones a
   list button) shows the board as a list, for everyone on the board, guests
   and view-only included: each frame's title as a heading in reading order,
-  below it the notes, text items and shapes with text of that frame, the
-  items outside a frame last under "Not in a frame". It is read only and
+  below it the notes, text items and shapes with text of that frame, a frame
+  inside it right after as an indented sub-heading (in the Markdown one level
+  deeper), the items outside a frame last under "Not in a frame". It is read only and
   follows changes by others. A click on a point or heading goes back to the
   board, moves that item into view and marks it with the blue search frame,
   without selecting anything. "Copy as text" and "Download as Markdown" take
@@ -248,7 +249,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   primary button (never for guests) and "More". "More" groups its entries:
   "Export ▸" (PNG, SVG, PDF, BPMN, CSV, the board file), "Insert ▸"
   (template, board file, BPMN file, CSV), then "Suggest as template…",
-  "Keyboard shortcuts" and "Legal ▸" (the instance's legal notice and
+  "Keyboard shortcuts", for guests "Leave board", and "Legal ▸" (the instance's legal notice and
   privacy policy, now for accounts too); the submenus open in the same list
   with a back entry. Between 601 and 900 px the participants show as "+n"
   and the link chip as its icon. "Show everything" keeps clear of both
@@ -274,6 +275,14 @@ limits for administrators in [ADMIN.md](ADMIN.md).
 - **Sticky notes and frames:** create, move (also several at once), edit text,
   colour, bring to front/send to back, delete; drag notes into and out of frames.
   Deleting a frame keeps its notes. Unknown item types show as placeholders.
+  Frames lie in frames: a frame that lands completely inside another one when
+  dropped, drawn or pasted belongs to it like a note, moves, copies and locks
+  with it and is always drawn above it; dragging it out (not completely inside
+  any more) frees it, and resizing a frame frees or takes in frames by the same
+  rule. Up to 8 levels deep. A swimlane or Kanban frame may lie in a plain
+  frame, but no frame goes into a lane or column. Deleting a frame hands its
+  notes and inner frames to the frame it lay in (or the board). Every frame
+  stays its own slide in "Frames as slides".
   The automatic text size of a note gets smaller until the wrapped lines fit
   the note; only a text too long even for the smallest size ends with "…".
   A new note gets the text size M (22); "Text" in the context bar offers
@@ -288,7 +297,10 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   text has 18 px room inside, line height 1.25, and keeps clear of the dog
   ear, as does the tag row; tags that no longer fit go into "+n". This look
   applies to every note, also on older boards, and the PNG, SVG and PDF
-  exports draw it the same. A frame's name stands in a tab on its top left edge, like an
+  exports draw it the same. From 30 % zoom on, a note is drawn once with
+  its shadows as a picture and then only placed (again when it changes or
+  the zoom sharpness changes), so large boards stay smooth also without a
+  graphics chip. A frame's name stands in a tab on its top left edge, like an
   index card: 22 px, semibold, on a stronger tone of the frame's colour (grey
   on a white frame; light text on a dark one, always at least 4.5 : 1), the
   outline running round tab and frame; a long name is cut with "…" short of
@@ -312,11 +324,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   menu, no key) puts a new frame round the selection with 40 units of margin
   on every side, behind the items, and opens its title field; it is one undo
   step. The selected items move into it, and so do other items lying
-  completely inside, as when you draw a frame. Selected frames lie on the new
-  frame (frames do not lie in frames). The items must all lie in the same
-  frame or all outside frames, and none may be locked; else the entry is
-  greyed and says why. Items of one frame move into the new frame, which lies
-  on top of the old one.
+  completely inside, as when you draw a frame. Selected frames move into the
+  new frame too. The items must all lie in the same frame or all outside
+  frames, and none may be locked, nor may the frames get more than 8 levels
+  deep; else the entry is greyed and says why. Around items of one frame the
+  new frame lies in that frame (unless it is a swimlane or Kanban frame).
 - **Swimlanes:** the option "Swimlanes" of the frame tool (F) makes a frame
   that is divided into lanes stacked top to bottom (a click: 1200 × 600 with
   "Lane 1" to "Lane 3"; a drag: that size, three equal lanes). Each lane has
@@ -369,6 +381,67 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   list, presenting, saving as an image, copying and templates. A BPMN file
   leaves the columns out and writes a lane group as a lane with its lanes
   inside (a child lane set).
+- **Timeline:** the option "Timeline" of the frame tool (F) makes a simple
+  project plan: an axis on top with real dates and a frame of named rows below
+  it (a click: twelve weeks from this week's Monday and "Row 1" to "Row 3"; a
+  drag: whole units of that width). The context bar's "Timeline" sets the start
+  date and the unit (Day, Week or Month); every unit is 80 wide, the axis names
+  each unit (weekday and day, the week's first day, or the month) with the month
+  or year above where it changes, thin lines mark the units and a red line marks
+  today. Rows are renamed, added, moved, resized and deleted like the lanes of
+  swimlanes (right-click menu, dragging a row's head, "+" below). The
+  right-click menu in a row (long press on a tablet) adds a bar (2 units long)
+  or a milestone (a diamond) at that row and unit; both have text and colour
+  like shapes, and dragging snaps a bar's start to the units and a milestone to
+  the middle of a unit, and the corner handles snap a bar's ends (at least one
+  unit).
+  Notes and other items lie freely on it. A note made on a timeline or dropped
+  onto one becomes a flat note, 240 × 80 (three units, one row) with text size
+  16, and stays flat when dragged off again: its text never gets smaller than
+  16, what does not fit ends with "…" on the board and in PNG, SVG and PDF (the
+  editor shows all of it), and its corners resize freely (Shift keeps the
+  ratio). Notes in a group keep their form. Connectors between bars work as
+  everywhere; moving a bar never moves the following ones. "Export as CSV" in
+  the menu downloads one line per bar and milestone with row, text, start and
+  end date, read off the axis; PNG, SVG and PDF show the timeline like any
+  frame. Changing the start date or the unit keeps the dates of the bars and
+  milestones: they move and stretch onto the new axis in the same undo step, a
+  bar may then cover part of a unit (ten days are a third of a month) until its
+  ends are dragged, and switching back gives the old picture. A bar that would
+  get narrower than 10 or wider than 20000 on the new axis keeps its start and
+  gets the smallest or largest width (its end date changes), and a notice says
+  how many bars were adjusted; the same undo step restores them. The CSV names the
+  exact days, a milestone the day under its centre.
+- **Chronology:** the option "Chronology" of the frame tool (F) makes one
+  horizontal line with real dates at half the frame's height (a click: twelve
+  years of 80 from ten years ago; a drag: whole units of that width, always 360
+  high). The context bar's "Chronology" sets the start date (typed, e.g.
+  "1989-11-09", "1492" or "44 BC") and the unit (Day, Week, Month or Year), the
+  right-click menu switches between "Even spacing" and "Logarithmic spacing":
+  logarithmic counts back from the right end (today, or the date typed as
+  "Right end"), each power of ten of years ("1 year ago", "10 years ago" …) as
+  wide as the next. Ticks and dates below the line, a red line marks today.
+  The menu (long press on a tablet) adds an event at the date under the
+  pointer: a card with its date and text, a stem and a point on the line; new
+  cards alternate above and below, "Move card to other side" (menu or the event's context bar) flips one. "Add
+  period" adds a labelled band from that date on; overlapping periods stack
+  below each other. Events and periods keep their own dates: dragging one
+  along the line (it stays on the line) takes the date where it is dropped
+  (rounded: whole days, on a year line or far back on a logarithmic one whole
+  years, three digits of the years back), the corner handles of a period move
+  one end, and the context bar types a date. Past the end the line grows
+  (even: to the right, logarithmic: to the left). Changing start, unit,
+  spacing or right end keeps all dates and moves everything to them in one
+  undo step. On a logarithmic line, events and periods after the right end's
+  date go on to the right of it, spaced the same way forward ("in 1 year", "in
+  10 years" …), on a lightly tinted area named "Future"; the area is only as
+  wide as they need and goes with the last of them, dragging there changes the
+  date as on the left. Dates reach from year 1 with day, month and year and before it in
+  whole years of any size, shown as "44 BC" or "65M BC" ("65 Mio. v. Chr." in
+  German). Notes, images and connectors lie freely on it, nothing is attached
+  to an event. "Export as CSV" downloads one line per event and period with
+  kind, text, start and end date (a full date, a year, or "-44" for 44 BC);
+  PNG, SVG and PDF show it like any frame.
 - **Shapes:** rectangle, rounded rectangle, ellipse, diamond, triangle and block
   arrow (tool S; click for the default size or drag), with fill, opacity,
   border colour, width and style (solid, dashed, dotted), and text with
@@ -416,7 +489,18 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   inclusive, event-based) and data (object, input, output, store), drawn
   with their markers in the border colour; end events and call activities
   have a border twice as thick. Tasks and data carry text inside, events
-  and gateways a label below them (like symbols). Under "Shape" in the context bar a BPMN
+  and gateways a label below them (like symbols). When an edit puts a
+  connector, another item, a line or a connector label where the label of a
+  symbol, event or gateway stands (most often its own exit at the bottom), the
+  label moves to the first free place of below, above, right and left; when
+  none of them is free it slides along a side (below and above sideways,
+  left and right up or down) in small steps up to about its own size, and
+  it stays where it is while that place is free (one undo step with the
+  edit; every client and export draws it there, a .bpmn file carries it as
+  the BPMNLabel and inserting one takes the side and slide nearest to it). "Label" in
+  the tab Text of the context bar's colour panel sets Below, Above, Left or Right by hand,
+  which no edit changes (the label still slides along that side until it is
+  free), and "Automatic" gives it back. Under "Shape" in the context bar a BPMN
   shape switches among its group (events, tasks, gateways or data). A
   connector drawn from the "+" of an event, task or gateway (dragged, or a
   click or tap on "+") is a sequence flow, with a filled triangle at its
@@ -424,8 +508,49 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   still applies, and data shapes keep the arrow. The library's
   last entry, "Pool with lanes", puts a frame with three swimlanes like the
   frame tool's "Swimlanes" (the pool's name is the frame title). Knorke
-  checks no BPMN rules and runs nothing.
-  Phones, which only view and vote, have no panel.
+  runs nothing. "Check diagram" in the context bar of a selection with BPMN
+  shapes, a terminal or a diamond (also a selected pool) checks the diagram
+  by rules, without AI: BPMN per pool (a start and an end, no flow into a
+  start or out of an end, every shape reachable from a start and leading to
+  an end, a decision with at least two exits, sequence flows inside their
+  pool, message flows (dashed lines) only between pools, and by playing
+  tokens as in a Petri net: deadlock, parallel paths not joined, a flow that
+  can never finish), flowcharts more simply (terminals as start and end,
+  reachability, a diamond with two exits). Errors and hints (an unlabelled
+  exit, an inclusive join or too many paths, which are not checked) stand
+  in a panel on the right (a sheet at the bottom on narrow screens), a tap
+  on one shows its shape, and a red "!" or yellow "i" marks the shapes;
+  only the one who checks sees it, nothing on the board changes, × or Esc
+  closes it. The form is checked, never whether the content is right.
+  "Change with AI" checks its preview the same way and names each rule the
+  change would break; "Apply" stays possible.
+  Who does not edit the board now (viewers, guests of a view link, voters,
+  phones, which only view and vote, and everyone on a frozen board) finds
+  "Check diagram" and "Process text" in the menu "⋯" once the board holds
+  such a shape; as nobody selects there, both take the whole board.
+  "Process text" beside it writes the diagram as a fixed text of numbered
+  steps, without AI and the same text for the same diagram: a head line
+  "Process" (BPMN) or "Flowchart" with the pool's name, then one step per
+  line ("3. Decision "Enough days left?" (Role: Team lead)": keywords for
+  start, end, task, user task, decision, parallel, wait and message, or
+  flowchart start, end, step, decision, document and data, any other shape
+  as "[kind]", the role from the lane), and below a step its arrows
+  ("yes → 4", "[Message] → 6" for a message flow, "→ End" for none); a
+  step without arrows leads to the next one. In German the words are German
+  ("Prozess", "Entscheidung", "Rolle", "ja → 4"); both languages are read.
+  The window offers "Copy", "As note on the board" and, for accounts, "Save
+  in Files" (a Markdown file in the folder "Knorke" of your Files, named
+  after the board and the day, " (2)" added when the name is taken). Change
+  the text and "Preview" shows what changes in the diagram (new, changed,
+  removed, the warnings of "Change with AI"; kept shapes keep place, colour,
+  comments and votes, a step whose role names another lane moves into it);
+  "Apply" is one undo step. "⋯ → Insert → Process text…" takes such a text
+  (also one written by hand) and lays out a new diagram as "Create with AI"
+  does; a line that breaks the form is named ("Line 3: …"). After "Create
+  with AI" of a flowchart or process the preview shows the request and the
+  text of the result side by side (stacked on a narrow screen), with the
+  result of "Check diagram" on it. Opened from "⋯" by someone who does not
+  edit, the window offers only "Copy" and, for accounts, "Save in Files".
 - **Own shape libraries:** "Import shapes…" at the foot of the Shapes panel
   (signed-in accounts) picks SVG files and draw.io libraries (.xml); all
   files picked at once become one library of your own, named after the
@@ -465,7 +590,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   https:// address (only http, https and mailto become links). The text is
   stored as typed; the editor shows the marks, the board shows the text
   formatted without them, also in PNG, SVG and PDF (code in the PDF in
-  Helvetica). While such an editor is open the context bar shows B, I, S
+  Helvetica). In centred or right-aligned text, list lines start at the
+  left edge, so bullets and numbers stand one below the other (the editor
+  keeps the alignment). While such an editor is open the context bar shows B, I, S
   and a list button, and Ctrl/⌘+B and Ctrl/⌘+I set bold and italic. A link
   is underlined; Ctrl+click (⌘+click on a Mac) opens it in a new tab, a plain
   click still selects, and a selected item with links shows "Open link" in
@@ -633,7 +760,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   √width long, so thick lines get only slightly bigger tips, and the line ends
   at the base of a filled tip; curved routes swing out 60 % of the distance
   (at least 60). The label is a white pill with a fine grey edge, Arial 15,
-  at half the length, at most 240 wide, hidden below 30 % zoom. Older boards
+  at half the length, at most 240 wide, hidden below 30 % zoom. Labels of
+  connectors and the labels below symbols, BPMN events and gateways lie above
+  every line and item, so a later line never runs over them. Older boards
   and the PNG, SVG and PDF exports show the same look.
 - **Elbow connectors, swap direction:** every new connector (the connector
   tool L, a drag from "+", a click or tap on "+", "Connect") runs at right
@@ -1036,7 +1165,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   "AI summary · <frame>", the Markdown shown formatted (headings, bold,
   italics, lists); it condenses the notes (a heading naming the subject, one
   or two sentences of overview, at most 6 key points) rather than listing them
-  again. It moves, copies and deletes like other items, appears in
+  again; a longer answer is cut at 6000 characters (at a line or word end, with
+  "…"). A selection that is only a diagram (BPMN or flowchart shapes and
+  connectors, or frames holding only them) gets no "Summarise": its bar has
+  "Process text" instead, which describes the flow without AI. The card moves,
+  copies and deletes like other items, appears in
   the PNG, SVG and PDF export (formatted) and in the CSV (type "AI summary",
   the Markdown as text), but nobody edits it. "Cluster by topic" lays the
   notes out like "Sort by color", one block per topic in the AI's order with
@@ -1066,12 +1199,46 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   as flowchart shapes with right-angled connectors (an arrow back up runs
   around the right side). "Insert" puts them in the middle of the view,
   selected, as one undo step; they are normal shapes and connectors.
-  The fifth choice, "Workshop", turns a description such as "retro for 8
+  The tick "Lanes per role" under "Flowchart" also asks for who does each
+  step and puts the flowchart into a frame with swimlanes, one lane per role
+  (at most 8, further roles in a lane "Other"), the flow from left to right.
+  The choice "Process (BPMN)" does the same with the BPMN shapes: start, end,
+  timer and message events, task, user task, exclusive and parallel gateway
+  and data object, with sequence flows (labelled like "yes"/"no") and dotted
+  associations at data objects, in a pool named after the process; without
+  roles in the request the pool has one lane.
+  The last choice, "Workshop", turns a description such as "retro for 8
   people, 60 minutes" into the parts of the workshop (at most 12): one titled
   frame per part with its length in the title ("Check-in (5 min)"), a note
   with the guiding question and a note pad beside it, like a built-in
   template. The frames stand side by side in the order of the parts, so
   "Frames as slides" shows them in that order. There is no timer.
+- **AI: change a diagram through its process text:** the context bar of a
+  selected BPMN process or flowchart (the same selections as "Process text")
+  has "Change with AI" (sparkle) when AI is available; it opens the window
+  "Process text" with a field "What should change?" and the button "Change
+  with AI" (the button "Process text" opens the same window). The AI gets
+  the numbered process text of the field (also one changed by hand or by an
+  earlier request) and the request, and answers only with the changed text;
+  Knorke reads it with its own reader and applies it as "Process text" does,
+  so the shapes and arrows always come from Knorke, never from the AI. The
+  AI's text lands in the text field, which stays editable; below it every
+  line is marked against the original text (new lines green with "+",
+  removed ones red, struck through, with "−"; renumbered steps count as
+  unchanged), and the preview of the diagram stands below as for "Process
+  text". Only "Apply" changes the board, as one undo step; "Original text"
+  puts the text of the diagram back. A text Knorke cannot read is asked once
+  more by itself, naming the line it stumbled on (that task counts against
+  the daily limit too); if the second answer cannot be read either, it stays
+  in the field with that line marked red, to fix by hand. When a request to
+  split or insert steps names no new steps, the AI asks back: the window
+  shows its question with a field "Your answer". The prompt asks the AI to
+  keep every other line character for character; the marks show each change
+  it made anyway. Only the text and the request go to the AI, no places,
+  names, comments or votes. At most 50 shapes and 100 connectors; with more,
+  or with locked parts, the button is grey and tells why. A mind map, an org
+  chart and a tree have no "Change with AI" (frozen since an earlier version
+  changed them wrong). Each task counts against the daily limit.
 - **Live collaboration:** cursors with names, other people's selections, drag
   previews and an "X is editing…" chip. Each person has one colour, one of
   the ten strong tones of the palette, in the presence bar, on their cursor,
@@ -1122,7 +1289,10 @@ limits for administrators in [ADMIN.md](ADMIN.md).
 ## Sharing and guests
 
 - **Sharing:** one edit link per board (on, off, renew). Guests without an
-  account join with a name; signed-in users who open the link become members.
+  account join with a name; signed-in users who open the link become members
+  after they confirm ("Join this board?" with the board's title and owner;
+  on a link with a password, entering it is the confirmation), so another
+  site cannot make an account join a board just by sending it to the link.
   Renewing the link removes everybody who joined through the old one. Knorke
   honours Nextcloud's "Allow users to share via link" setting and its group
   exclusion for the board's owner (see [Known limits](ADMIN.md#known-limits)).
@@ -1169,6 +1339,12 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   and vote, with its own QR code and "Show to the room" ("Scan to vote on
   this board"). Guests may leave their name empty (they appear as "Guest")
   and are told "Your votes are anonymous.".
+- **Leave board (guests):** the browser keeps a guest's identity for the
+  board, so the same browser joins again under the same name. On a shared
+  device the guest picks "More" → "Leave board": after a question (and what
+  is not saved yet asks first), the browser forgets the identity and the name
+  dialog appears empty. Opening the link again joins as a new guest; what the
+  guest wrote and voted stays on the board.
 - **Share notifications:** when the owner shares a board with an account, a
   group or a team, the recipients get a Nextcloud notification, for example
   "Alice Adler shared the board Retro Q3 with you" (German: "Alice Adler hat
@@ -1328,8 +1504,32 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   "Reveal notes" in the menu) shows all notes at once. Facilitators see the
   covered cards too. No vote can start, and the AI cannot summarise or
   cluster, while it runs; the frame of private writing cannot be deleted.
+  Private writing in a frame also covers new notes in the frames inside it,
+  and those frames cannot be moved out of it while it runs.
   Lane, column and frame changes carry covered cards along (only their
   place changes); "Sort by color" leaves them where they are.
+- **Board history:** owners and facilitators find "History…" in the "⋯" menu:
+  the saved states of the board, newest first, each with a small sketch, its
+  time and its name or "Automatic". While a board changes, Knorke saves a state
+  about every hour (an hour without changes saves none) and keeps every one of
+  the last 24 hours, then one per day for 30 days. "Save state" with a name
+  ("after workshop") keeps the board as it is now until you delete it, at most
+  20 per board. "Open" shows a state read-only with the banner "Saved state …
+  · read-only": select items, copy them with Ctrl/⌘+C, "Back to board" and
+  paste them into the running board (a deleted frame comes back that way). "Restore as copy"
+  makes a new board of yours, not shared, titled like "Retro (state 02.11.
+  14:00)", with all items, frames, connectors, groups, tags, reactions (of
+  the people the board knows: authors, owner, members, direct shares), the
+  comments with their author, time and resolved state (nobody is notified)
+  and the results of a finished vote; no running vote, no locks, no shares.
+  The running board is never overwritten. "Reveal" after private writing
+  saves an automatic state at once (at most one a minute), so the revealed
+  notes are in the history right away. Notes still covered by private
+  writing when a state is saved are not part of it, also in frames inside
+  the frame of private writing. Editors, voters, viewers
+  and guests see nothing of it. Facilitators therefore see what was deleted
+  in the last 30 days, and a restored copy stays theirs after their share
+  ends (see [Known limits](ADMIN.md#for-administrators)).
 
 ## Templates and export
 
@@ -1396,10 +1596,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   becomes a text annotation. Everything else is left out. In "Edit",
   "Insert BPMN file…" in the same menu adds a .bpmn file from such tools
   to the board like a board file: shapes in their places and sizes, pools
-  as frames with swimlanes (a lane with lanes inside as a lane group, deeper
+  as frames with swimlanes (lanes without a pool as a frame named after
+  their process; a lane with lanes inside as a lane group, deeper
   levels flat), names of events and gateways as their labels,
   text annotations as text items, flows as connectors. What
-  Knorke has no shape for (a complex gateway, a group) is left out and
+  Knorke has no shape for (a complex gateway, a group, vertical lanes) is left out and
   counted in the message; other event types come in as the plain event
   (a signal start event as a start event), an expanded subprocess as a
   collapsed one behind its content. Colours and execution settings (for

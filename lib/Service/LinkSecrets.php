@@ -40,12 +40,19 @@ use Psr\Container\ContainerInterface;
  * IPv4-mapped IPv6 → the IPv4 /32, IPv6 /56 or the instance's
  * security.ipv6_normalized_subnet_size clamped to 32–64), FastCache key
  * pwf:<linkId>:<nh>:<floor(now/600000)> with nh = 16 hex of sha256(net);
- * ≥ PW_FAIL_LIMIT failures → blocked until the window ends. Only failures
- * count. Without Redis Nextcloud's IThrottler (action knorke_link_pw)
+ * ≥ PW_FAIL_LIMIT failures → blocked until the window ends. A second
+ * counter per link over all networks (pwl:<linkId>:<window>) blocks at
+ * PW_LINK_FAIL_LIMIT, so many networks cannot add up to a brute force. A
+ * check reserves its attempt in both counters BEFORE the hash is verified
+ * (reserveAttempt) and gives it back on success (releaseAttempt), so
+ * parallel requests cannot all read a count below the limit. Only failures
+ * stay counted. Without Redis Nextcloud's IThrottler (action knorke_link_pw)
  * stands in.
  */
 class LinkSecrets {
     public const PW_FAIL_LIMIT = 20;
+    /** Failures per link over all networks in one window. */
+    public const PW_LINK_FAIL_LIMIT = 200;
     public const PW_WINDOW_MS = 600000;
     /** TTL of a failure window key: the window plus a minute. */
     public const PW_KEY_TTL = 660;
@@ -177,15 +184,70 @@ class LinkSecrets {
             }
             return null;
         }
-        return $n >= self::PW_FAIL_LIMIT ? max(1, ($win + 1) * self::PW_WINDOW_MS - $now) : null;
+        $l = $this->cache->windowInc($this->linkFailureKey($linkId, $win), self::PW_KEY_TTL, 0) ?? 0;
+        return $n >= self::PW_FAIL_LIMIT || $l >= self::PW_LINK_FAIL_LIMIT ? self::retryMs($win, $now) : null;
     }
 
-    /** One failed password for the link from this address's network. */
-    public function registerFailure(int $linkId, string $ip): void {
-        $win = intdiv($this->nowMs(), self::PW_WINDOW_MS);
-        if ($this->cache->windowInc($this->failureKey($linkId, $ip, $win), self::PW_KEY_TTL, 1) === null) {
-            $this->throttler->registerAttempt(self::THROTTLE_ACTION, $ip);
+    /**
+     * Counts one attempt as a failure in both counters before the hash is
+     * checked: retryMs when either is over its limit (the attempt is given
+     * back), else null and $win holds the window for releaseAttempt().
+     * Without Redis null (failuresBlocked asked the IThrottler).
+     *
+     * @param-out ?int $win
+     */
+    public function reserveAttempt(int $linkId, string $ip, ?int &$win = null): ?int {
+        $now = $this->nowMs();
+        $win = intdiv($now, self::PW_WINDOW_MS);
+        $netKey = $this->failureKey($linkId, $ip, $win);
+        $n = $this->cache->windowInc($netKey, self::PW_KEY_TTL, 1);
+        if ($n === null) {
+            $win = null;
+            return null;
         }
+        $linkKey = $this->linkFailureKey($linkId, $win);
+        $l = $this->cache->windowInc($linkKey, self::PW_KEY_TTL, 1) ?? 0;
+        if ($n > self::PW_FAIL_LIMIT || $l > self::PW_LINK_FAIL_LIMIT) {
+            $this->cache->windowInc($netKey, self::PW_KEY_TTL, -1);
+            $this->cache->windowInc($linkKey, self::PW_KEY_TTL, -1);
+            $win = null;
+            return self::retryMs(intdiv($now, self::PW_WINDOW_MS), $now);
+        }
+        return null;
+    }
+
+    /** Gives back an attempt of reserveAttempt() that was the right password. */
+    public function releaseAttempt(int $linkId, string $ip, ?int $win): void {
+        if ($win === null) {
+            return;
+        }
+        $this->cache->windowInc($this->failureKey($linkId, $ip, $win), self::PW_KEY_TTL, -1);
+        $this->cache->windowInc($this->linkFailureKey($linkId, $win), self::PW_KEY_TTL, -1);
+    }
+
+    /**
+     * One failed password for the link from this address's network.
+     * $reserved: reserveAttempt() has counted it already.
+     */
+    public function registerFailure(int $linkId, string $ip, bool $reserved = false): void {
+        if ($this->cache->available()) {
+            if (!$reserved) {
+                $win = intdiv($this->nowMs(), self::PW_WINDOW_MS);
+                $this->cache->windowInc($this->failureKey($linkId, $ip, $win), self::PW_KEY_TTL, 1);
+                $this->cache->windowInc($this->linkFailureKey($linkId, $win), self::PW_KEY_TTL, 1);
+            }
+            return;
+        }
+        $this->throttler->registerAttempt(self::THROTTLE_ACTION, $ip);
+    }
+
+    /** pwl:<linkId>:<win>, the failures of a link over all networks. */
+    public function linkFailureKey(int $linkId, int $win): string {
+        return 'pwl:' . $linkId . ':' . $win;
+    }
+
+    private static function retryMs(int $win, int $now): int {
+        return max(1, ($win + 1) * self::PW_WINDOW_MS - $now);
     }
 
     /** pwf:<linkId>:<nh>:<win>, nh = 16 hex of sha256 of the normalised network. */

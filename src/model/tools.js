@@ -65,5 +65,5 @@ export const TOOL_IDS = Object.freeze(TOOLS.map((t) => t.id))
 /** (job 188) What the note tool creates (its option type): a note, the default, or a note pad. */
 export const NOTE_TOOL_TYPES = Object.freeze(['sticky', 'pad'])
 
-/** (job 199) What the frame tool creates (its option frameKind): a plain frame, the default, or a frame with lanes. */
-export const FRAME_TOOL_KINDS = Object.freeze(['frame', 'lanes'])
+/** (job 199) What the frame tool creates (its option frameKind): a plain frame, the default, or a frame with lanes; (job 291) or a timeline; (job 509) or a chronology. */
+export const FRAME_TOOL_KINDS = Object.freeze(['frame', 'lanes', 'timeline', 'chrono'])

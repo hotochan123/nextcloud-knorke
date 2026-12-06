@@ -60,6 +60,8 @@ up in the JavaScript bundle. Each key is one Phosphor icon, weight Regular:
 | `chevronDown` | `caret-down` |
 | `chevronRight` | `caret-right` |
 | `check` | `check` |
+| `checkDiagram` | `check-circle` |
+| `processText` | `text-align-left` |
 | `lock` | `lock` |
 | `unlock` | `lock-open` |
 | `groupItems` | `selection-plus` |
@@ -219,6 +221,8 @@ nothing fitting:
 | `capTriangleOpen` | own drawing |
 | `notePad` | own drawing |
 | `lanes` | own drawing |
+| `timeline` | own drawing |
+| `chrono` | own drawing |
 | `sparkle` | own drawing |
 | `marker` | own drawing |
 | `eraser` | own drawing |

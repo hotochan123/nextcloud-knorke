@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Knorke\Tests\Unit;
 
 use OCA\Knorke\Controller\AiApiController;
+use OCA\Knorke\Controller\HistoryApiController;
 use OCA\Knorke\Controller\BoardApiController;
 use OCA\Knorke\Controller\CommentApiController;
 use OCA\Knorke\Controller\ModerationApiController;
@@ -66,6 +67,7 @@ final class ControllerAttributesTest extends TestCase {
         PublicTagController::class => 'publicTag',
         ShapeLibApiController::class => 'shapeLibApi',
         AiApiController::class => 'aiApi',
+        HistoryApiController::class => 'historyApi',
     ];
 
     /**
@@ -123,7 +125,7 @@ final class ControllerAttributesTest extends TestCase {
                 $this->assertNotContains(substr((string)strrchr($a->getName(), '\\'), 1), ['UseSession', 'BruteForceProtection', 'AnonRateLimit', 'UserRateLimit']);
             }
         }
-        $this->assertCount(65, $seen, 'every route has its action');
+        $this->assertCount(70, $seen, 'every route has its action');
         $this->assertSame(array_keys($routes), array_values(array_intersect(array_keys($routes), array_keys($seen))), 'no route without an action');
     }
 

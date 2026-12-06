@@ -60,6 +60,7 @@
 import { ULID_RE } from '../model/ids.js'
 import { getPath, isWireValue, itemFromPut, KEY_RE, setPath } from '../model/paths.js'
 import { canBeChildOf, checkField, isKnownType, typeInfo } from '../model/registry.js'
+import { DEPTH_MAX } from '../model/nesting.js'
 import { cleanTags } from '../model/tags.js'
 import { checkTable } from '../model/table.js'
 import { checkMindmap, outlineText } from '../model/mindmap.js'
@@ -410,8 +411,22 @@ export function validatePayload(raw, { maxItems = PASTE_MAX, maxBytes = CLIP_MAX
 			continue
 		}
 		const p = byId.get(it.parent)
-		if (!p || !canBeChildOf(it.t, p.t) || p.parent !== null) {
+		// (job 290) a frame may lie in a frame of the payload, never in one with lanes
+		if (!p || !canBeChildOf(it.t, p.t) || (typeInfo(it.t).container && isMap(p.data) && p.data.lanes !== undefined)) {
 			it.parent = null
+		}
+	}
+	// (job 290) chains: a cycle or more than DEPTH_MAX ancestors makes the item a root
+	for (const it of items) {
+		const seen = new Set([it.id])
+		let up = it.parent
+		for (let n = 0; up !== null; n++) {
+			if (seen.has(up) || n >= DEPTH_MAX) {
+				it.parent = null
+				break
+			}
+			seen.add(up)
+			up = byId.get(up)?.parent ?? null
 		}
 	}
 	const origin = Array.isArray(raw.origin) && raw.origin.length === 2 && raw.origin.every(isCoord) ? [raw.origin[0], raw.origin[1]] : null

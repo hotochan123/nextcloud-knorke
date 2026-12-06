@@ -29,7 +29,7 @@
  *   (marker: none of the class names "Ellipse", "Arrow", "Star", "Wedge",
  *   "RegularPolygon"; "Transformer" and Filters are no markers, Konva core
  *   mentions them itself)
- * - the three JS files main, vendor and canvas together exceed 506 KiB
+ * - the three JS files main, vendor and canvas together exceed 535 KiB
  *   with gzip -9 (350 until factory job 155, whose undo rule needed the
  *   room: main stood at 349.8; 360 until factory job 172, reactions: 364.2;
  *   370 until factory job 173, tables: 374.9 after the merge with job 172;
@@ -114,7 +114,27 @@
  *   shapes, text items and cells (the parser, the rich text node, the
  *   editor's buttons, "Open link"): 499.4 before it, 504.3 with it; 505
  *   until factory job 279, Markdown in texts: 505.2 after the merge with
- *   job 278)
+ *   job 278; 506 until factory jobs 287, board history (the menu entry, the
+ *   banner of a saved state, its routes; dialog and logic in the lazy part
+ *   moderate): 506.4 with it, and 290, frames in frames (the nesting
+ *   rules, the tree order of frames, drop, paste and the outline's depth):
+ *   506.8 with it; 507 until factory job 290, frames in frames: 507.9
+ *   after the merge with job 287; 508 until factory job 291, timeline
+ *   (the axis, bars and milestones, their snap, the CSV): 512.1 with it;
+ *   513 until factory job 292, notes as pictures: 513.2 with it;
+ *   514 until factory job 320, timeline bars keep their dates: 514.1 with it;
+ *   515 until factory job 341, change a diagram with AI: 516.5 with it,
+ *   516.6 after the merge with job 340; 517 until factory job 360, check a
+ *   diagram: 516.6 before it, 517.6 with it, the check itself lazy; 518 until
+ *   factory job 361, process text ⇔ diagram: 518.6 with it, the text itself
+ *   lazy; 519 until factory job 364, AI asks back and names nodes by text:
+ *   519.1 after the merge with job 363; 520 until factory job 365, labels
+ *   that give way: 521.4 after the merge with job 364; 522 until factory
+ *   job 367, labels that slide along their side: 522.1 with it; 523 until
+ *   factory job 509, the chronology: 531.3 with it; 532 until factory job
+ *   513, the future side of a chronology: 532.4 with it; 533 until the
+ *   security audit of 2026-12-05: 532.4 before it, 533.3 with the dependency
+ *   updates (DOMPurify 3.5.1), 534.1 with all of it)
  * - the bundle does not match src/ on disk (build/check-fresh.mjs: a source
  *   saved while vite was bundling, or no source maps to tell)
  * - (SPEC-M1 §24, R13) a bundled package without a LICENSE file of its own
@@ -134,7 +154,7 @@ import { constants, gzipSync } from 'node:zlib'
 import { checkFresh } from './check-fresh.mjs'
 import { LAZY_AREAS } from './lazy-areas.mjs'
 
-export const GZIP_BUDGET = 506 * 1024
+export const GZIP_BUDGET = 535 * 1024
 /** (job 172) gzip -9 budget of the one lazy emoji chunk. */
 export const EMOJI_BUDGET = 160 * 1024
 /** (job 217) The lazy parts: chunk name → the roots it must hold (build/lazy-areas.mjs). */

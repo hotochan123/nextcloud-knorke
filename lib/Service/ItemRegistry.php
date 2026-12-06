@@ -39,7 +39,7 @@ use OCA\Knorke\Db\ItemStore;
  */
 final class ItemRegistry {
     /** Shape kinds; job 201 adds the flowchart kinds and the symbols (icon…), job 203 image, job 204 the BPMN kinds (bpmn…). */
-    private const SHAPE_KINDS = [
+    public const SHAPE_KINDS = [
         'rect', 'roundRect', 'ellipse', 'diamond', 'triangle', 'arrowRight',
         'terminal', 'parallelogram', 'document', 'database', 'subprocess', 'hexagon', 'manualInput', 'trapezoid', 'delay', 'offPage',
         'iconPerson', 'iconPeople', 'iconPlace', 'iconClock', 'iconWarning', 'iconInfo', 'iconQuestion', 'iconDone', 'iconError', 'iconStar', 'iconHeart', 'iconIdea', 'iconFlag', 'iconCalendar', 'iconMail', 'iconPhone', 'iconHome', 'iconSettings', 'iconLock', 'iconCloud',
@@ -49,6 +49,10 @@ final class ItemRegistry {
         'bpmnStart', 'bpmnStartMessage', 'bpmnStartTimer', 'bpmnIntermediate', 'bpmnIntermediateMessage', 'bpmnIntermediateTimer', 'bpmnEnd', 'bpmnEndMessage', 'bpmnEndError', 'bpmnEndTerminate',
         'bpmnTask', 'bpmnUserTask', 'bpmnServiceTask', 'bpmnManualTask', 'bpmnScriptTask', 'bpmnRuleTask', 'bpmnSendTask', 'bpmnReceiveTask', 'bpmnSubprocess', 'bpmnCallActivity',
         'bpmnExclusive', 'bpmnParallel', 'bpmnInclusive', 'bpmnEventGateway', 'bpmnDataObject', 'bpmnDataInput', 'bpmnDataOutput', 'bpmnDataStore',
+        // job 291: a bar and a milestone of a timeline (Lanes::checkTimeline)
+        'tlBar', 'tlMilestone',
+        // job 509: an event and a period of a chronology (Chrono)
+        'chEvent', 'chPeriod',
     ];
     private const DASHES = ['solid', 'dashed', 'dotted'];
     private const ALIGNS = ['left', 'center', 'right'];
@@ -62,6 +66,8 @@ final class ItemRegistry {
     private const MIND_LAYOUTS = ['both', 'right', 'org', 'tree'];
     /** data.kind of a pen stroke (job 273): a pen line or a see-through highlighter stroke. */
     private const PEN_KINDS = ['pen', 'marker'];
+    /** data.labelSide of a symbol, BPMN event or gateway (job 365; job 367: belowRight only from old boards and clients). */
+    private const LABEL_SIDES = ['below', 'above', 'right', 'left', 'belowRight'];
     /** Most numbers in a stroke's data.points (job 273): 500 points of x and y. */
     public const POINTS_MAX = 1000;
 
@@ -75,10 +81,12 @@ final class ItemRegistry {
             'required' => [],
             // job 191: data.tags, the ids of the board's tags (meta.tags) in the order they were ticked
             'fields' => ['data.text' => ['text', 6000], 'style.fill' => ['color'], 'style.fontSize' => ['int', 8, 200],
-                'data.tags' => ['tags', Limits::TAGS_PER_NOTE]],
+                'data.tags' => ['tags', Limits::TAGS_PER_NOTE],
+                // job 293: a flat note (timeline), 'on' or 'off'
+                'style.flat' => ['enum', self::HEADERS]],
         ],
         'frame' => [
-            'layer' => 'back', 'container' => true, 'childOf' => [], 'rotatable' => false,
+            'layer' => 'back', 'container' => true, 'childOf' => ['frame'], 'rotatable' => false,
             'size' => [50, 100000], 'textPath' => 'data.title', 'bindable' => false, 'votable' => false, 'placement' => 'box',
             'required' => [],
             'fields' => ['data.title' => ['text', 200], 'style.fill' => ['color']],
@@ -94,7 +102,13 @@ final class ItemRegistry {
                 // job 203: the picture of an own shape (kind image)
                 'data.img' => ['image', ShapeImage::MAX],
                 // job 240: the tick "1:1" of "Arrange", the on/off list of style.header
-                'style.square' => ['enum', self::HEADERS]],
+                'style.square' => ['enum', self::HEADERS],
+                // job 365: where the label of a symbol, BPMN event or gateway stands, and "chosen by hand"
+                'data.labelSide' => ['enum', self::LABEL_SIDES], 'data.labelPin' => ['enum', self::HEADERS],
+                // job 367: the slide of that label along its side
+                'data.labelShift' => ['int', -20000, 20000],
+                // job 509: the dates of an event (at) and a period (from, to), the side of an event's card
+                'data.at' => ['chdate'], 'data.from' => ['chdate'], 'data.to' => ['chdate'], 'data.side' => ['enum', Chrono::SIDES]],
         ],
         'text' => [
             'layer' => 'content', 'container' => false, 'childOf' => ['frame'], 'rotatable' => true,
@@ -146,7 +160,7 @@ final class ItemRegistry {
             'layer' => 'content', 'container' => false, 'childOf' => ['frame'], 'rotatable' => false,
             'size' => [20, 20000], 'textPath' => null, 'bindable' => true, 'votable' => false, 'placement' => 'box',
             'required' => [],
-            'fields' => ['data.md' => ['text', 12000], 'data.title' => ['text', 200]],
+            'fields' => ['data.md' => ['text', Limits::MAX_STRING], 'data.title' => ['text', 200]],
         ],
         // Job 273: a freehand stroke of the pen or the highlighter. data.points holds its
         // points (x0, y0, x1, y1, …) relative to the item's x/y; the box is their hull
@@ -446,6 +460,9 @@ final class ItemRegistry {
                 return is_int($v) && $v >= $rule[1] && $v <= $rule[2] ? [true, $v] : [false, null];
             case 'enum':
                 return is_string($v) && in_array($v, $rule[1], true) ? [true, $v] : [false, null];
+            case 'chdate':
+                // job 509: a date of a chronology (Chrono::checkDate)
+                return Chrono::checkDate($v) ? [true, $v] : [false, null];
             case 'endpoint':
                 $ep = Connectors::endpoint($v);
                 return $ep === null ? [false, null] : [true, $ep];

@@ -102,13 +102,16 @@ import { pointsOf, round1, strokeItem } from '../model/ink.js'
 import { NEIGHBOUR_SIDES, SERIES_GAP, movePast, neighbourBox, plusPlan } from '../model/plus.js'
 import { POINTS_MAX, canBeChildOf, checkField, fieldRule, fieldValue, isBindable, isGroupable, typeInfo, TYPES } from '../model/registry.js'
 import { checkTable, gridRows, hasHtmlTable, newTableData } from '../model/table.js'
-import { LANE_FRAME_H, LANE_FRAME_MIN_H, LANE_FRAME_MIN_W, LANE_FRAME_W, newLanes, resizeLanes } from '../model/lanes.js'
+import { LANE_FRAME_H, LANE_FRAME_MIN_H, LANE_FRAME_MIN_W, LANE_FRAME_W, LANE_HEAD_W, LANE_MIN_H, isTimeline, newLanes, resizeLanes } from '../model/lanes.js'
+import { FLAT_STYLE, flatBox, isFlatNote } from '../model/flatNote.js'
+import { TL_AXIS_H, TL_ROW_H, TL_UNITS_MIN, TL_UNITS_NEW, TL_UNIT_W, checkTimeline } from '../model/timeline.js'
+import { CH_DECS_NEW, CH_DEC_W, CH_H, CH_UNITS_MIN, CH_UNITS_NEW, CH_UNIT_W, checkChrono } from '../model/chrono.js'
 import { checkMindmap, estimateNodeSize, mindmapFromOutline, mindmapLayout, newMindmapData } from '../model/mindmap.js'
-import { fillBorder, isImageKind, isTextless, shapeOf, squareOn } from '../model/shapes.js'
+import { LABEL_SIDES, fillBorder, hasLabel, isImageKind, isTextless, shapeOf, squareOn } from '../model/shapes.js'
 import { isCovered } from '../model/privateWriting.js'
 import { isValidKey, keyBetween, keysBetween } from '../model/zorder.js'
 import { wellFormed } from '../util/unicode.js'
-import { absOf, clampSize, clone, containerFor, isNum, placement, q2, round2 } from './actionsBase.js'
+import { DEPTH_MAX, absOf, depthOf, clampSize, clone, containerFor, frameMayLieIn, frameParentFor, heightOf, holds, isNum, placement, q2, round2 } from './actionsBase.js'
 
 export { round2 }
 export { ALIGN_EDGES, DISTRIBUTE_AXES, SORT_BLOCK_GAP, SORT_GAP, SORT_MARGIN, SORT_NAME_GAP, alignableIds, alignItems, distributeItems, readingOrder, sortBlockName, sortNotesByColor, sortableNotes, tidyItems } from './arrangeActions.js'
@@ -217,6 +220,13 @@ function mergeFields(t, root, base, extra) {
  *   LANE_FRAME_W × LANE_FRAME_H without rect, at least LANE_FRAME_MIN_W ×
  *   LANE_FRAME_MIN_H from rect, and data.lanes with one lane of equal
  *   height per name (model/lanes.js newLanes)
+ * - (job 291) a timeline (lanes and tl: data.tl, model/timeline.js): head column
+ *   plus TL_UNITS_NEW units wide and TL_AXIS_H + TL_ROW_H per row high without
+ *   rect; from rect whole units (at least TL_UNITS_MIN) and at least
+ *   LANE_MIN_H per row; its rows share the height below the axis
+ * - (job 509) a chronology (ch: data.ch, model/chrono.js): CH_UNITS_NEW units
+ *   (logarithmic: CH_DECS_NEW powers of ten) wide and CH_H high without rect;
+ *   from rect whole units (at least CH_UNITS_MIN), always CH_H high
  * - (job 201) a shape of a kind with its own look (model/shapes.js create):
  *   its size without rect, its style always (the intent's style on top); a
  *   symbol opens no editor (edit false)
@@ -228,13 +238,13 @@ function mergeFields(t, root, base, extra) {
  *
  * @param {object} model SceneModel
  * @param {{t: string, at?: {x: number, y: number}, rect?: ({x,y,w,h}|null), data?: object, style?: object, lanes?: (string[]|null),
- *   size?: ({w: number, h: number}|null)}} intent
+ *   size?: ({w: number, h: number}|null), tl?: (object|null), ch?: (object|null)}} intent
  *   create intent
  * @param {() => string} [newId] id generator
  * @param {() => number} [rand] (job 199) random numbers for the keys of new lanes
  * @return {{ops: object[], inverse: object[], selectIds: string[], edit: boolean}}
  */
-export function createItem(model, { t, at, rect = null, data, style, lanes = null, size = null }, newId = ulid, rand = Math.random) {
+export function createItem(model, { t, at, rect = null, data, style, lanes = null, size = null, tl = null, ch = null }, newId = ulid, rand = Math.random) {
 	const info = TYPES[t]
 	if (!info || info.placement !== 'box') {
 		return { ops: [], inverse: [], selectIds: [], edit: false }
@@ -256,11 +266,25 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	}
 	// (job 199) a frame with lanes: its own default and least size
 	const laned = t === 'frame' && Array.isArray(lanes) && lanes.length > 0
+	const timed = laned && checkTimeline(tl)
 	if (laned) {
 		const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-		const w = rect ? Math.max(LANE_FRAME_MIN_W, box.w) : LANE_FRAME_W
-		const h = rect ? Math.max(LANE_FRAME_MIN_H, box.h) : LANE_FRAME_H
+		let w = rect ? Math.max(LANE_FRAME_MIN_W, box.w) : LANE_FRAME_W
+		let h = rect ? Math.max(LANE_FRAME_MIN_H, box.h) : LANE_FRAME_H
+		if (timed) {
+			// (job 291) a timeline: the head column and whole units wide, the axis above its rows
+			w = LANE_HEAD_W + TL_UNIT_W * (rect ? Math.max(TL_UNITS_MIN, Math.round((box.w - LANE_HEAD_W) / TL_UNIT_W)) : TL_UNITS_NEW)
+			h = rect ? Math.max(TL_AXIS_H + lanes.length * LANE_MIN_H, box.h) : TL_AXIS_H + lanes.length * TL_ROW_H
+		}
 		box = rect ? { x: box.x, y: box.y, w, h } : { x: c.x - w / 2, y: c.y - h / 2, w, h }
+	}
+	// (job 509) a chronology: whole units wide, its own height
+	const chrono = t === 'frame' && !laned && checkChrono(ch)
+	if (chrono) {
+		const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+		const w = ch.scale === 'log' ? (rect ? Math.max(CH_DEC_W * 2, box.w) : CH_DEC_W * CH_DECS_NEW)
+			: CH_UNIT_W * (rect ? Math.max(CH_UNITS_MIN, Math.round(box.w / CH_UNIT_W)) : CH_UNITS_NEW)
+		box = rect ? { x: box.x, y: box.y, w, h: CH_H } : { x: c.x - w / 2, y: c.y - CH_H / 2, w, h: CH_H }
 	}
 	box.w = clampSize(t, box.w)
 	box.h = clampSize(t, box.h)
@@ -268,6 +292,14 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	let parent = null
 	if (!info.container) {
 		parent = containerFor(model, t, box.x + box.w / 2, box.y + box.h / 2, new Set())
+	} else {
+		// (job 290) a frame drawn completely inside a frame lies in it
+		parent = frameParentFor(model, box, null, new Set(), 0)
+	}
+	// (job 293) a note made on a timeline is flat (same centre, so the same parent), unless the caller says
+	const flat = t === 'sticky' && parent !== null && style?.flat === undefined && isTimeline(model.get(parent))
+	if (flat) {
+		box = flatBox(box)
 	}
 	const pa = absOf(model, parent) ?? { x: 0, y: 0 }
 	const put = {
@@ -285,23 +317,35 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 			data: t === 'table' ? (checkTable(data) ? clone(data) : newTableData())
 				: t === 'mindmap' ? (checkMindmap(data) ? clone(data) : newMindmapData())
 					: mergeFields(t, 'data', d.data, data),
-			style: mergeFields(t, 'style', own?.style ? { ...d.style, ...own.style } : d.style, style),
+			style: mergeFields(t, 'style', own?.style ? { ...d.style, ...own.style } : d.style, flat ? { ...style, ...FLAT_STYLE } : style),
 		},
 	}
 	if (laned) {
-		put.p.data = { ...put.p.data, lanes: newLanes(put.p.h, lanes, rand) }
+		put.p.data = timed
+			? { ...put.p.data, lanes: newLanes(put.p.h - TL_AXIS_H, lanes, rand), tl: { start: tl.start, unit: tl.unit } }
+			: { ...put.p.data, lanes: newLanes(put.p.h, lanes, rand) }
+	}
+	if (chrono) {
+		put.p.data = { ...put.p.data, ch: { ...ch } }
 	}
 	const ops = [put]
 	const inverse = []
 	if (info.container && rect) {
 		const inside = new Set(model.queryRect({ x: box.x, y: box.y, w: box.w, h: box.h }, 'contain') ?? [])
+		// (job 290) levels the new frame may hold below it
+		const room = DEPTH_MAX - (parent === null ? 0 : depthOf(model, parent) + 1)
 		const adoptable = (cid) => {
 			if (cid === id || !model.has(cid)) {
 				return false
 			}
 			const it = model.get(cid)
 			const parentId = it.parent ?? null
-			return !(parentId !== null && model.has(parentId)) && !typeInfo(it.t).container && canBeChildOf(it.t, t)
+			// (job 290) the items with the frame's own parent (the root, or the frame it lies in)
+			if ((parentId !== null && model.has(parentId) ? parentId : null) !== parent || 1 + heightOf(model, cid) > room) {
+				return false
+			}
+			// a frame inside a new plain frame lies in it too, never in one with lanes
+			return typeInfo(it.t).container ? !laned && canBeChildOf(it.t, t) : canBeChildOf(it.t, t)
 		}
 		// a group (M2, R20 Gruppieren) only as a whole: every member inside and adoptable (decided once per group)
 		const groupOk = new Map()
@@ -405,7 +449,7 @@ export function takeNote(model, padId, { at = null } = {}, newId = ulid) {
 	}
 	const r = createItem(model, { t: 'sticky', at: null, rect, style: { fill: fieldValue(pad, 'style.fill') } }, newId)
 	const parent = pad.parent ?? null
-	if (beside && r.ops.length > 0 && parent !== null && model.has(parent) && canBeChildOf('sticky', model.get(parent).t)) {
+	if (beside && r.ops.length > 0 && parent !== null && model.has(parent) && canBeChildOf('sticky', model.get(parent).t) && !madeFlat(r, {})) {
 		// Enter: the pad's frame when the note fits into it completely (like nextNote)
 		const f = model.abs(parent)
 		if (f && rect.x >= f.x && rect.y >= f.y && rect.x + w <= f.x + f.w && rect.y + h <= f.y + f.h) {
@@ -416,6 +460,18 @@ export function takeNote(model, padId, { at = null } = {}, newId = ulid) {
 		}
 	}
 	return r
+}
+
+/**
+ * (Job 293) createItem made the note flat on its own (a timeline under it):
+ * its box is no longer the caller's rect, so the caller keeps createItem's placement.
+ *
+ * @param {{ops: object[]}} r createItem's result
+ * @param {object} style the style the caller gave
+ * @return {boolean}
+ */
+function madeFlat(r, style) {
+	return style?.flat === undefined && r.ops[0]?.p?.style?.flat === 'on'
 }
 
 /**
@@ -435,6 +491,11 @@ export function takeNote(model, padId, { at = null } = {}, newId = ulid) {
  * the union of their new boxes (so a group moves into or out of a frame as
  * a whole); a member of a group that is not fully in ids keeps its parent
  * (only x/y change).
+ *
+ * (Job 293) A note that is not flat and in no group, dropped onto a timeline
+ * from another parent, becomes flat in the same patch: NOTE_FLAT_W × NOTE_FLAT_H
+ * around its dropped centre, style.fontSize NOTE_SIZE_S, style.flat 'on'; the
+ * inverse gives back its box and text size and drops style.flat.
  *
  * @param {object} model SceneModel (still at the dragged position)
  * @param {{ids: string[], dx: number, dy: number, origin: Map<string, {x: number, y: number, parent: string|null}>}} intent move intent
@@ -511,7 +572,17 @@ export function moveItems(model, { ids, dx, dy, origin }) {
 			// a member of a group that is not fully dragged keeps its parent
 			parent = at.gone ? null : oParent
 		} else {
-			parent = containerFor(model, item.t, absPos.x + item.w / 2, absPos.y + item.h / 2, exclude)
+			parent = typeInfo(item.t).container
+				? frameParentFor(model, { x: absPos.x, y: absPos.y, w: item.w, h: item.h }, id, exclude)
+				: containerFor(model, item.t, absPos.x + item.w / 2, absPos.y + item.h / 2, exclude)
+		}
+		if (item.t === 'sticky' && g === null && parent !== null && parent !== oParent && !isFlatNote(item) && isTimeline(model.get(parent))) {
+			// (job 293) dropped onto a timeline: flat around the dropped centre
+			const f = flatBox({ x: absPos.x, y: absPos.y, w: item.w, h: item.h })
+			const fp = placement(model, f, parent)
+			ops.push({ o: 'patch', id, p: { ...fp, w: f.w, h: f.h, 'style.fontSize': FLAT_STYLE.fontSize, 'style.flat': FLAT_STYLE.flat } })
+			inverse.push({ o: 'patch', id, p: { x: o.x, y: o.y, parent: oParent, w: item.w, h: item.h, 'style.fontSize': getPath(item, 'style.fontSize') ?? null, 'style.flat': null } })
+			continue
 		}
 		const p = placement(model, absPos, parent)
 		if (p.x === o.x && p.y === o.y && p.parent === oParent) {
@@ -828,7 +899,12 @@ export function deleteItems(model, ids, geom = typeof model?.geometryOf === 'fun
 			}
 			const child = model.get(cid)
 			const a = model.abs(cid)
-			frees.push({ o: 'patch', id: cid, p: { x: round2(a.x), y: round2(a.y), parent: null } })
+			// (job 290) to the next frame outside that stays (frames lie in frames), else the board
+			let to = item.parent ?? null
+			for (let i = 0; to !== null && model.has(to) && set.has(to) && i <= DEPTH_MAX; i++) to = model.get(to).parent ?? null
+			if (to !== null && (!model.has(to) || set.has(to))) to = null
+			const ta = absOf(model, to) ?? { x: 0, y: 0 }
+			frees.push({ o: 'patch', id: cid, p: { x: round2(a.x - ta.x), y: round2(a.y - ta.y), parent: to } })
 			rehang.push({ o: 'patch', id: cid, p: { x: child.x, y: child.y, parent: child.parent ?? null } })
 		}
 	}
@@ -849,11 +925,9 @@ export function deleteItems(model, ids, geom = typeof model?.geometryOf === 'fun
 		}
 	}
 	const ops = [...frees, ...releases, ...ungroup, ...del.map((id) => ({ o: 'remove', id }))]
-	const containersFirst = [...del].sort((a, b) => {
-		const ca = typeInfo(model.get(a).t).container ? 0 : 1
-		const cb = typeInfo(model.get(b).t).container ? 0 : 1
-		return ca - cb
-	})
+	// containers first, (job 290) outer frames before the frames inside them
+	const rank = (id) => (typeInfo(model.get(id).t).container ? depthOf(model, id) : DEPTH_MAX + 1)
+	const containersFirst = [...del].sort((a, b) => rank(a) - rank(b))
 	const revive = containersFirst.map((id) => {
 		const it = model.get(id)
 		return {
@@ -1145,9 +1219,11 @@ function unionOf(boxes) {
  *   says so (rule 15: its children keep their absolute position); the
  *   inverse patch carries it as well, so undo leaves the children too
  * - frame membership afterwards, in the same commit: a child whose center
- *   lies outside the new box is freed (patch {parent: null, x, y} absolute),
- *   a top-level non-container item completely inside is adopted (as when a
- *   frame is dragged out). These patches follow the frame's, their inverses
+ *   lies outside the new box (job 290: a frame child that no longer lies
+ *   completely inside) is freed to the frame's own parent (patch {parent,
+ *   x, y}), an item of that same parent completely inside is adopted (as
+ *   when a frame is dragged out; job 290: a frame too, by frameMayLieIn).
+ *   These patches follow the frame's, their inverses
  *   follow the frame's inverse (each sets its old placement exactly,
  *   whatever the server's keep shift did before)
  * - free connector ends of the selection are mapped from the union of the
@@ -1302,15 +1378,21 @@ function membership(model, id, b, a, kept, inList, late, lateInverse, touched, o
 		const base = kept ? b : a
 		kids.push({ cid, rel, box: { x: base.x + rel.x, y: base.y + rel.y, w: kid.w, h: kid.h, r: kid.r ?? 0 } })
 	}
+	// (job 290) a freed child goes to the frame's own parent (frames lie in frames)
+	const outerRaw = model.get(id).parent ?? null
+	const outer = outerRaw !== null && model.has(outerRaw) ? outerRaw : null
+	const oa = absOf(model, outer) ?? { x: 0, y: 0 }
 	for (const block of byGroup(model, kids, (k) => k.cid)) {
 		const u = block.length === 1 ? null : unionOf(block.map((k) => k.box))
 		const c = u ? { x: u.x + u.w / 2, y: u.y + u.h / 2 } : { x: block[0].box.x + block[0].box.w / 2, y: block[0].box.y + block[0].box.h / 2 }
-		if (inside(c.x, c.y)) {
+		// a frame stays while it lies completely inside, anything else while its centre does
+		const keepIn = block.length === 1 && typeInfo(model.get(block[0].cid).t).container ? holds(a, block[0].box) : inside(c.x, c.y)
+		if (keepIn) {
 			continue
 		}
 		for (const { cid, rel, box } of block) {
 			touched.add(cid)
-			late.push({ o: 'patch', id: cid, p: { x: q2(box.x), y: q2(box.y), parent: null } })
+			late.push({ o: 'patch', id: cid, p: { x: q2(box.x - oa.x), y: q2(box.y - oa.y), parent: outer } })
 			lateInverse.push({ o: 'patch', id: cid, p: { x: rel.x, y: rel.y, parent: id } })
 		}
 	}
@@ -1321,10 +1403,14 @@ function membership(model, id, b, a, kept, inList, late, lateInverse, touched, o
 		}
 		const it = model.get(cid)
 		const parentId = it.parent ?? null
-		if (parentId !== null && model.has(parentId)) {
+		// (job 290) the items with the frame's own parent: the root, or the frame it lies in
+		if ((parentId !== null && model.has(parentId) ? parentId : null) !== outer) {
 			return false
 		}
-		return !typeInfo(it.t).container && typeInfo(it.t).placement !== 'none' && canBeChildOf(it.t, frameT)
+		if (typeInfo(it.t).container) {
+			return frameMayLieIn(model, cid, id)
+		}
+		return typeInfo(it.t).placement !== 'none' && canBeChildOf(it.t, frameT) && depthOf(model, id) + 1 <= DEPTH_MAX
 	}
 	// members of groups that stay as they are (decided once per group); local to this
 	// frame, so another frame of the same transform may still adopt the group
@@ -1713,7 +1799,20 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 	}
 	const groupOfPut = (it) => (typeof it.group === 'string' ? newGroup.get(it.group) ?? null : null)
 	const sameBoard = Number.isInteger(board) && payload.board === board
-	const containers = src.filter((it) => typeInfo(it.t).container)
+	// (job 290) frames lie in frames: the payload's levels above (depth) and below (height) an item;
+	// the outer frames go first, so every parent arrives before its children
+	const payloadDepth = (it) => {
+		let n = 0
+		for (let p = byId.get(it.parent); p && n < DEPTH_MAX; p = byId.get(p.parent)) n++
+		return n
+	}
+	const kidsOf = new Map()
+	for (const it of src) {
+		if (byId.has(it.parent)) kidsOf.set(it.parent, [...(kidsOf.get(it.parent) ?? []), it])
+	}
+	const payloadHeight = (it, n = 0) => (n >= DEPTH_MAX ? 0 : Math.max(0, ...(kidsOf.get(it.id) ?? []).map((k) => 1 + payloadHeight(k, n + 1))))
+	const containers = src.filter((it) => typeInfo(it.t).container).map((it, i) => ({ it, i, d: payloadDepth(it) }))
+		.sort((a, b) => a.d - b.d || a.i - b.i).map((e) => e.it)
 	const content = src.filter((it) => !typeInfo(it.t).container && typeInfo(it.t).placement !== 'none')
 	const connectors = src.filter((it) => typeInfo(it.t).placement === 'none')
 	const zKeys = new Map()
@@ -1743,7 +1842,10 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 			const ay = it.y + dy
 			const c = groupParent.has(it.group) && newGroup.has(it.group)
 				? groupParent.get(it.group)
-				: containerFor(model, it.t, ax + it.w / 2, ay + it.h / 2, new Set())
+				: typeInfo(it.t).container
+					// (job 290) a pasted frame lies in the frame that holds it completely
+					? frameParentFor(model, { x: ax, y: ay, w: it.w, h: it.h }, null, new Set(), payloadHeight(it))
+					: containerFor(model, it.t, ax + it.w / 2, ay + it.h / 2, new Set())
 			const pa = absOf(model, c) ?? { x: 0, y: 0 }
 			x = ax - pa.x
 			y = ay - pa.y
@@ -2086,9 +2188,14 @@ export function nextNote(model, prevId, newId = ulid) {
 	if (typeof fill === 'string') {
 		style.fill = fill
 	}
+	// (job 293) after a flat note a flat one of its size and text size
+	if (isFlatNote(prev)) {
+		style.flat = 'on'
+		style.fontSize = getPath(prev, 'style.fontSize') ?? null
+	}
 	const r = createItem(model, { t, at: null, rect, style }, newId)
 	const parent = prev.parent ?? null
-	if (r.ops.length > 0 && parent !== null && model.has(parent)) {
+	if (r.ops.length > 0 && parent !== null && model.has(parent) && !madeFlat(r, style)) {
 		const f = model.abs(parent)
 		const fits = rect.x >= f.x && rect.y >= f.y && rect.x + rect.w <= f.x + f.w && rect.y + rect.h <= f.y + f.h
 		if (fits && canBeChildOf(t, model.get(parent).t)) {
@@ -2389,21 +2496,22 @@ export function ungroupItems(model, ids) {
 /**
  * (Job 278) "Frame around": a new frame N around the selection
  * (model/groups.js frameAroundPlan: its box, FRAME_AROUND_MARGIN on every
- * side), parent null (frames cannot lie in frames), as one step:
+ * side), parent: the plan's (job 290: the frame the items lie in when N
+ * fits there, else null), as one step:
  * - N is made like a frame dragged out over that box (createItem with
  *   rect): unselected top-level items completely inside are adopted, a
  *   group only as a whole; but no patch for a locked item or a group with
  *   a locked member (the server would refuse it)
  * - every mover of the plan gets parent N, also one that lay in a frame F
- *   (it leaves F)
- * - z: above every frame (so above F); with selected frames right below
- *   the lowest of them, so they lie on N
- * Blocked ('locked', 'parent') or without a box: no ops.
+ *   that N does not lie in (it leaves F); (job 290) selected frames too
+ * - z: above every frame; with selected frames right below the lowest of
+ *   them (frames inside frames are drawn above them anyway)
+ * Blocked ('locked', 'parent', 'depth') or without a box: no ops.
  *
  * @param {object} model SceneModel
  * @param {string[]} ids selected items
  * @param {() => string} [newId] id generator
- * @return {{ops: object[], inverse: object[], selectIds: string[], edit: boolean, blocked: (null|'locked'|'parent')}}
+ * @return {{ops: object[], inverse: object[], selectIds: string[], edit: boolean, blocked: (null|'locked'|'parent'|'depth')}}
  */
 export function frameAround(model, ids, newId = ulid) {
 	const plan = frameAroundPlan(model, ids)
@@ -2416,6 +2524,13 @@ export function frameAround(model, ids, newId = ulid) {
 	}
 	const put = r.ops[0]
 	const id = put.id
+	// (job 290) the plan's parent; createItem's adoptions only of that parent's items
+	const pa = absOf(model, plan.parent) ?? { x: 0, y: 0 }
+	const boxAbs = { x: put.p.x + (absOf(model, put.p.parent) ?? { x: 0, y: 0 }).x, y: put.p.y + (absOf(model, put.p.parent) ?? { x: 0, y: 0 }).y }
+	const sameParent = put.p.parent === plan.parent
+	put.p.parent = plan.parent
+	put.p.x = q2(boxAbs.x - pa.x)
+	put.p.y = q2(boxAbs.y - pa.y)
 	if (plan.frames.length > 0) {
 		const low = model.sortByOrder(plan.frames)[0]
 		const lowZ = model.get(low).z
@@ -2434,13 +2549,13 @@ export function frameAround(model, ids, newId = ulid) {
 	for (let k = 1; k < r.ops.length; k++) {
 		const cid = r.ops[k].id
 		const g = groupOf(model, cid)
-		if (isLocked(model.get(cid)) || (g !== null && heldGroup(model, g))) continue
+		if (isLocked(model.get(cid)) || (g !== null && heldGroup(model, g)) || !sameParent) continue
 		ops.push(r.ops[k])
 		inverse.push(r.inverse[k - 1])
 		done.add(cid)
 	}
-	// the stored (rounded) top-left of N, parent null
-	const box = { x: put.p.x, y: put.p.y }
+	// the absolute (rounded) top-left of N
+	const box = { x: put.p.x + pa.x, y: put.p.y + pa.y }
 	for (const cid of plan.movers) {
 		if (done.has(cid)) continue
 		const it = model.get(cid)
@@ -2451,4 +2566,50 @@ export function frameAround(model, ids, newId = ulid) {
 	}
 	inverse.push({ o: 'remove', id })
 	return { ops, inverse, selectIds: [id], edit: true, blocked: null }
+}
+
+/**
+ * (Job 365) "Label" in the context bar: a side (below, above, left, right)
+ * pins the label of every given symbol, BPMN event or gateway there
+ * (data.labelSide, below as no field, and data.labelPin 'on'); 'auto' takes
+ * the pin away (the choice of BoardSession.commit then keeps a free side or
+ * finds one). (Job 367) A side takes the slide away; commit's choice then
+ * slides the label along that side until it is free. Other items and
+ * unchanged ones send nothing.
+ *
+ * @param {object} model SceneModel
+ * @param {string[]} ids items
+ * @param {string} side below | above | left | right | auto
+ * @return {{ops: object[], inverse: object[]}}
+ */
+export function setLabelSide(model, ids, side) {
+	const ops = []
+	const inverse = []
+	if (side !== 'auto' && !LABEL_SIDES.includes(side)) {
+		return { ops, inverse }
+	}
+	for (const id of new Set(ids)) {
+		const it = model.has(id) ? model.get(id) : null
+		if (it?.t !== 'shape' || !hasLabel(fieldValue(it, 'data.kind'))) {
+			continue
+		}
+		const want = side === 'auto'
+			? { 'data.labelPin': null }
+			: { 'data.labelSide': side === 'below' ? null : side, 'data.labelPin': 'on', 'data.labelShift': null }
+		const p = {}
+		const inv = {}
+		for (const [k, v] of Object.entries(want)) {
+			const before = getPath(it, k) ?? null
+			if (before === v) {
+				continue
+			}
+			p[k] = v
+			inv[k] = before
+		}
+		if (Object.keys(p).length > 0) {
+			ops.push({ o: 'patch', id, p })
+			inverse.push({ o: 'patch', id, p: inv })
+		}
+	}
+	return { ops, inverse }
 }

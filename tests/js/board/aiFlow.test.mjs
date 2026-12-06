@@ -216,7 +216,7 @@ test('AK6 the chip and the preview: n boxes, m lines with tips, labels; markup s
 	const x = aiPreview({ nodes: [{ type: 'step', text: '<b>a</b>' }, { type: 'end', text: 'b' }], edges: [{ from: 0, to: 1, label: '<i>x</i>' }] }, 'flowchart')
 	assert.deepEqual([x.boxes[0].label, x.labels[0].text], ['<b>a</b>', '<i>x</i>'])
 	assert.equal(aiPreview({ nodes: [] }, 'flowchart'), null)
-	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8')
+	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8') + readFileSync(new URL('../../../src/components/FlowPreview.vue', import.meta.url), 'utf8') // job 361: the preview's SVG in its own component
 	assert.match(vue, /\{ id: 'flowchart', label: t\('knorke', 'Flowchart'\) \}/)
 	assert.match(vue, /fill="#5b5f63">\{\{ lb\.text \}\}<\/text>/)
 	assert.doesNotMatch(vue, /v-html|innerHTML/)

@@ -65,8 +65,13 @@
  * 60), the column groups' cell COL_GROUP_H 44 (before 48). Lanes whose
  * heights add up to the room below the old head row are drawn with the
  * first one taller by the difference (laneBands), so no other border moves.
+ *
+ * Timeline (factory job 291): a frame with lanes (its rows), data.tl
+ * (model/timeline.js) and neither columns nor groups; its axis is the head
+ * row (colTop: TL_AXIS_H, at most half the frame), the rows lie below it.
  */
 import { q } from './geometry.js'
+import { TL_AXIS_H, checkTimeline } from './timeline.js'
 import { isLocked } from './locks.js'
 import { setPath } from './paths.js'
 import { boldLineWidth } from './text.js'
@@ -240,6 +245,26 @@ export function hasCols(item) {
 }
 
 /**
+ * (Job 291) The verdict of the server (Lanes::checkFrame) on data.tl: a timeline has
+ * lanes (its rows), no columns and no groups.
+ *
+ * @param {object} data a frame's data
+ * @return {boolean} data.tl is absent (or null), or valid on such a frame
+ */
+export function checkTimelineFrame(data) {
+	if (!isMap(data) || absent(data.tl)) return true
+	return checkTimeline(data.tl) && checkLanes(data.lanes, null) && absent(data.cols) && absent(data.lgroups) && absent(data.cgroups)
+}
+
+/**
+ * @param {object|null|undefined} item WireItem
+ * @return {boolean} (job 291) a timeline: a frame with lanes and a valid data.tl (model/timeline.js)
+ */
+export function isTimeline(item) {
+	return item?.t === 'frame' && isMap(item.data) && !absent(item.data.tl) && checkTimelineFrame(item.data)
+}
+
+/**
  * @param {object} map data.lanes or data.cols (checked)
  * @param {'h'|'w'} size the size field
  * @return {Array<object>} {key, o, h|w, t, g} in order (t '' without a name; job 225: g null without a group)
@@ -362,6 +387,8 @@ export function laneHeadW(item, w = item?.w) {
  *   (job 225) plus the column groups' cell on top
  */
 export function colTop(item, H = item?.h) {
+	// (job 291) a timeline: its axis
+	if (isTimeline(item)) return Math.max(0, Math.min(TL_AXIS_H, (Number.isFinite(H) ? H : 0) / 2))
 	if (!hasCols(item)) return 0
 	const g = colGroupH(item, H)
 	return g + Math.max(0, Math.min(COL_HEAD_H, ((Number.isFinite(H) ? H : 0) - g) / 2))
@@ -426,7 +453,7 @@ export function laneBands(item, H = item?.h) {
 	// (job 208) below the head row of the columns
 	const top = colTop(item, H)
 	const g = top > 0 && grouped(item.data.cols) ? Math.max(0, Math.min(OLD_COL_GROUP_H, H / 4)) : 0
-	return spread(orderedLanes(item.data.lanes), 'h', top, H, top > 0 ? g + Math.max(0, Math.min(OLD_COL_HEAD_H, (H - g) / 2)) : 0, 'y')
+	return spread(orderedLanes(item.data.lanes), 'h', top, H, top > 0 && hasCols(item) ? g + Math.max(0, Math.min(OLD_COL_HEAD_H, (H - g) / 2)) : 0, 'y')
 }
 
 /**

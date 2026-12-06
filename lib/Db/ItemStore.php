@@ -184,6 +184,48 @@ class ItemStore {
     }
 
     /**
+     * (Job 287) Every live row of a board with the columns a board history
+     * state keeps (HistoryStore::ROW_COLS) and the ones PrivateWriting::hides
+     * reads, ORDER BY id, one row at a time.
+     *
+     * @return iterable<array<string, mixed>>
+     */
+    public function historyRows(int $board): iterable {
+        yield from $this->each('SELECT id, type, parent_id, z, x, y, w, h, rotation, data, style, start_item, end_item, group_id,'
+            . ' created_by, created_at, deleted FROM *PREFIX*knorke_items WHERE board_id = ? AND deleted = 0 ORDER BY id', [$board], [self::INT]);
+    }
+
+    /**
+     * (Job 287) A row of a board history state as a new live row of $board
+     * (restore as copy): the stored columns verbatim, its author and time
+     * kept, no lock, version 1.
+     *
+     * @param array<string, mixed> $row the columns of HistoryStore::ROW_COLS
+     */
+    public function insertHistoryRow(int $board, array $row, int $rev, string $actor, int $nowMs): void {
+        $str = static fn (mixed $v): ?string => $v === null ? null : (string)$v;
+        $parent = $str($row['parent_id'] ?? null);
+        $start = $str($row['start_item'] ?? null);
+        $end = $str($row['end_item'] ?? null);
+        $group = $str($row['group_id'] ?? null);
+        $data = $str($row['data'] ?? null);
+        $style = $str($row['style'] ?? null);
+        $this->exec(
+            'INSERT INTO *PREFIX*knorke_items (board_id, id, type, parent_id, z, x, y, w, h, rotation, data, style, start_item, end_item, group_id, version, rev, deleted, created_by, created_at, modified_by, modified_at)'
+            . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, ?, ?, ?)',
+            [$board, (string)$row['id'], (string)($row['type'] ?? ''), $parent, (string)($row['z'] ?? ''),
+                self::num((float)($row['x'] ?? 0)), self::num((float)($row['y'] ?? 0)), self::num((float)($row['w'] ?? 0)),
+                self::num((float)($row['h'] ?? 0)), self::num((float)($row['rotation'] ?? 0)),
+                $data, $style, $start, $end, $group, $rev, (string)($row['created_by'] ?? $actor), (int)($row['created_at'] ?? $nowMs), $actor, $nowMs],
+            [self::INT, self::STR, self::STR, $parent === null ? self::NUL : self::STR, self::STR,
+                self::STR, self::STR, self::STR, self::STR, self::STR,
+                $data === null ? self::NUL : self::STR, $style === null ? self::NUL : self::STR,
+                $start === null ? self::NUL : self::STR, $end === null ? self::NUL : self::STR, $group === null ? self::NUL : self::STR,
+                self::INT, self::STR, self::INT, self::STR, self::INT],
+        );
+    }
+
+    /**
      * Current state of every item with since < rev ≤ upTo, one row per item
      * (compaction by construction: an item row holds its latest state),
      * ORDER BY rev, id, tombstones included. A page never cuts a rev in half
@@ -247,6 +289,28 @@ class ItemStore {
         $out = [];
         foreach ($this->qbRows($qb) as $r) {
             $out[(string)$r['id']] = $r;
+        }
+        return $out;
+    }
+
+    /**
+     * (Job 290) The parent of every live frame of the board, id => parent id
+     * or null (private writing in a frame covers the frames inside it).
+     *
+     * @return array<string, ?string>
+     */
+    public function liveFrameParents(int $board): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id', 'parent_id')
+            ->from('knorke_items')
+            ->where($qb->expr()->eq('board_id', $qb->createNamedParameter($board, self::INT)))
+            ->andWhere($qb->expr()->eq('type', $qb->createNamedParameter('frame')))
+            ->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(0, self::INT)))
+            ->orderBy('id');
+        $out = [];
+        foreach ($this->qbRows($qb) as $r) {
+            $pid = (string)($r['parent_id'] ?? '');
+            $out[(string)$r['id']] = $pid === '' ? null : $pid;
         }
         return $out;
     }
@@ -342,15 +406,16 @@ class ItemStore {
 
     /**
      * The boxes of a board's sketch (factory job 221, BoardSketch): id, type,
-     * parent_id, x, y, w, h of every live item but connectors, ORDER BY id.
-     * Numbers only, never data or style: a board of the full byte budget
+     * parent_id, x, y, w, h, created_by, created_at of every live item but
+     * connectors, ORDER BY id (the last two decide what private writing
+     * covers). Never data or style: a board of the full byte budget
      * costs no more than one of empty notes.
      *
      * @return list<array<string, mixed>>
      */
     public function sketchBoxes(int $board): array {
         return $this->rows(
-            'SELECT id, type, parent_id, x, y, w, h FROM *PREFIX*knorke_items WHERE board_id = ? AND deleted = 0 AND type <> ? ORDER BY id',
+            'SELECT id, type, parent_id, x, y, w, h, created_by, created_at FROM *PREFIX*knorke_items WHERE board_id = ? AND deleted = 0 AND type <> ? ORDER BY id',
             [$board, 'connector'], [self::INT, self::STR],
         );
     }

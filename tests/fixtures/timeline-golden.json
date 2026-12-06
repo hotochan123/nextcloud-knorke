@@ -1,0 +1,312 @@
+{
+	"checks": [
+		{
+			"name": "week",
+			"tl": {
+				"start": "2026-11-02",
+				"unit": "week"
+			},
+			"ok": true
+		},
+		{
+			"name": "day",
+			"tl": {
+				"start": "2026-11-02",
+				"unit": "day"
+			},
+			"ok": true
+		},
+		{
+			"name": "month",
+			"tl": {
+				"start": "2026-11-02",
+				"unit": "month"
+			},
+			"ok": true
+		},
+		{
+			"name": "leap day 2028-02-29",
+			"tl": {
+				"start": "2028-02-29",
+				"unit": "week"
+			},
+			"ok": true
+		},
+		{
+			"name": "first day 1900-01-01",
+			"tl": {
+				"start": "1900-01-01",
+				"unit": "week"
+			},
+			"ok": true
+		},
+		{
+			"name": "last day 2199-12-31",
+			"tl": {
+				"start": "2199-12-31",
+				"unit": "week"
+			},
+			"ok": true
+		},
+		{
+			"name": "2026-02-30",
+			"tl": {
+				"start": "2026-02-30",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "2027-02-29",
+			"tl": {
+				"start": "2027-02-29",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "1899-12-31",
+			"tl": {
+				"start": "1899-12-31",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "2200-01-01",
+			"tl": {
+				"start": "2200-01-01",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "2026-1-2",
+			"tl": {
+				"start": "2026-1-2",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "2026-13-01",
+			"tl": {
+				"start": "2026-13-01",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "start with time",
+			"tl": {
+				"start": "2026-11-02T00:00",
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "start as number",
+			"tl": {
+				"start": 20261102,
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "start missing",
+			"tl": {
+				"unit": "week"
+			},
+			"ok": false
+		},
+		{
+			"name": "unit year",
+			"tl": {
+				"start": "2026-11-02",
+				"unit": "year"
+			},
+			"ok": false
+		},
+		{
+			"name": "unit Week",
+			"tl": {
+				"start": "2026-11-02",
+				"unit": "Week"
+			},
+			"ok": false
+		},
+		{
+			"name": "unit missing",
+			"tl": {
+				"start": "2026-11-02"
+			},
+			"ok": false
+		},
+		{
+			"name": "extra key",
+			"tl": {
+				"start": "2026-11-02",
+				"unit": "week",
+				"x": 1
+			},
+			"ok": false
+		},
+		{
+			"name": "a list",
+			"tl": [
+				"2026-11-02",
+				"week"
+			],
+			"ok": false
+		},
+		{
+			"name": "a string",
+			"tl": "2026-11-02",
+			"ok": false
+		}
+	],
+	"frames": [
+		{
+			"name": "timeline",
+			"data": {
+				"title": "Plan",
+				"lanes": {
+					"l00000001": {
+						"o": "i0",
+						"h": 100,
+						"t": "Design"
+					},
+					"l00000002": {
+						"o": "i1",
+						"h": 100,
+						"t": "Build"
+					}
+				},
+				"tl": {
+					"start": "2026-11-02",
+					"unit": "week"
+				}
+			},
+			"ok": true
+		},
+		{
+			"name": "no tl",
+			"data": {
+				"title": "Plan",
+				"lanes": {
+					"l00000001": {
+						"o": "i0",
+						"h": 100,
+						"t": "Design"
+					},
+					"l00000002": {
+						"o": "i1",
+						"h": 100,
+						"t": "Build"
+					}
+				}
+			},
+			"ok": true
+		},
+		{
+			"name": "tl null",
+			"data": {
+				"lanes": {
+					"l00000001": {
+						"o": "i0",
+						"h": 100,
+						"t": "Design"
+					},
+					"l00000002": {
+						"o": "i1",
+						"h": 100,
+						"t": "Build"
+					}
+				},
+				"tl": null
+			},
+			"ok": true
+		},
+		{
+			"name": "tl without lanes",
+			"data": {
+				"title": "Plan",
+				"tl": {
+					"start": "2026-11-02",
+					"unit": "week"
+				}
+			},
+			"ok": false
+		},
+		{
+			"name": "tl with cols",
+			"data": {
+				"lanes": {
+					"l00000001": {
+						"o": "i0",
+						"h": 100,
+						"t": "Design"
+					},
+					"l00000002": {
+						"o": "i1",
+						"h": 100,
+						"t": "Build"
+					}
+				},
+				"tl": {
+					"start": "2026-11-02",
+					"unit": "week"
+				},
+				"cols": {
+					"c00000001": {
+						"o": "i0",
+						"w": 200
+					}
+				}
+			},
+			"ok": false
+		},
+		{
+			"name": "tl with lane groups",
+			"data": {
+				"lanes": {
+					"l00000001": {
+						"o": "i0",
+						"h": 100,
+						"g": "g00000001"
+					}
+				},
+				"lgroups": {
+					"g00000001": "G"
+				},
+				"tl": {
+					"start": "2026-11-02",
+					"unit": "week"
+				}
+			},
+			"ok": false
+		},
+		{
+			"name": "tl invalid",
+			"data": {
+				"lanes": {
+					"l00000001": {
+						"o": "i0",
+						"h": 100,
+						"t": "Design"
+					},
+					"l00000002": {
+						"o": "i1",
+						"h": 100,
+						"t": "Build"
+					}
+				},
+				"tl": {
+					"start": "2026-11-02",
+					"unit": "year"
+				}
+			},
+			"ok": false
+		}
+	]
+}

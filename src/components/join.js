@@ -96,12 +96,17 @@ export function guestJoinOutcome(e) {
 /**
  * Signed-in user opening /join/{token} (App.vue). 'password': the link has a
  * password (403 password_required/password_wrong or the lock-out): the
- * account password dialog (LinkPasswordDialog) takes over.
+ * account password dialog (LinkPasswordDialog) takes over. (Security audit,
+ * info item "auto-join") 'confirm': 409 join_confirm of the preview, the
+ * account confirms before it joins (joinConfirmInfo).
  *
  * @param {unknown} e error of POST /api/v1/links/{token}/join
- * @return {'revoked'|'disabled'|'expired'|'invalid'|'limited'|'password'|'error'} join state
+ * @return {'revoked'|'disabled'|'expired'|'invalid'|'limited'|'password'|'confirm'|'error'} join state
  */
 export function accountJoinState(e) {
+	if (e instanceof HttpError && e.status === 409 && e.code === 'join_confirm') {
+		return 'confirm'
+	}
 	if (e instanceof HttpError && e.status === 403 && (e.code === 'password_required' || e.code === 'password_wrong')) {
 		return 'password'
 	}
@@ -124,6 +129,20 @@ export function accountJoinState(e) {
 		return 'limited'
 	}
 	return 'error'
+}
+
+/**
+ * (Security audit, info item "auto-join") The board of a 409 join_confirm.
+ *
+ * @param {unknown} e error of the preview join
+ * @return {{title: string, owner: string}} title and the owner's display name ('' when missing)
+ */
+export function joinConfirmInfo(e) {
+	const b = e instanceof HttpError ? e.body : null
+	return {
+		title: typeof b?.title === 'string' ? b.title : '',
+		owner: typeof b?.owner === 'string' ? b.owner : '',
+	}
 }
 
 /**

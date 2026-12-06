@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Knorke\BackgroundJob;
 
 use OCA\Knorke\Service\Compactor;
+use OCA\Knorke\Service\HistoryStore;
 use OCA\Knorke\Service\OrphanReconciler;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -29,6 +30,9 @@ use Psr\Log\LoggerInterface;
  * missing at least 20 h after it was first found missing is treated like
  * the deletion listeners do. occ knorke:compact never runs
  * this part (ED-14). A failure there is logged, never thrown.
+ *
+ * Factory job 287: then the board history clean-up (HistoryStore::pruneAll:
+ * automatic states past their keeping time, the folders of deleted boards).
  */
 class CleanupJob extends TimedJob {
     public function __construct(
@@ -36,6 +40,8 @@ class CleanupJob extends TimedJob {
         private Compactor $compactor,
         private OrphanReconciler $orphans,
         private LoggerInterface $logger,
+        // job 287: the board history clean-up (null in tests)
+        private ?HistoryStore $history = null,
     ) {
         parent::__construct($time);
         $this->setInterval(24 * 60 * 60);
@@ -56,6 +62,11 @@ class CleanupJob extends TimedJob {
             $this->orphans->daily($nowMs);
         } catch (\Throwable $e) {
             $this->logger->error('Knorke: the daily orphan reconciliation failed', ['exception' => $e, 'app' => 'knorke']);
+        }
+        try {
+            $this->history?->pruneAll($nowMs);
+        } catch (\Throwable $e) {
+            $this->logger->error('Knorke: the daily board history clean-up failed', ['exception' => $e, 'app' => 'knorke']);
         }
         return $result;
     }

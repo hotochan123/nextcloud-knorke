@@ -562,9 +562,12 @@ import { labelBox } from '../model/connectors.js'
 import { rotatedBBox } from '../model/geometry.js'
 import { expandGroups, groupOf, heldGroup, isOneGroup, movableIds, wholeGroups } from '../model/groups.js'
 import {
-	COL_GROUP_SIZE, LANE_PAD, LANE_TITLE_MAX, LANE_TITLE_SIZE, colBands, colGroupH, colRuns, colTop, hasCols, hasLanes, headWidth, laneBands,
+	COL_GROUP_SIZE, LANE_PAD, LANE_TITLE_MAX, LANE_TITLE_SIZE, colBands, colGroupH, colRuns, colTop, hasCols, hasLanes, headWidth, isTimeline, laneBands,
 	laneGroupW, laneHeadW, laneRuns, namePath,
 } from '../model/lanes.js'
+import { axisOf, snapBox } from '../model/timelineFrame.js'
+import { chronoHandle, isChrono, snapDrag } from '../model/chronoFrame.js'
+import { localToday as chToday, refX, xOf } from '../model/chrono.js'
 import { isLocked } from '../model/locks.js'
 import {
 	INK_ERASER_COARSE_PX, INK_ERASER_PX, INK_TOLERANCE_PX, MARKER_OPACITY, PEN_COLORS, PEN_DEFAULTS, PEN_TOOL_KINDS, PEN_WIDTHS,
@@ -575,10 +578,10 @@ import { tagMap } from '../model/tags.js'
 import { getPath } from '../model/paths.js'
 import { ENUMS, canBeChildOf, fieldValue, isBindable, textPathOf, typeInfo } from '../model/registry.js'
 import { plusPlan } from '../model/plus.js'
-import { hasLabel, isTextless, symbolLabelBox } from '../model/shapes.js'
+import { hasLabel, isTextless, labelShiftOf, symbolLabelBox } from '../model/shapes.js'
 import { onImageReady } from './imageCache.js'
 import { placeablePicture } from '../model/shapeImage.js'
-import { isUnfilledShape, labelReach, shapeLabelOf } from '../model/SceneModel.js'
+import { isUnfilledShape, labelReachSides, shapeLabelOf } from '../model/SceneModel.js'
 import {
 	TABLE_CELL_MAX, TABLE_FONT_SIZE, TABLE_PAD, cellBox, cellPath, estimateCellHeight, firstCell, hasCell, isHeadCell, neighbourCell,
 	stepCell,
@@ -588,6 +591,7 @@ import {
 	MM_BADGE_GAP, MM_BADGE_H, MM_BADGE_ORG_GAP, MM_CARD_BAND, MM_DOT_R, MM_GAP_X, MM_GAP_Y, MM_ORG_GAP_X, MM_ORG_GAP_Y, MM_TEXT_MAX, clearPlus, drawnShape, dropTarget, estimateNodeSize, isBoxLayout,
 	mindTree, mindmapLayout, nodeAtLayout, nodeText, nodesOf, placeNode, previewMindmap, stepFocus, textPath as nodeTextPath, visibleAncestor,
 } from '../model/mindmap.js'
+import { frameParentFor } from '../model/nesting.js'
 import { noteFontSize } from '../model/text.js'
 import { FRAME_TOOL_KINDS, NOTE_TOOL_TYPES, TOOL_IDS } from '../model/tools.js'
 import { ANCHORS, gapFrame, getCursor, handlesFor, selectionFrame, shownHandles } from '../model/transform.js'
@@ -826,7 +830,8 @@ const PLUS_SIDE_OF = Object.freeze({ 'plus-t': 't', 'plus-r': 'r', 'plus-b': 'b'
 /**
  * (job 211) The box of the label editor of a symbol, BPMN event or gateway
  * in world units, turned with the shape around its centre: wrapW wide,
- * centred, SYMBOL_LABEL_GAP below the box, as high as the lines of value
+ * centred, SYMBOL_LABEL_GAP below the box (job 365: or on its data.labelSide,
+ * beside the box from the label's near edge), as high as the lines of value
  * (one at least).
  *
  * @param {object} it the shape
@@ -838,10 +843,17 @@ const PLUS_SIDE_OF = Object.freeze({ 'plus-t': 't', 'plus-r': 'r', 'plus-b': 'b'
 function labelEditorBox(it, a, value) {
 	const k = fieldValue(it, 'data.kind')
 	const fs = fieldValue(it, 'style.fontSize')
-	const l = symbolLabelBox(k, value, fs, a.w, a.h) ?? symbolLabelBox(k, 'x', fs, a.w, a.h)
+	const side = fieldValue(it, 'data.labelSide')
+	const shift = fieldValue(it, 'data.labelShift')
+	const l = symbolLabelBox(k, value, fs, a.w, a.h, side, shift) ?? symbolLabelBox(k, 'x', fs, a.w, a.h, side, shift)
 	const r = (a.r || 0) * Math.PI / 180
+	// (job 365) beside the box the editor grows away from it: from the label's near edge
+	// (job 367) below or above slid right: from its left edge, slid left: from its right edge
+	const s = side === 'right' || side === 'left' ? 0 : labelShiftOf(side, shift, l.w)
+	const lx = side === 'right' || s > 0 ? l.x + l.wrapW / 2 : side === 'left' || s < 0 ? l.x + l.w - l.wrapW / 2 : l.x + l.w / 2
+	const ox = lx - a.w / 2
 	const oy = l.y + l.h / 2 - a.h / 2
-	return { cx: a.x + a.w / 2 - oy * Math.sin(r), cy: a.y + a.h / 2 + oy * Math.cos(r), w: l.wrapW, h: l.h, fs: l.fs }
+	return { cx: a.x + a.w / 2 + ox * Math.cos(r) - oy * Math.sin(r), cy: a.y + a.h / 2 + ox * Math.sin(r) + oy * Math.cos(r), w: l.wrapW, h: l.h, fs: l.fs }
 }
 
 /**
@@ -1189,6 +1201,8 @@ export class SceneManager {
 	#grid = false
 	/** (job 271) the item of the board search frame (setSearchHit), or null */
 	#searchHit = null
+	/** (job 360) the marks of "Check diagram" (setCheckMarks) */
+	#checkMarks = null
 	/** drags and resizes snap to the shown grid (M2, R12; off: the grid is only shown) */
 	#gridSnap = true
 	/** (job 154) what the mouse wheel does without Ctrl/⌘: one of WHEEL_STAGES */
@@ -1335,6 +1349,7 @@ export class SceneManager {
 		this.#renderer.mount(w, h)
 		if (this.#grid) this.#renderer.setGrid(true)
 		if (this.#searchHit !== null) this.#renderer.setSearchHit(this.#searchHit)
+		if (this.#checkMarks !== null) this.#renderer.setCheckMarks(this.#checkMarks)
 		// (job 231) the own selection in the theme's primary color; the look of a pen or a finger on a coarse pointer
 		let primary = ''
 		try {
@@ -2101,6 +2116,22 @@ export class SceneManager {
 		if (this.#mounted && !this.#destroyed) this.#renderer.setSearchHit(this.#searchHit)
 	}
 
+	/**
+	 * (Job 360) The marks of "Check diagram" (renderer setCheckMarks), only
+	 * on this screen; null removes them. Also before mount().
+	 *
+	 * @param {{id: string, grade: string}[]|null} list the marks
+	 */
+	setCheckMarks(list) {
+		this.#checkMarks = Array.isArray(list) && list.length > 0 ? list.map(({ id, grade }) => ({ id, grade })) : null
+		if (this.#mounted && !this.#destroyed) this.#renderer.setCheckMarks(this.#checkMarks)
+	}
+
+	/** @return {string[]} (job 360) the items a check mark is shown at */
+	getCheckMarks() {
+		return this.#mounted && !this.#destroyed ? this.#renderer.checkMarks() : []
+	}
+
 	/** @return {string|null} (job 271) the item of the search frame (null: none, or its item is gone) */
 	getSearchHit() {
 		return this.#searchHit !== null && this.#model.has(this.#searchHit) ? this.#searchHit : null
@@ -2634,6 +2665,53 @@ export class SceneManager {
 	// ---------------------------------------------------------------- stats
 
 	/**
+	 * (Job 509) stats().chronos: every chronology as {id, unit, scale, start, ref, lineY (world), today (x of its line
+	 * relative to the frame, null off the line), events, periods (their counts)}.
+	 *
+	 * @return {Array<object>}
+	 */
+	#chronoStats() {
+		const out = []
+		const today = chToday()
+		for (const id of this.#model.ids()) {
+			const it = this.#model.get(id)
+			const a = isChrono(it) ? this.#model.abs(id) : null
+			if (!a) continue
+			const ch = it.data.ch
+			const tx = xOf(ch, today, a.w, today)
+			let events = 0
+			let periods = 0
+			for (const cid of this.#model.childrenOf(id) ?? []) {
+				const k = this.#model.get(cid)?.data?.kind
+				if (k === 'chEvent') events++
+				else if (k === 'chPeriod') periods++
+			}
+			// (job 513) fw: the width of the future area (0: none), refX: x of the reference from the left edge
+			const rx = refX(ch, a.w)
+			out.push({ id, unit: ch.unit, scale: ch.scale, start: ch.start, ref: ch.ref ?? null, lineY: a.y + a.h / 2, today: tx >= 0 && tx <= a.w ? tx : null, events, periods, fw: a.w - rx, refX: rx })
+		}
+		return out
+	}
+
+	/**
+	 * (Job 291) stats().timelines: every timeline as {id, start, unit, x0 (world x of unit 0), units (a cut last
+	 * one as a fraction), today (x of its line relative to the frame, null off the axis)}.
+	 *
+	 * @return {Array<object>}
+	 */
+	#timelineStats() {
+		const out = []
+		for (const id of this.#model.ids()) {
+			const it = this.#model.get(id)
+			const a = isTimeline(it) ? this.#model.abs(id) : null
+			if (!a) continue
+			const ax = axisOf(it, a)
+			out.push({ id, start: it.data.tl.start, unit: it.data.tl.unit, x0: ax.x0, units: ax.units, today: ax.today })
+		}
+		return out
+	}
+
+	/**
 	 * voteState (SPEC-M1 §6.3, §6.7 __knorke.scene().voteState, R16): null
 	 * without a SceneVoteState, else {scope, markVotable, live, rings, badges,
 	 * totals, outline}, counted from what is DRAWN as of the last frame:
@@ -2742,6 +2820,10 @@ export class SceneManager {
 			tables: this.#mounted && !this.#destroyed ? this.#structure.tableStats() : [],
 			// job 199
 			lanes: this.#mounted && !this.#destroyed ? this.#structure.laneStats() : [],
+			// job 291
+			timelines: this.#mounted && !this.#destroyed ? this.#timelineStats() : [],
+			// job 509
+			chronos: this.#mounted && !this.#destroyed ? this.#chronoStats() : [],
 			// job 188
 			notePreview: this.#take !== null ? { id: this.#take.id, x: this.#take.x, y: this.#take.y, w: this.#take.w, h: this.#take.h } : null,
 			// job 195
@@ -4140,9 +4222,23 @@ export class SceneManager {
 		d.pending = false
 		// the pointer's shift snaps to the candidates (lines and equal gaps), at OBJECT_SNAP_PX of the
 		// live scale, and with the grid shown and gridSnap on to it where no item snaps; Ctrl/⌘ drags free
-		const s = d.ctrl
+		let s = d.ctrl
 			? { dx: d.tx, dy: d.ty, guides: [], gaps: [], gapLen: { x: null, y: null } }
 			: snapMoveDetail(d.box0, d.tx, d.ty, d.snap, OBJECT_SNAP_PX / this.#liveCam().scale, this.#grid && this.#gridSnap ? gridSnapStep(this.#liveCam().scale) : 0)
+		// (job 291) one bar or milestone over the rows of a timeline: x on its units, y as snapped above
+		const one = d.top.length === 1 && d.box0 !== null ? this.#model.get(d.top[0]) : null
+		if (one && !d.ctrl && !(this.#model.abs(d.top[0])?.r)) {
+			const b0 = d.box0
+			const sx = snapBox(this.#model, one, { x: b0.x + d.tx, y: b0.y + s.dy, w: b0.w, h: b0.h }, d.all)
+			if (sx !== null) {
+				s = { ...s, dx: sx - b0.x, guides: s.guides.filter((g) => g.axis !== 'x'), gaps: s.gaps.filter((g) => g.axis !== 'x'), gapLen: { ...s.gapLen, x: null } }
+			}
+			// (job 509) one event or period of a chronology: along its line only, on the rounded date
+			const cs = sx === null ? snapDrag(this.#model, one, { x: b0.x + d.tx, y: b0.y, w: b0.w, h: b0.h }) : null
+			if (cs !== null) {
+				s = { dx: cs.x - b0.x, dy: 0, guides: [], gaps: [], gapLen: { x: null, y: null } }
+			}
+		}
 		const ddx = s.dx - d.dx
 		const ddy = s.dy - d.dy
 		if (ddx !== 0 || ddy !== 0) {
@@ -4177,7 +4273,9 @@ export class SceneManager {
 		if (d.lead === null || d.leadGroup === false) return null
 		const it = this.#model.get(d.lead)
 		const a = d.leadGroup ? this.#model.boundsOf(d.leadGroup) : this.#model.abs(d.lead)
-		if (!it || !a || typeInfo(it.t).container) return null
+		if (!it || !a) return null
+		// (job 290) a frame: the topmost frame that holds its whole box (moveItems' rule)
+		if (typeInfo(it.t).container) return d.leadGroup ? null : frameParentFor(this.#model, a, d.lead, d.all)
 		const c = this.#model.topContainerAt(a.x + a.w / 2, a.y + a.h / 2, d.all)
 		return c !== null && canBeChildOf(it.t, this.#model.get(c).t) ? c : null
 	}
@@ -4400,6 +4498,10 @@ export class SceneManager {
 					const band = one !== null ? this.#reactBandOf(one, scale) : 0
 					const gf = gapFrame(frame, scale, { below: band })
 					const list = locked ? [] : handlesFor(gf, types, scale)
+						// (job 291) a timeline has no left handles: its axis stays under its bars
+						.filter((h) => !(one !== null && (h.name === 'tl' || h.name === 'bl') && isTimeline(this.#model.get(one))))
+						// (job 509) a chronology: only the end that grows (even: right, logarithmic: left); an event none
+						.filter((h) => one === null || chronoHandle(this.#model, this.#model.get(one), h.name))
 					// one note, shape or text item, locked too: the four "+" handles (drag = connect, §6.3);
 					// (job 173) never on a table; (job 211) the bottom one below a label (#plusBelow);
 					// (job 231) on the drawn frame, and a text item's sides l/r take the place of plus-l/plus-r
@@ -5671,13 +5773,16 @@ export class SceneManager {
 	 * @param {string} id item id
 	 * @param {number} band (job 172) the band of its reaction row (world units)
 	 * @param {number} scale camera scale
-	 * @return {number} how much further the bottom "+" of id stands (world units): the band, (job 211)
+	 * @return {{t: number, r: number, b: number, l: number}} how much further each "+" of id stands
+	 *   (world units; job 365: per side, the one of the side its label stands on): the bottom one the band, (job 211)
 	 *   or below the label of a symbol, BPMN event or gateway, so a click on the label never hits it;
 	 *   (job 231) with the points on the frame it keeps a finger's hit radius (HANDLE_TOUCH_PX) clear of the label
 	 */
 	#plusBelow(id, band, scale) {
-		const reach = labelReach(this.#model.get(id), this.#model.abs(id))
-		return Math.max(band, reach > 0 ? reach + HANDLE_TOUCH_PX / (scale > 0 ? scale : 1) : 0)
+		// (job 365) the label may stand above or beside the box: the "+" of that side goes beyond it
+		const reach = labelReachSides(this.#model.get(id), this.#model.abs(id))
+		const clear = (v) => (v > 0 ? v + HANDLE_TOUCH_PX / (scale > 0 ? scale : 1) : 0)
+		return { t: clear(reach.t), r: clear(reach.r), b: Math.max(band, clear(reach.b)), l: clear(reach.l) }
 	}
 
 	/**

@@ -9,6 +9,7 @@ namespace OCA\Knorke\Tests\Unit;
 
 use OCA\Knorke\Exception\HttpError;
 use OCA\Knorke\Service\Access;
+use OCA\Knorke\Service\FastCache;
 use OCA\Knorke\Service\Role;
 use OCA\Knorke\Tests\Support\AccessHarness;
 use PHPUnit\Framework\TestCase;
@@ -171,8 +172,8 @@ final class AccessTest extends TestCase {
         [$a, $tok, $exp, $row] = $this->h->access->joinGuest($link, '  Gina  ', null, '10.0.0.9');
         $linkId = $this->h->boards->activeLinkOf($b)['id'];
         $snapIp = 'knorke-snapip-' . $b . ' 300 60 10.0.0.9';
-        $this->assertSame(['knorke-guest-' . $b . '-' . $linkId . ' 300 600 10.0.0.9', $snapIp], $this->h->limiterCalls,
-            'guest budget per board AND link (T11), then (stage 4) the (board, IP) snapshot throttle');
+        $this->assertSame(1, $this->h->mem->get($this->h->guestNewKey($b, $linkId, '10.0.0.9')), 'guest budget per board AND link (T11)');
+        $this->assertSame([$snapIp], $this->h->limiterCalls, 'then (stage 4) the (board, IP) snapshot throttle');
         $this->assertSame('Gina', $a->principal->displayName);
         $this->assertSame($this->h->time + 30 * 24 * 3600, $exp);
         $this->assertSame($b, $row['id']);
@@ -188,7 +189,7 @@ final class AccessTest extends TestCase {
         [$a2] = $this->h->access->joinGuest($link, 'Gina 2', $tok, '10.0.0.9');
         $this->assertSame('g:' . $gid, $a2->principal->id);
         $this->assertSame($a->principal->pid, $a2->principal->pid, 'pid stable across re-join');
-        $this->assertSame(['knorke-snap-' . $gid . ' 30 60 10.0.0.9', $snapIp], array_slice($this->h->limiterCalls, 2));
+        $this->assertSame(['knorke-snap-' . $gid . ' 30 60 10.0.0.9', $snapIp], array_slice($this->h->limiterCalls, 1));
 
         // Rotated link (lg differs): the identity survives with the new link.
         $this->h->boards->revokeLinks($b, 1);
@@ -202,8 +203,8 @@ final class AccessTest extends TestCase {
         $other = $this->h->boards->addBoard('bob');
         [$a4] = $this->h->access->joinGuest($new, 'Gina', $this->h->token($other, 1, 'edit', $gid), '10.0.0.9');
         $this->assertNotSame('g:' . $gid, $a4->principal->id);
-        $guestBudgets = array_values(array_filter($this->h->limiterCalls, static fn (string $c): bool => str_starts_with($c, 'knorke-guest-')));
-        $this->assertCount(2, $guestBudgets, 'the guest budget only for the two new identities');
+        $newLinkId = $this->h->boards->activeLinkOf($b)['id'];
+        $this->assertSame(1, $this->h->mem->get($this->h->guestNewKey($b, $newLinkId, '10.0.0.9')), 'the re-joins spend no guest budget, the new identity does');
         $this->assertCount(4, array_keys($this->h->limiterCalls, $snapIp, true), 'every join counts in knorke-snapip-<board>');
     }
 
@@ -220,8 +221,39 @@ final class AccessTest extends TestCase {
         $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest('Nn3dEf6hIj9kLm2nOp5qRs8t', 'Gina', null, 'ip'));
         // A blocked address still reaches existing links.
         $this->assertSame('Gina', $this->h->access->joinGuest($link, 'Gina', null, 'ip')[0]->principal->displayName);
-        $this->h->limiterMax = 0;
+        $this->h->fillGuestBudget($b, $this->h->boards->activeLinkOf($b)['id'], 'ip');
         $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($link, 'New', null, 'ip'));
+    }
+
+    public function testGuestBudgetIsASlidingWindow(): void {
+        $b = $this->h->boards->addBoard('alice');
+        $link = $this->h->link($b);
+        $linkId = $this->h->boards->activeLinkOf($b)['id'];
+        $this->h->time = intdiv($this->h->time, Access::GUEST_NEW_WINDOW) * Access::GUEST_NEW_WINDOW;
+        // A full last window counts fully at the start of the next one…
+        $this->h->mem->set($this->h->guestNewKey($b, $linkId, '10.0.0.9', -1), Access::GUEST_NEW_LIMIT, 1260);
+        $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($link, 'New', null, '10.0.0.9'));
+        $this->assertSame(0, $this->h->mem->get($this->h->guestNewKey($b, $linkId, '10.0.0.9')), 'refused, not counted');
+        // …and half of it in the middle: 150 new identities fit.
+        $this->h->time += Access::GUEST_NEW_WINDOW / 2;
+        for ($i = 0; $i < 150; $i++) {
+            $this->h->access->joinGuest($link, 'G' . $i, null, '10.0.0.9');
+        }
+        $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($link, 'One more', null, '10.0.0.9'));
+        $this->assertSame('Other', $this->h->access->joinGuest($link, 'Other', null, '10.0.1.9')[0]->principal->displayName, 'another network has its own budget');
+    }
+
+    public function testGuestBudgetWithoutRedisIsTheLimiter(): void {
+        $this->h->mem->available = false;
+        // FastCache decides availability once, in its constructor.
+        (new \ReflectionProperty(Access::class, 'cache'))->setValue($this->h->access, new FastCache($this->h->mem->factory(), $this->h->epoch->epoch()));
+        $b = $this->h->boards->addBoard('alice');
+        $link = $this->h->link($b);
+        $linkId = $this->h->boards->activeLinkOf($b)['id'];
+        $this->h->access->joinGuest($link, 'Gina', null, '10.0.0.9');
+        $this->assertSame('knorke-guest-' . $b . '-' . $linkId . ' 300 600 10.0.0.9', $this->h->limiterCalls[0]);
+        $this->h->limiterFull = ['knorke-guest-' . $b . '-' . $linkId];
+        $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($link, 'New', null, '10.0.0.9'));
     }
 
     public function testGuestBudgetIsPerLink(): void {
@@ -229,17 +261,18 @@ final class AccessTest extends TestCase {
         // outlast a rotation; the new link starts with a fresh budget.
         $b = $this->h->boards->addBoard('alice');
         $old = $this->h->link($b);
-        $oldKey = 'knorke-guest-' . $b . '-' . $this->h->boards->activeLinkOf($b)['id'];
-        $this->h->limiterFull = [$oldKey];
+        $oldId = $this->h->boards->activeLinkOf($b)['id'];
+        $this->h->fillGuestBudget($b, $oldId, '10.0.0.9');
         $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($old, 'New', null, '10.0.0.9'));
+        $this->assertSame(Access::GUEST_NEW_LIMIT, $this->h->mem->get($this->h->guestNewKey($b, $oldId, '10.0.0.9')), 'a refused join is not counted');
         $this->h->boards->revokeLinks($b, 1);
         $this->h->boards->lockBoard($b, true, 'edit', 1);
         $new = $this->h->link($b, null, 'Zz3dEf6hIj9kLm2nOp5qRs8t');
-        $newKey = 'knorke-guest-' . $b . '-' . $this->h->boards->activeLinkOf($b)['id'];
-        $this->assertNotSame($oldKey, $newKey);
-        $this->assertSame('New', $this->h->access->joinGuest($new, 'New', null, '10.0.0.9')[0]->principal->displayName, 'the old key is full, the new one is not');
-        $this->assertSame([$newKey . ' 300 600 10.0.0.9', 'knorke-snapip-' . $b . ' 300 60 10.0.0.9'], array_slice($this->h->limiterCalls, -2));
-        $this->h->limiterFull[] = $newKey;
+        $newId = $this->h->boards->activeLinkOf($b)['id'];
+        $this->assertNotSame($oldId, $newId);
+        $this->assertSame('New', $this->h->access->joinGuest($new, 'New', null, '10.0.0.9')[0]->principal->displayName, 'the old budget is full, the new one is not');
+        $this->assertSame(1, $this->h->mem->get($this->h->guestNewKey($b, $newId, '10.0.0.9')));
+        $this->h->fillGuestBudget($b, $newId, '10.0.0.9');
         $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($new, 'Other', null, '10.0.0.9'));
     }
 
@@ -321,15 +354,16 @@ final class AccessTest extends TestCase {
         // counting. ILimiter budgets: retryMs = ceil(period · 1000 / limit).
         $b = $this->h->boards->addBoard('alice');
         $link = $this->h->link($b);
-        $guestKey = 'knorke-guest-' . $b . '-' . $this->h->boards->activeLinkOf($b)['id'];
+        $linkId = $this->h->boards->activeLinkOf($b)['id'];
         $snapIp = 'knorke-snapip-' . $b;
 
         // New identity, guest budget used up → rate_limited, no snapshot budget touched.
-        $this->h->limiterFull = [$guestKey];
+        $this->h->fillGuestBudget($b, $linkId, '10.0.0.9');
         $this->expectHttp(429, 'rate_limited', fn () => $this->h->access->joinGuest($link, 'New', null, '10.0.0.9'));
-        $this->assertSame([$guestKey . ' 300 600 10.0.0.9'], $this->h->limiterCalls);
+        $this->assertSame([], $this->h->limiterCalls);
 
         // New identity, (board, IP) used up → slow_down {retryMs: 200}.
+        $this->h->mem->remove($this->h->guestNewKey($b, $linkId, '10.0.0.9'));
         $this->h->limiterCalls = [];
         $this->h->limiterFull = [$snapIp];
         try {
@@ -338,7 +372,7 @@ final class AccessTest extends TestCase {
         } catch (HttpError $e) {
             $this->assertSame([429, 'slow_down', ['retryMs' => 200], 1], [$e->status, $e->error, $e->extra, $e->retryAfterSeconds()]);
         }
-        $this->assertSame([$guestKey . ' 300 600 10.0.0.9', $snapIp . ' 300 60 10.0.0.9'], $this->h->limiterCalls);
+        $this->assertSame([$snapIp . ' 300 60 10.0.0.9'], $this->h->limiterCalls);
 
         // Returning gid (also with an EXPIRED token), its budget used up →
         // slow_down {retryMs: 2000}; neither the guest budget nor (board, IP) counts.

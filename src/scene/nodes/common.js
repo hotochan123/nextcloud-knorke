@@ -29,17 +29,22 @@ export const SHAPE_BASE = Object.freeze({ listening: false, perfectDrawEnabled: 
  */
 export function place(entry, a) {
 	const root = entry.root
-	if (a.r) {
-		root.setAttrs({ x: a.x + a.w / 2, y: a.y + a.h / 2, offsetX: a.w / 2, offsetY: a.h / 2, rotation: a.r })
-		if (entry.transforms !== 'all') {
-			root.transformsEnabled('all')
-			entry.transforms = 'all'
-		}
-	} else {
-		root.setAttrs({ x: a.x, y: a.y, offsetX: 0, offsetY: 0, rotation: 0 })
-		if (entry.transforms !== 'position') {
-			root.transformsEnabled('position')
-			entry.transforms = 'position'
+	const t = a.r ? 'all' : 'position'
+	const attrs = a.r
+		? { x: a.x + a.w / 2, y: a.y + a.h / 2, offsetX: a.w / 2, offsetY: a.h / 2, rotation: a.r }
+		: { x: a.x, y: a.y, offsetX: 0, offsetY: 0, rotation: 0 }
+	root.setAttrs(attrs)
+	if (entry.transforms !== t) {
+		root.transformsEnabled(t)
+		entry.transforms = t
+	}
+	// job 363: the label group (drawn above every item by the renderer) lies where the root lies
+	const labels = entry.labels
+	if (labels) {
+		labels.setAttrs(attrs)
+		if (entry.labelTransforms !== t) {
+			labels.transformsEnabled(t)
+			entry.labelTransforms = t
 		}
 	}
 }

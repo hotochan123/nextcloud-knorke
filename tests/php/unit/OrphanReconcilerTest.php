@@ -237,6 +237,10 @@ final class OrphanReconcilerTest extends TestCase {
             $this->h->shareRows->add($this->id['K'], 'user', sprintf('gone%04d', $i), 'view');
             $this->h->deletedUsers[] = sprintf('gone%04d', $i);
         }
+        // Enough living accounts that 1008 missing ones are no mass disappearance.
+        for ($i = 0; $i < 4100; $i++) {
+            $this->h->shareRows->add($this->id['K'], 'user', sprintf('live%04d', $i), 'view');
+        }
         // 1009 orphan ids (dave, gone0000–gone1004, mem, owen; ghostgrp): the memo takes 1000.
         $this->assertSame(1000, $this->r->daily(self::T0)['candidates']);
         $memo = json_decode($this->app['orphan_candidates'], true);
@@ -249,6 +253,51 @@ final class OrphanReconcilerTest extends TestCase {
         $this->assertSame([1000, 0, 9], [$r['reconciled'], $r['failed'], $r['candidates']],
             'the 1000 remembered ones go; the 9 that waited (gone0999–gone1004, mem, owen, ghostgrp) are remembered now');
         $this->assertSame(self::T0 + OrphanReconciler::GRACE_MS, json_decode($this->app['orphan_candidates'], true)['g:ghostgrp']);
+    }
+
+    public function testDailyHoldsAKindThatGoesMissingAtOnce(): void {
+        // An LDAP group base DN changed: 12 more groups vanish, 13 of 14 known groups are missing.
+        for ($i = 0; $i < 12; $i++) {
+            $this->h->shareRows->add($this->id['G'], 'group', sprintf('lost%02d', $i), 'view');
+        }
+        $before = $this->state();
+        $this->assertSame(['reconciled' => 0, 'failed' => 0, 'candidates' => 3], $this->r->daily(self::T0), 'only the three accounts are remembered');
+        $this->assertSame(['u:dave' => self::T0, 'u:mem' => self::T0, 'u:owen' => self::T0], json_decode($this->app['orphan_candidates'], true));
+        $this->assertCount(1, array_filter($this->h->warnings, static fn (string $w): bool => str_contains($w, '13 of 14 groups')));
+        $r = $this->r->daily(self::T0 + OrphanReconciler::GRACE_MS);
+        $this->assertSame([3, 0], [$r['reconciled'], $r['failed']], 'the accounts go as usual');
+        $this->assertSame(count($before['shares']) - 1, count($this->state()['shares']), 'only dave\'s user share is gone, every group share stays');
+        $this->assertContains($this->id['G'] . ':group:ghostgrp', $this->state()['shares']);
+    }
+
+    public function testAHeldKindKeepsItsRememberedIds(): void {
+        $this->r->daily(self::T0);
+        $this->assertArrayHasKey('g:ghostgrp', json_decode($this->app['orphan_candidates'], true));
+        for ($i = 0; $i < 12; $i++) {
+            $this->h->shareRows->add($this->id['G'], 'group', sprintf('lost%02d', $i), 'view');
+        }
+        $this->r->daily(self::T0 + OrphanReconciler::GRACE_MS);
+        $this->assertContains($this->id['G'] . ':group:ghostgrp', $this->state()['shares'], 'due, but held');
+        $this->assertSame(self::T0, json_decode($this->app['orphan_candidates'], true)['g:ghostgrp'], 'and still remembered with its first time');
+        // The backend is fixed: the twelve exist again, ghostgrp is really gone and goes at once.
+        foreach (range(0, 11) as $i) {
+            $this->h->groups[sprintf('lost%02d', $i)] = [];
+        }
+        $this->r->daily(self::T0 + OrphanReconciler::GRACE_MS + 1);
+        $this->assertNotContains($this->id['G'] . ':group:ghostgrp', $this->state()['shares']);
+    }
+
+    public function testFewMissingIdsAreNoMassDisappearance(): void {
+        // 10 more missing accounts (13 in all) but they are not more than a fifth of all known ones.
+        for ($i = 0; $i < 60; $i++) {
+            $this->h->shareRows->add($this->id['K'], 'user', sprintf('live%02d', $i), 'view');
+        }
+        for ($i = 0; $i < 10; $i++) {
+            $this->h->shareRows->add($this->id['K'], 'user', sprintf('gone%02d', $i), 'view');
+            $this->h->deletedUsers[] = sprintf('gone%02d', $i);
+        }
+        $this->assertSame(14, $this->r->daily(self::T0)['candidates']);
+        $this->assertSame([], array_filter($this->h->warnings, static fn (string $w): bool => str_contains($w, 'missing at once')));
     }
 
     public function testAFailingIdIsReportedAndStaysInTheMemo(): void {

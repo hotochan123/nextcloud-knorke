@@ -244,7 +244,7 @@ test('AK6 the preview: n boxes and n − 1 lines, markup stays text, labels are 
 	assert.equal(diagramMessage('ai_answer'), 'The AI answer could not be used. Try again.')
 	assert.equal(diagramMessage('ai_too_much'), 'The request is too long (at most 1000 characters).')
 	// the window: no HTML from the AI, Esc closes, the texts as SVG text
-	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8')
+	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8') + readFileSync(new URL('../../../src/components/FlowPreview.vue', import.meta.url), 'utf8') // job 361: the preview's SVG in its own component
 	assert.doesNotMatch(vue, /v-html|innerHTML/)
 	assert.match(vue, /@keydown\.esc\.stop\.prevent="\$emit\('close'\)"/)
 	assert.match(vue, /fill="#191b1d">\{\{ b\.label \}\}<\/text>/)

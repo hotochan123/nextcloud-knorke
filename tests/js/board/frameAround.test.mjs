@@ -71,7 +71,7 @@ test('AK2 one note is enough; one member of a group brings the whole group', () 
 	assert.deepEqual(r.ops.slice(1).map((o) => o.id).sort(), [A, B].sort())
 })
 
-test('AK3 every item in frame F: not blocked, the items leave F for N, N lies above F, unselected children of F stay in F', () => {
+test('AK3 every item in frame F: not blocked, (job 290) N lies in F, the items move into N, so do unselected children of F completely inside N', () => {
 	const m = new FakeModel([
 		frame(F, { x: 1000, y: 0, w: 1400, h: 800, z: 'i5' }),
 		sticky(C, { x: 100, y: 100, parent: F, z: 'i1' }), sticky(D, { x: 400, y: 100, parent: F, z: 'i2' }),
@@ -80,17 +80,18 @@ test('AK3 every item in frame F: not blocked, the items leave F for N, N lies ab
 	const r = frameAround(m, [C, D], () => NEW)
 	assert.equal(r.blocked, null)
 	const put = r.ops[0]
-	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h, put.p.parent], [1060, 60, 580, 280, null])
-	assert.ok(put.p.z > 'i5', 'above F, so it shows')
+	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h, put.p.parent], [60, 60, 580, 280, F])
+	assert.ok(put.p.z > 'i5', 'above F')
 	assert.deepEqual(r.ops.slice(1), [
 		{ o: 'patch', id: C, p: { x: 40, y: 40, parent: NEW } },
 		{ o: 'patch', id: D, p: { x: 340, y: 40, parent: NEW } },
+		{ o: 'patch', id: E, p: { x: 90, y: 90, parent: NEW } },
 	])
 	assert.deepEqual(r.inverse.slice(0, 2), [
 		{ o: 'patch', id: C, p: { x: 100, y: 100, parent: F } },
 		{ o: 'patch', id: D, p: { x: 400, y: 100, parent: F } },
 	])
-	assert.ok(!r.ops.some((o) => o.id === E), 'E (not selected, in F) keeps F, as with a frame drawn by hand')
+	// E (not selected, in F, completely inside N) joins N, as with a frame drawn by hand in F
 })
 
 test('AK4 items of two frames, or inside and outside: blocked parent, no ops; a selected frame with its own children is not mixed', () => {
@@ -110,10 +111,11 @@ test('AK4 items of two frames, or inside and outside: blocked parent, no ops; a 
 	assert.deepEqual(frameAround(m, [H, C], () => NEW).ops, [])
 	assert.equal(frameAroundPlan(m, [H, D, A]).blocked, null, 'H, its own child D and A outside')
 	const r = frameAround(m, [F, C], () => NEW)
-	assert.ok(!r.ops.some((o) => o.id === C || o.id === F), 'C stays in F, F keeps parent null')
+	assert.ok(!r.ops.some((o) => o.id === C), 'C stays in F')
+	assert.equal(r.ops.find((o) => o.id === F)?.p.parent, NEW, 'job 290: F lies in N')
 })
 
-test('AK5 a selected frame: N goes right below the lowest selected frame (above the frame below it); the frames keep their children', () => {
+test('AK5 a selected frame: N goes right below the lowest selected frame (above the frame below it); (job 290) the frames lie in N with their children', () => {
 	const m = new FakeModel([
 		frame(H, { x: -5000, z: 'i2' }), frame(D, { x: 4000, z: 'i5' }), frame(F, { x: 0, z: 'i8' }), frame(E, { x: 1000, z: 'iz' }),
 		sticky(C, { x: 100, y: 100, parent: F, z: 'i1' }),
@@ -123,7 +125,7 @@ test('AK5 a selected frame: N goes right below the lowest selected frame (above 
 	const z = r.ops[0].p.z
 	assert.ok(z > 'i5' && z < 'i8', 'between D and F: ' + z)
 	assert.deepEqual([r.ops[0].p.x, r.ops[0].p.y, r.ops[0].p.w, r.ops[0].p.h], [-40, -40, 1880, 680])
-	assert.equal(r.ops.length, 1, 'no patch: frames do not lie in frames, C stays in F')
+	assert.deepEqual(r.ops.slice(1).map((o) => [o.id, o.p.parent]).sort(), [[E, NEW], [F, NEW]].sort(), 'job 290: E and F lie in N, C stays in F')
 	// the lowest frame of the board: z below it
 	const m2 = new FakeModel([frame(F, { z: 'i8' })])
 	const z2 = frameAround(m2, [F], () => NEW).ops[0].p.z

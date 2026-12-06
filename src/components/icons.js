@@ -73,6 +73,10 @@ export const ICON_SOURCE = Object.freeze({
 	chevronDown: 'phosphor:caret-down',
 	chevronRight: 'phosphor:caret-right',
 	check: 'phosphor:check',
+	// job 360: "Check diagram"
+	checkDiagram: 'phosphor:check-circle',
+	// job 361: the process text of a diagram
+	processText: 'phosphor:text-align-left',
 	lock: 'phosphor:lock',
 	unlock: 'phosphor:lock-open',
 	groupItems: 'phosphor:selection-plus',
@@ -141,6 +145,10 @@ export const ICON_SOURCE = Object.freeze({
 	sort: 'phosphor:funnel-simple',
 	notePad: 'picture',
 	lanes: 'picture',
+	// job 291: the frame tool's option Timeline
+	timeline: 'picture',
+	// job 509: the frame tool's option Chronology
+	chrono: 'picture',
 	chevronLeft: 'phosphor:caret-left',
 	keyboard: 'phosphor:keyboard',
 	legal: 'phosphor:scales',
@@ -173,6 +181,10 @@ const PICTURES = Object.freeze({
 	sparkle: 'M12 3C12.6 8.4 15.6 11.4 21 12C15.6 12.6 12.6 15.6 12 21C11.4 15.6 8.4 12.6 3 12C8.4 11.4 11.4 8.4 12 3Z',
 	notePad: 'M7 2.25H18A3.75 3.75 0 0 1 21.75 6V17a.75.75 0 0 1-1.5 0V6A2.25 2.25 0 0 0 18 3.75H7a.75.75 0 0 1 0-1.5ZM5 6.25H15A2.75 2.75 0 0 1 17.75 9V19A2.75 2.75 0 0 1 15 21.75H5A2.75 2.75 0 0 1 2.25 19V9A2.75 2.75 0 0 1 5 6.25ZM5 7.75A1.25 1.25 0 0 0 3.75 9V19A1.25 1.25 0 0 0 5 20.25H15A1.25 1.25 0 0 0 16.25 19V9A1.25 1.25 0 0 0 15 7.75H5Z',
 	lanes: 'M5 3.25H19A2.75 2.75 0 0 1 21.75 6V18A2.75 2.75 0 0 1 19 20.75H5A2.75 2.75 0 0 1 2.25 18V6A2.75 2.75 0 0 1 5 3.25ZM5 4.75A1.25 1.25 0 0 0 3.75 6V18A1.25 1.25 0 0 0 5 19.25H19A1.25 1.25 0 0 0 20.25 18V6A1.25 1.25 0 0 0 19 4.75H5ZM3 11.25H21a.75.75 0 0 1 0 1.5H3a.75.75 0 0 1 0-1.5ZM8.75 4V20a.75.75 0 0 1-1.5 0V4a.75.75 0 0 1 1.5 0Z',
+	// job 291: a frame with its axis and two bars
+	timeline: 'M5 3.25H19A2.75 2.75 0 0 1 21.75 6V18A2.75 2.75 0 0 1 19 20.75H5A2.75 2.75 0 0 1 2.25 18V6A2.75 2.75 0 0 1 5 3.25ZM5 4.75A1.25 1.25 0 0 0 3.75 6V18A1.25 1.25 0 0 0 5 19.25H19A1.25 1.25 0 0 0 20.25 18V6A1.25 1.25 0 0 0 19 4.75H5ZM3 7.75H21v1.5H3ZM6 11.25h7a.75.75 0 0 1 0 1.5H6a.75.75 0 0 1 0-1.5ZM10 15.25h8a.75.75 0 0 1 0 1.5h-8a.75.75 0 0 1 0-1.5Z',
+	// job 509: a frame with its line and two points with stems
+	chrono: 'M5 3.25H19A2.75 2.75 0 0 1 21.75 6V18A2.75 2.75 0 0 1 19 20.75H5A2.75 2.75 0 0 1 2.25 18V6A2.75 2.75 0 0 1 5 3.25ZM5 4.75A1.25 1.25 0 0 0 3.75 6V18A1.25 1.25 0 0 0 5 19.25H19A1.25 1.25 0 0 0 20.25 18V6A1.25 1.25 0 0 0 19 4.75H5ZM4 11.25H20v1.5H4ZM8.25 7h1.5v4.25h-1.5ZM14.25 12.75h1.5V17h-1.5Z',
 	routeStraight: 'M4.47 18.47l14-14a.75.75 0 0 1 1.06 1.06l-14 14a.75.75 0 0 1-1.06-1.06ZM5 17.9a1.1 1.1 0 0 1 0 2.2 1.1 1.1 0 0 1 0-2.2ZM19 3.9a1.1 1.1 0 0 1 0 2.2 1.1 1.1 0 0 1 0-2.2Z',
 	routeElbow: 'M4 5.25h7a.75.75 0 0 1 .75.75V17.25H20a.75.75 0 0 1 0 1.5H11a.75.75 0 0 1-.75-.75V6.75H4a.75.75 0 0 1 0-1.5Z',
 	routeCurved: 'M3.26 18.88l.34-2.12.99-1.77 1.47-1.32 1.77-.98 1.94-.76 2-.64 1.96-.64 1.8-.7 1.53-.85 1.16-1.04.75-1.32.29-1.86a.75.75 0 0 1 1.48.24L20.4 7.24l-.99 1.77-1.47 1.32-1.77.98-1.94.76-2 .64-1.96.64-1.8.7-1.53.85L5.78 15.94l-.75 1.32-.29 1.86a.75.75 0 0 1-1.48-.24Z',
@@ -236,7 +248,7 @@ export const OPTION_ICONS = Object.freeze({
 		triangleOpen: icons.capTriangleOpen,
 	}),
 	type: Object.freeze({ sticky: icons.sticky, pad: icons.notePad }),
-	frameKind: Object.freeze({ frame: icons.frame, lanes: icons.lanes }),
+	frameKind: Object.freeze({ frame: icons.frame, lanes: icons.lanes, timeline: icons.timeline, chrono: icons.chrono }),
 	// job 273: what the pen tool does, and its three widths (thin, medium, thick)
 	penKind: Object.freeze({ pen: icons.pen, marker: icons.marker, eraser: icons.eraser }),
 	width: Object.freeze([icons.widthThin, icons.widthMedium, icons.widthThick]),

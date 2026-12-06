@@ -141,6 +141,23 @@ export function debugApi(s) {
 		drawnText(id) {
 			return s.scene?.drawnText?.(id) ?? null
 		},
+		/**
+		 * (job 292) Whether note id is drawn from its picture; with on, notes as pictures
+		 * on or off first, drawn at once (E105 compares the static layer of both)
+		 */
+		notePicture(id, on) {
+			const r = s.scene?.renderer
+			if (!r) return null
+			if (on !== undefined) {
+				r.setNotePictures(on === true)
+				r.flushDraws()
+			}
+			return r.hasNotePicture(id)
+		},
+		/** (job 360) the items with a mark of "Check diagram" */
+		checkMarks() {
+			return s.scene?.getCheckMarks?.() ?? []
+		},
 		/** (job 271) the item the board search frames, or null */
 		searchHit() {
 			return s.scene?.getSearchHit?.() ?? null
@@ -172,6 +189,10 @@ export function debugApi(s) {
 		},
 		scene() {
 			return s.scene ? s.scene.stats() : null
+		},
+		// (job 290) the ids on the static layer, bottom first: frames in frames are drawn in tree order
+		staticOrder() {
+			return s.scene?.renderer && typeof s.scene.renderer.staticOrder === 'function' ? s.scene.renderer.staticOrder() : []
 		},
 		camera() {
 			return s.scene ? s.scene.getCamera() : null

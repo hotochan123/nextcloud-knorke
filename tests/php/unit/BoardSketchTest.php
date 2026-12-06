@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Knorke\Tests\Unit;
 
 use OCA\Knorke\Controller\BoardApiController;
+use OCA\Knorke\Db\BoardStore;
 use OCA\Knorke\Db\ItemStore;
 use OCA\Knorke\Service\BoardSketch;
 use OCA\Knorke\Service\TemplateStore;
@@ -102,6 +103,24 @@ final class BoardSketchTest extends TestCase {
         foreach (['Confidential', 'Secret', 'Hidden', 'deleted', 'aabbcc', '#00ff00', '#000000', '#ff0000'] as $word) {
             $this->assertStringNotContainsStringIgnoringCase($word, $json, 'no text, no colour of a frame, connector, tombstone or text');
         }
+    }
+
+    public function testPrivateWritingCoversTheColourOfNotes(): void {
+        $this->item('01F', 'frame', 0, 0, 1000, 500);
+        $this->item('01N', 'sticky', 100, 100, 200, 200, ['fill' => '#ff0000'], [], '01F');
+        $this->item('01M', 'sticky', 1200, 100, 200, 200, ['fill' => '#00ff00']);
+        $sketches = (new AccessHarness())->sketches(new ItemStore($this->db->connection()), new BoardStore($this->db->connection()));
+        $fills = fn (): array => array_column($sketches->ofBoard($this->board), 4);
+        $this->assertSame(['', '#00ff00', '#ff0000'], $fills(), 'frame first, equal areas by id; without private writing every note keeps its colour');
+
+        $meta = fn (array $priv) => $this->db->pdo->prepare('UPDATE oc_knorke_boards SET meta = ? WHERE id = ?')
+            ->execute([json_encode(['private' => $priv]), $this->board]);
+        $meta(['scope' => 'board', 'at' => 0, 'by' => 'Bob', 'seq' => 1]);
+        $this->assertSame(['', BoardSketch::FILL, BoardSketch::FILL], $fills(), 'on the board: no note shows its colour');
+        $meta(['scope' => 'frame', 'frame' => '01F', 'at' => 0, 'by' => 'Bob', 'seq' => 1]);
+        $this->assertSame(['', '#00ff00', BoardSketch::FILL], $fills(), 'in a frame: only its notes are covered');
+        $meta(['scope' => 'board', 'at' => 1, 'by' => 'Bob', 'seq' => 1]);
+        $this->assertSame(['', '#00ff00', '#ff0000'], $fills(), 'notes from before the start stay as they are');
     }
 
     public function testAk1EmptyBoardHasNoSketch(): void {

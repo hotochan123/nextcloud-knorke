@@ -196,3 +196,17 @@ test('round 2: the result of a task of this tab outside the view is brought into
 	assert.deepEqual(g.log.zoom, [], 'not started here: the camera stays')
 	assert.deepEqual(g.log.selected, [[card]])
 })
+
+test('job 371 AK3 a pure diagram gets no "Summarise" and does not start one; a diagram with a note keeps it', async () => {
+	const shp = (id, x, kind) => ({ id, t: 'shape', x, y: 0, w: 200, h: 120, r: 0, z: 'i' + x, parent: null, data: { kind, text: 's' + x }, style: {} })
+	const h = harness({ items: [shp(ID('A'), 0, 'bpmnStart'), shp(ID('B'), 300, 'bpmnTask'), note(ID('C'), 600)] })
+	await h.ai.load()
+	h.s.selection = [ID('A'), ID('B')]
+	assert.equal(h.ai.offer(all(h)).summarise, false, 'a pure diagram')
+	assert.equal(await h.ai.run('summarise'), false)
+	assert.equal(h.log.started.length, 0, 'route 60 not called')
+	h.s.selection = [ID('A'), ID('B'), ID('C')]
+	assert.equal(h.ai.offer(all(h)).summarise, true, 'a diagram with a note')
+	assert.equal(await h.ai.run('summarise'), true)
+	assert.equal(h.log.started[0].kind, 'summarise')
+})

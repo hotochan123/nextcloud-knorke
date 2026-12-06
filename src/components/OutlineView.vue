@@ -40,8 +40,11 @@
 			</p>
 			<section v-for="s in outline.sections"
 				:key="s.frame ?? ''"
-				class="knorke-outline__section">
-				<h3 class="knorke-outline__frame">
+				class="knorke-outline__section"
+				:class="{ 'knorke-outline__section--inner': s.depth > 0 }"
+				:style="s.depth > 0 ? { '--knorke-outline-depth': Math.min(s.depth, 4) } : null"
+				:data-knorke-outline-depth="s.depth">
+				<h3 class="knorke-outline__frame" :aria-level="Math.min(6, 3 + s.depth)">
 					<button v-if="s.frame !== null"
 						type="button"
 						class="knorke-outline__heading"

@@ -20,6 +20,11 @@ export const LAZY_AREAS = Object.freeze({
 	search: Object.freeze(['src/components/SearchPanel.vue', 'src/board/search.js']),
 	outline: Object.freeze(['src/components/OutlineView.vue', 'src/board/outline.js']),
 	// factory job 275: the moderators' dialogs (private writing, voting, timer)
-	moderate: Object.freeze(['src/components/PrivateWritingDialog.vue', 'src/components/VoteSetupDialog.vue', 'src/components/TimerDialog.vue']),
-	ai: Object.freeze(['src/components/AiDiagramDialog.vue', 'src/components/aiPreview.js', 'src/board/aiFlow.js']),
+	moderate: Object.freeze(['src/components/PrivateWritingDialog.vue', 'src/components/VoteSetupDialog.vue', 'src/components/TimerDialog.vue', 'src/components/HistoryDialog.vue', 'src/board/history.js', 'src/api/history.js']),
+	// factory job 360: "Check diagram" (also the preview of "Change with AI" uses its rules)
+	check: Object.freeze(['src/board/diagramCheck.js', 'src/components/CheckPanel.vue']),
+	// factory job 361: process text ⇔ diagram and its window
+	ptext: Object.freeze(['src/board/processText.js', 'src/board/filesSave.js', 'src/components/ProcessTextDialog.vue']),
+	// (job 361: with the two previews the process text window shares)
+	ai: Object.freeze(['src/components/AiDiagramDialog.vue', 'src/components/aiPreview.js', 'src/board/aiFlow.js', 'src/board/aiChange.js', 'src/components/AiChangeDialog.vue', 'src/components/FlowPreview.vue', 'src/components/ChangePreview.vue']),
 })
