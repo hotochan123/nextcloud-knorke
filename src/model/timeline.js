@@ -9,13 +9,23 @@
  * golden tests/fixtures/timeline-golden.json). The axis lies right of the
  * head column (x0) above the rows; unit i (any integer) spans x0 + i·TL_UNIT_W
  * to x0 + (i+1)·TL_UNIT_W. Its date: day start + i days, week start + 7i days,
- * month the 1st of the month start + i months. Calendar dates only, counted
- * in UTC (no time zone shift).
+ * month the 1st of the month start + i months, (job 524) quarter the 1st of
+ * the quarter of start + i quarters. Calendar dates only, counted in UTC (no
+ * time zone shift).
+ *
+ * Job 524 (design round 6, Z1): data.tl may carry v: 2, a project plan of
+ * the Z1 grid (head column TL_HEAD_W, axis TL_Z1_AXIS_H, rows TL_Z1_ROW_H;
+ * lanes.js). A plan without it keeps the grid of job 291, so no stored bar
+ * changes its dates.
  *
  * Bars and milestones are shapes of the kinds tlBar and tlMilestone; they
  * store no date: theirs is read off the axis (csvRows). This module imports
  * nothing of lanes.js (lanes.js imports checkTimeline from here).
  */
+import { DAY, localToday, parseChDate } from './chrono.js'
+
+// the one localToday is chrono.js'
+export { localToday }
 
 /** Width of one unit of the axis (world units). */
 export const TL_UNIT_W = 80
@@ -23,20 +33,23 @@ export const TL_UNIT_W = 80
 export const TL_AXIS_H = 56
 /** Height of a row of a new timeline. */
 export const TL_ROW_H = 100
+/** (Job 524) The Z1 grid (data.tl.v 2): head column, axis and a new row. */
+export const TL_HEAD_W = 176
+export const TL_Z1_AXIS_H = 64
+export const TL_Z1_ROW_H = 80
 /** Units of a new timeline made by a click; the least of a drawn one. */
 export const TL_UNITS_NEW = 12
 export const TL_UNITS_MIN = 4
 /** A new bar: its height and its length in units; a milestone's size. */
-export const TL_BAR_H = 40
+export const TL_BAR_H = 48
 export const TL_BAR_UNITS = 2
-export const TL_MS_SIZE = 32
-/** The units, in the order of the context bar. */
-export const TL_UNITS = Object.freeze(['day', 'week', 'month'])
+export const TL_MS_SIZE = 22
+/** The units, in the order of the context bar; (job 524) quarter. */
+export const TL_UNITS = Object.freeze(['day', 'week', 'month', 'quarter'])
 /** The shape kinds of a bar and a milestone. */
 export const TL_KINDS = Object.freeze(['tlBar', 'tlMilestone'])
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
-const DAY = 86400000
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 /**
@@ -58,6 +71,19 @@ export function dayOf(s) {
 }
 
 /**
+ * (Job 523) The start date typed into a timeline's field: any full date
+ * parseChDate reads ("2026-11-30", "30.11.2026", "30. Nov. 2026", "Nov 30,
+ * 2026") of the years 1900–2199.
+ *
+ * @param {unknown} text what was typed
+ * @return {string|null} "YYYY-MM-DD", null when it is none
+ */
+export function parseTlStart(text) {
+	const s = parseChDate(text)
+	return s !== null && dayOf(s) !== null ? s : null
+}
+
+/**
  * @param {number} n UTC day number
  * @return {string} "YYYY-MM-DD"
  */
@@ -75,8 +101,18 @@ export function isoOf(n) {
  */
 export function checkTimeline(tl) {
 	if (!isMap(tl)) return false
-	if (Object.keys(tl).some((k) => k !== 'start' && k !== 'unit')) return false
+	if (Object.keys(tl).some((k) => k !== 'start' && k !== 'unit' && k !== 'v')) return false
+	// (job 524) v: only the number 2, the Z1 grid
+	if (Object.prototype.hasOwnProperty.call(tl, 'v') && tl.v !== 2) return false
 	return dayOf(tl.start) !== null && TL_UNITS.includes(tl.unit)
+}
+
+/**
+ * @param {unknown} tl data.tl
+ * @return {boolean} (job 524) a plan of the Z1 grid (v 2)
+ */
+export function isZ1(tl) {
+	return isMap(tl) && tl.v === 2
 }
 
 /**
@@ -105,7 +141,16 @@ export function unitStartDay(tl, i) {
 	const s = dayOf(tl.start)
 	if (tl.unit === 'day') return s + i
 	if (tl.unit === 'week') return s + 7 * i
+	if (tl.unit === 'quarter') return monthFirst(3 * quarterIndex(s) + 3 * i)
 	return monthFirst(monthIndex(s) + i)
+}
+
+/**
+ * @param {number} n UTC day number
+ * @return {number} (job 524) quarters since the first quarter of 1970 of its quarter
+ */
+function quarterIndex(n) {
+	return Math.floor(monthIndex(n) / 3)
 }
 
 /**
@@ -136,21 +181,7 @@ export function unitLastDate(tl, i) {
 export function dayUnits(tl, day) {
 	const n = dayOf(day)
 	if (n === null) return null
-	const s = dayOf(tl.start)
-	if (tl.unit === 'day') return n - s + 0.5
-	if (tl.unit === 'week') return (n - s + 0.5) / 7
-	const m = monthIndex(n)
-	const first = monthFirst(m)
-	const len = monthFirst(m + 1) - first
-	return m - monthIndex(s) + (n - first + 0.5) / len
-}
-
-/**
- * @param {Date} [now] the moment
- * @return {string} the local calendar date of now ("YYYY-MM-DD")
- */
-export function localToday(now = new Date()) {
-	return String(now.getFullYear()).padStart(4, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+	return unitsAt(tl, n + 0.5)
 }
 
 /**
@@ -183,8 +214,9 @@ export function axisLabels(tl, count, lang = undefined) {
 		}
 	}
 	const lowF = tl.unit === 'day' ? fmt({ weekday: 'short', day: 'numeric' })
-		: tl.unit === 'week' ? fmt({ day: 'numeric', month: 'short' }) : fmt({ month: 'short' })
-	const highF = tl.unit === 'month' ? fmt({ year: 'numeric' }) : fmt({ month: 'short', year: 'numeric' })
+		: tl.unit === 'week' ? fmt({ day: 'numeric', month: 'short' })
+			: tl.unit === 'quarter' ? { format: (d) => 'Q' + (Math.floor(d.getUTCMonth() / 3) + 1) } : fmt({ month: 'short' })
+	const highF = tl.unit === 'month' || tl.unit === 'quarter' ? fmt({ year: 'numeric' }) : fmt({ month: 'short', year: 'numeric' })
 	const out = []
 	let last = null
 	for (let i = 0; i < n; i++) {
@@ -283,6 +315,11 @@ export function unitsAt(tl, d) {
 	const s = dayOf(tl.start)
 	if (tl.unit === 'day') return d - s
 	if (tl.unit === 'week') return (d - s) / 7
+	if (tl.unit === 'quarter') {
+		const k = quarterIndex(Math.floor(d))
+		const first = monthFirst(3 * k)
+		return k - quarterIndex(s) + (d - first) / (monthFirst(3 * k + 3) - first)
+	}
 	const m = monthIndex(Math.floor(d))
 	const first = monthFirst(m)
 	return m - monthIndex(s) + (d - first) / (monthFirst(m + 1) - first)
@@ -298,7 +335,11 @@ export function dayAt(tl, u) {
 	let d
 	if (tl.unit === 'day') d = s + u
 	else if (tl.unit === 'week') d = s + 7 * u
-	else {
+	else if (tl.unit === 'quarter') {
+		const k = quarterIndex(s) + Math.floor(u)
+		const first = monthFirst(3 * k)
+		d = first + (u - Math.floor(u)) * (monthFirst(3 * k + 3) - first)
+	} else {
 		const m = monthIndex(s) + Math.floor(u)
 		const first = monthFirst(m)
 		d = first + (u - Math.floor(u)) * (monthFirst(m + 1) - first)
@@ -330,6 +371,43 @@ export function barDates(tl, box, x0) {
 export function milestoneDate(tl, box, x0) {
 	const from = Math.floor(dayAt(tl, (box.x + box.w / 2 - x0) / TL_UNIT_W) + 1e-6)
 	return { from, date: isoOf(from) }
+}
+
+/**
+ * (Job 524, F4) The end a bar shows: on a week axis a Sunday as the Friday
+ * before (a work week fills up to Monday), unless that lies before its start.
+ *
+ * @param {{start: string, unit: string}} tl data.tl (checked)
+ * @param {string} start the bar's first day
+ * @param {string} end its last day (barDates)
+ * @return {string} the day shown as its end
+ */
+export function shownEnd(tl, start, end) {
+	const e = dayOf(end)
+	const s = dayOf(start)
+	if (tl?.unit !== 'week' || e === null || s === null) return end
+	// 1970-01-01 was a Thursday: (n + 3) mod 7 is 6 on a Sunday
+	return (((e + 3) % 7) + 7) % 7 === 6 && e - 2 >= s ? isoOf(e - 2) : end
+}
+
+/**
+ * (Job 593) The last day a bar gets from a typed end, the inverse of
+ * shownEnd: on a week axis a Friday or Saturday fills its week up to the
+ * Sunday when the bar then shows that week's Friday (the Friday is not
+ * before its start); any other day and any other unit stay.
+ *
+ * @param {{start: string, unit: string}} tl data.tl (checked)
+ * @param {number} start the bar's first day number
+ * @param {number} end the typed last day number
+ * @return {number} the last day number the bar gets
+ */
+export function typedEnd(tl, start, end) {
+	if (tl?.unit !== 'week' || !Number.isInteger(start) || !Number.isInteger(end)) return end
+	// 1970-01-01 was a Thursday: (n + 3) mod 7 is 4 on a Friday, 5 on a Saturday
+	const wd = (((end + 3) % 7) + 7) % 7
+	if (wd !== 4 && wd !== 5) return end
+	const sunday = end + 6 - wd
+	return sunday - 2 >= start ? sunday : end
 }
 
 const q2 = (v) => Math.round(v * 100) / 100

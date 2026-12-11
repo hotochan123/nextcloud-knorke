@@ -19,11 +19,16 @@
  *     after Esc "Show everything" keeps the notes below the notice and off
  *     the islands
  * (7) alice at 800 px: the islands do not overlap, the participants as "+n"
- * (8) a guest on a phone (390 × 844, finger): one island over the width,
+ * (8) a guest on a phone (390 × 844, finger; job 621: "Outline" and "Search"
+ *     are entries of "More", not buttons of the bar): one island over the width,
  *     title and subline "Guest · Open by link" are one target of 44 px that
  *     opens the privacy card, no "Share", no "Keyboard shortcuts" in "More"
  * (9) the owner on a phone: rename (title with subline) and the link icon
  *     are separate targets of 44 px; renaming keeps the island's height
+ * (job 613) on the phone a long title wraps to two lines and the island
+ *     keeps its 52 px, a short one stays on one line; one long word at
+ *     360 px does not push the page wide; the title's "…" comes from the
+ *     family 'Knorke Ellipsis'
  * Own board, no instance setting. Check labels start with exactly ONE owner
  * (SPEC-M1 §9.6): [C] the board in the browser, [D] a harness precondition.
  * Waiting polls from Node with until() (Nextcloud's CSP, ENTWICKLUNG trap
@@ -51,6 +56,31 @@ function look(page, sel) {
 		const cs = getComputedStyle(el)
 		return { x: r.x, y: r.y, w: r.width, h: r.height, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, cls: el.className }
 	}, sel)
+}
+
+/** (job 613) A title that needs two lines on a phone, and one long word. */
+const LONG = 'Workshop Strategie 2027 Kickoff'
+/** (job 621) The phone's bar has two buttons less: LONG fits on one line there, this one needs two. */
+const LONGER = 'Workshop Strategie 2027 Kickoff mit allen Teams'
+const WORD = 'W'.repeat(60)
+
+/** (job 613) The title's text in the left island: its box, font and the page's overflow (null when absent). */
+function titleLook(page) {
+	return page.evaluate((sel) => {
+		const isl = document.querySelector(sel)
+		const el = isl?.querySelector('.knorke-topbar__title-text')
+		if (!el) return null
+		const r = el.getBoundingClientRect()
+		const ir = isl.getBoundingClientRect()
+		return { text: el.textContent.trim(), w: r.width, h: r.height, inside: r.left >= ir.left && r.right <= ir.right && r.top >= ir.top && r.bottom <= ir.bottom, island: ir.height, font: getComputedStyle(el).fontFamily, over: document.documentElement.scrollWidth - window.innerWidth }
+	}, LEFT)
+}
+
+/** (job 613) Renames the board (API as alice) and waits until the page shows the title. */
+async function retitle(page, board, title) {
+	const r = await api('alice', 'PATCH', `/api/v1/boards/${board}`, { title })
+	if (r.status !== 200) throw new Error(`Titel ${board}: ${r.status} ${r.text.slice(0, 200)}`)
+	return until(async () => (await titleLook(page))?.text === title, { timeout: 20000 })
 }
 
 const near = (v, want, tol = TOL) => typeof v === 'number' && Math.abs(v - want) <= tol
@@ -241,6 +271,23 @@ export const E93 = {
 				await pg.locator('[data-knorke-action=privacy-close]').first().click()
 				await until(async () => !(await pg.locator('[data-knorke=privacy-info]').first().isVisible().catch(() => false)), { timeout: 3000 })
 			}
+			// job 613: a short title on one line, a long one on two, the island as high as before
+			const one = await titleLook(pg)
+			t.check(!!one && near(one.h, 16, 1) && near(one.island, 52), '[C] (8) ein kurzer Titel steht in einer Zeile, die Insel ist 52 px hoch', one)
+			t.must(await retitle(pg, B, LONG), '[D] Vorbedingung: der lange Titel ist beim Gast angekommen')
+			// job 621: without the list button and the magnifier this title fits on one line (two lines of 112 px before)
+			const wide = await titleLook(pg)
+			t.check(near(wide.h, 16, 1) && wide.w >= 190 && wide.inside && wide.over <= 0, '[C] (8) „Workshop Strategie 2027 Kickoff“ hat den Platz der zwei Knöpfe dazu (≥ 190 px, vorher 112) und steht in einer Zeile', wide)
+			t.must(await retitle(pg, B, LONGER), '[D] Vorbedingung: der längere Titel ist beim Gast angekommen')
+			const two = await titleLook(pg)
+			t.check(near(two.h, 32, 1) && two.w >= 190 && two.inside && near(two.island, 52) && two.over <= 0, '[C] (8) ein langer Titel steht in zwei Zeilen, die Insel bleibt 52 px hoch, die Seite läuft nicht über', two)
+			t.check(/^["']?Knorke Ellipsis/.test(two.font), '[C] (8) das „…“ des Titels kommt zuerst aus der Familie „Knorke Ellipsis“', two.font)
+			await pg.setViewportSize({ width: 360, height: 844 })
+			t.must(await retitle(pg, B, WORD), '[D] Vorbedingung: der Titel aus einem Wort ist beim Gast angekommen')
+			const word = await titleLook(pg)
+			t.check(near(word.h, 32, 1) && word.inside && near(word.island, 52) && word.over <= 0, '[C] (8) ein Titel aus einem langen Wort bricht auf 360 px um und bleibt in der Insel', word)
+			await pg.setViewportSize({ width: 390, height: 844 })
+			t.must(await retitle(pg, B, LONG), '[D] Vorbedingung: der lange Titel steht wieder da')
 			// round 3: title and subline are one finger target as high as the island's buttons
 			const badge = await look(pg, `${LEFT} [data-knorke-action=link-badge]`)
 			t.check(!!badge && badge.h >= 44 - TOL && badge.w >= 44 && /knorke-topbar__headbadge/.test(badge.cls), '[C] (8) Titel und Unterzeile sind ein Ziel von mindestens 44 px Höhe', badge)
@@ -251,7 +298,32 @@ export const E93 = {
 			t.must(await until(async () => (await menuHooks(pg)).includes('submenu:export'), { timeout: 5000 }), '[D] Vorbedingung: „More“ ist offen (Telefon)')
 			const hooks = await menuHooks(pg)
 			t.check(!hooks.includes('share') && !hooks.includes('keyboard-shortcuts'), '[C] (8) „More“ ohne „Share“ und ohne „Keyboard shortcuts“', hooks)
-			await pg.keyboard.press('Escape')
+			// job 621: "Outline" and "Search" left the phone's bar and are the first entries of "More"
+			t.check((await pg.locator(`${LEFT} [data-knorke-view], ${LEFT} [data-knorke-action=search]`).count()) === 0, '[C] (8) die Leiste des Telefons hat weder Listenknopf noch Lupe')
+			t.check(hooks[0] === 'outline' && hooks[1] === 'search' && hooks[2] === 'submenu:export', '[C] (8) „More“ beginnt mit „Outline“ und „Search on the board“', hooks)
+			const entry = (key) => pg.locator(`${MENUS} [data-knorke-action=${key}]`).first()
+			const more = async () => {
+				await pg.locator('[data-knorke-menu=overflow] button[aria-haspopup]').first().tap()
+				return until(async () => (await menuHooks(pg)).includes('search'), { timeout: 5000 })
+			}
+			const shown = (sel) => pg.locator(sel).first().isVisible().catch(() => false)
+			await entry('search').tap()
+			t.check(await until(() => shown('[data-knorke-search]'), { timeout: 5000 }), '[C] (8) ein Tipp auf „Search on the board“ öffnet die Suche')
+			t.check(await until(() => pg.evaluate(() => document.activeElement?.getAttribute('data-knorke-field') === 'search'), { timeout: 3000 }), '[C] (8) das Suchfeld hat den Fokus')
+			t.must(await more(), '[D] Vorbedingung: „More“ ist wieder offen (Suche offen)')
+			await entry('search').tap()
+			t.check(await until(async () => !(await shown('[data-knorke-search]')), { timeout: 5000 }), '[C] (8) derselbe Eintrag schließt die offene Suche')
+			t.must(await more(), '[D] Vorbedingung: „More“ ist wieder offen (Board)')
+			const label = async () => (await entry('outline').textContent()).replace(/\s+/g, ' ').trim()
+			const onBoard = await label()
+			t.check(onBoard === 'Outline', '[C] (8) der Eintrag heißt „Outline“, solange das Board zu sehen ist', onBoard)
+			await entry('outline').tap()
+			t.check(await until(() => shown('[data-knorke-outline]'), { timeout: 10000 }), '[C] (8) ein Tipp auf „Outline“ zeigt die Gliederung')
+			t.must(await more(), '[D] Vorbedingung: „More“ ist wieder offen (Gliederung)')
+			const inOutline = await label()
+			t.check(inOutline === 'Board', '[C] (8) in der Gliederung heißt der Eintrag „Board“', inOutline)
+			await entry('outline').tap()
+			t.check(await until(async () => !(await shown('[data-knorke-outline]')), { timeout: 5000 }), '[C] (8) „Board“ führt zurück zum Board')
 		} finally {
 			await world.drop(g)
 		}
@@ -262,6 +334,12 @@ export const E93 = {
 			await openBoard(o, B)
 			const po = o.page
 			t.must(await until(async () => !!(await look(po, `${LEFT} [data-knorke-action=link-badge]`)), { timeout: 10000 }), '[D] Vorbedingung: das Link-Icon steht da (Telefon, Besitzerin)')
+			// job 613: the board still has the long title; the owner's island keeps its height
+			t.must(await until(async () => (await titleLook(po))?.text === LONG, { timeout: 20000 }), '[D] Vorbedingung: die Besitzerin sieht den langen Titel')
+			const ownTitle = await titleLook(po)
+			t.check(near(ownTitle.island, 52) && ownTitle.h <= 32 + 1 && ownTitle.over <= 0, '[C] (9) mit langem Titel bleibt die Insel der Besitzerin 52 px hoch', ownTitle)
+			// job 621: without the list button and the magnifier the owner's title has room
+			t.check(ownTitle.w >= 100 && (await po.locator(`${LEFT} [data-knorke-view], ${LEFT} [data-knorke-action=search]`).count()) === 0, '[C] (9) der Titel der Besitzerin ist mindestens 100 px breit (vorher 16), die Leiste ohne Listenknopf und Lupe', ownTitle)
 			const rename = await look(po, '[data-knorke-action=rename-board]')
 			const icon = await look(po, `${LEFT} [data-knorke-action=link-badge]`)
 			t.check(!!rename && rename.h >= 44 - TOL && !!icon && icon.w >= 44 - TOL && icon.h >= 44 - TOL, '[C] (9) Umbenennen (Titel mit Unterzeile) und das Link-Icon sind je mindestens 44 px groß', { rename, icon })

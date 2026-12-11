@@ -22,6 +22,10 @@
  * - outline: (job 274) the board as an outline with board/outline.js.
  * - check: (job 360) "Check diagram" (board/diagramCheck.js), checkPanel its
  *   panel, one chunk.
+ * - insertGallery, startCard: (job 532) the gallery "Insert" and the start
+ *   card of a new project plan or chronology, one chunk.
+ * - timeView: (job 534) the views of a project plan and a chronology
+ *   (table, lanes, vertical, the sheet of an event) with model/timeViews.js.
  * - processText: (job 361) process text ⇔ diagram (board/processText.js,
  *   board/filesSave.js), processTextDialog its window, one chunk.
  * - privateDialog, voteDialog, timerDialog: (job 275) the moderators' dialogs
@@ -72,6 +76,11 @@ export const PARTS = Object.freeze({
 	// job 361: process text ⇔ diagram and its window
 	processText: () => import('../board/processText.js'),
 	processTextDialog: () => import('../components/ProcessTextDialog.vue'),
+	// job 532: the gallery "Insert" and the start card of a new project plan or chronology
+	insertGallery: () => import('../components/InsertGallery.vue'),
+	startCard: () => import('../components/StartCard.vue'),
+	// job 534: the views of a project plan and a chronology (table, lanes, vertical) and the sheet of an event
+	timeView: () => import('../components/TimeView.vue'),
 })
 
 /** @type {WeakMap<object, Map<string, Promise<object|null>>>} loaded (or loading) parts per loader table */

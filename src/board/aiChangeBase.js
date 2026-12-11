@@ -147,3 +147,28 @@ export function fingerprint(model, ids) {
 	}
 	return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
 }
+
+/**
+ * The message of a failed start or task.
+ *
+ * @param {string} code error code
+ * @param {object} [body] error body (max)
+ * @return {string|null} the toast, null for none
+ */
+export function aiMessage(code, body = {}) {
+	switch (code) {
+	case 'ai_limit': return t('knorke', 'You have used your {max} AI tasks for today.', { max: Number.isInteger(body?.max) ? body.max : 0 })
+	case 'ai_unavailable': return t('knorke', 'AI is not available on this board.')
+	case 'forbidden': return t('knorke', 'AI is not available on this board.')
+	case 'ai_empty': return t('knorke', 'There is no text the AI could work with.')
+	case 'ai_too_much': return t('knorke', 'Too much text for the AI. Select fewer items.')
+	case 'ai_answer': return t('knorke', 'The AI answer could not be used. Try again.')
+	// job 341: a locked part of the diagram
+	case 'ai_locked': return t('knorke', 'Unlock the items first.')
+	case 'ai_gone': return t('knorke', 'The items changed meanwhile, so the AI result was not placed.')
+	// job 275: summarise and cluster wait for the reveal of private writing
+	case 'private_on': return t('knorke', 'Not possible during private writing.')
+	case 'ai_cancelled': return null
+	default: return t('knorke', 'The AI could not finish. Try again later.')
+	}
+}

@@ -153,9 +153,9 @@ agents:
 - the documentation, including this README, and the translations.
 
 **Tool and models.** The agents run in Anthropic's Claude Code. The private
-development history up to this release has 931 commits (merges not
-counted), from 12 October 2026 to 5 December 2026. Each commit written by an agent carries a
-`Co-Authored-By` trailer naming the model: Claude Opus 5.5 (926 commits), Claude Opus 4.6 (3 commits) and Claude Sonnet 5.5 (1 commit). 1 commit without such a trailer came from people by hand (contributions through the public repository).
+development history up to this release has 1,166 commits (merges not
+counted), from 12 October 2026 to 11 December 2026. Each commit written by an agent carries a
+`Co-Authored-By` trailer naming the model: Claude Opus 5.5 (1,135 commits), Claude Fable 5.2 (22 commits), Claude Opus 4.6 (3 commits) and Claude Sonnet 5.5 (1 commit). 5 commits without such a trailer came from people by hand (contributions through the public repository).
 
 **How a change is made.** The maintainer decides what goes in, in question
 rounds with an agent. Each change then runs as one job of an automated

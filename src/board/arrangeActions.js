@@ -37,6 +37,7 @@ import { blocksOf, groupOf, movableIds } from '../model/groups.js'
 import { ulid } from '../model/ids.js'
 import { isLocked } from '../model/locks.js'
 import { liesInAny } from '../model/nesting.js'
+import { ownerOf } from '../model/objectItems.js'
 import { isCovered } from '../model/privateWriting.js'
 import { checkField, fieldValue, typeInfo, TYPES } from '../model/registry.js'
 import { LIGHT, shownColor } from '../model/tokens.js'
@@ -676,7 +677,8 @@ function shiftItem(model, id, a, dx, dy, exclude, out, snap = false) {
 	const absPos = { x: a.x + dx, y: a.y + dy }
 	// snapped (near): the parent stays, containerFor is not asked
 	// (job 290) a frame: the topmost frame that holds its whole new box
-	const parent = near ? oldParent : typeInfo(item.t).container
+	// (job 544) a bar, milestone, event or period keeps its project plan or chronology
+	const parent = near || ownerOf(model, id) !== null ? oldParent : typeInfo(item.t).container
 		? frameParentFor(model, { x: absPos.x, y: absPos.y, w: a.w, h: a.h }, id, exclude)
 		: containerFor(model, item.t, absPos.x + a.w / 2, absPos.y + a.h / 2, exclude)
 	const p = placement(model, absPos, parent)
@@ -714,7 +716,8 @@ function shiftBlock(model, block, hull, dx, dy, exclude, out, snap = false) {
 	if (near && !snap) {
 		return
 	}
-	const parent = near ? undefined : containerFor(model, model.get(block[0]).t, (hull[0] + hull[2]) / 2 + dx, (hull[1] + hull[3]) / 2 + dy, exclude)
+	// (job 544) a block with a bar, milestone, event or period in its object keeps every parent
+	const parent = near || block.some((id) => ownerOf(model, id) !== null) ? undefined : containerFor(model, model.get(block[0]).t, (hull[0] + hull[2]) / 2 + dx, (hull[1] + hull[3]) / 2 + dy, exclude)
 	for (const id of block) {
 		const item = model.get(id)
 		const a = model.abs(id)

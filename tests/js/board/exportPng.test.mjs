@@ -238,3 +238,19 @@ test('AK7 the plan carries the tab\'s vote state (own votes, totals, live) and t
 	assert.equal(job.plan.color, '#e5004d')
 	assert.deepEqual(job.plan.reactions.map((r) => [r.id, r.add, r.plan.pills.map((p) => [p.e, p.n, p.mine])]), [[N, false, [['1f44d', 1, false]]]])
 })
+
+test('job 588 AK4: the items named (the menu of views): that frame with what lies in it, whatever is selected; PNG, SVG and the PDF dialog', async () => {
+	const pdf = []
+	const h = await open({ me: { ...ALICE, role: 'view', mod: false } })
+	h.s.ui.onExportPdf = (x) => pdf.push(x)
+	assert.deepEqual(h.s.selection, [])
+	assert.equal(await h.s.exportPng([F]), true)
+	assert.deepEqual(jobs(h)[0].ids, [F, C], 'not the note beside it, not the whole board')
+	assert.equal(await h.s.exportPng(['nope']), false, 'gone meanwhile: nothing to save')
+	assert.equal(h.log.at(-1)[2], 'export-empty')
+	assert.equal(h.s.openPdfExport([F]), true)
+	assert.deepEqual(pdf.at(-1).scope, [F], 'the dialog hands the same items back to exportVector')
+	assert.equal(h.s.openPdfExport(['nope']), false)
+	await h.clock.advance(5000)
+	assert.deepEqual(h.ops(), [], 'no op')
+})

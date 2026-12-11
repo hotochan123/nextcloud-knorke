@@ -140,30 +140,34 @@ async function opsAfter(h, n) {
 	return h.tr.calls.slice(n).flatMap((b) => b.ops ?? [])
 }
 
-test('AK3: create by a click: three rows "Row 1"–"Row 3" of 100 below the axis, 12 weeks from this Monday; one undo step; the title editor', async () => {
+test('AK3 (job 524 AK3: the Z1 grid): create by a click: three rows "Row 1"–"Row 3" of 80 below the axis, 12 weeks from this Monday; one undo step; (job 532) titled "Project plan", no title editor (its start card opens instead)', async () => {
 	const h = await open({ items: [] })
 	cb(h).onIntent({ type: 'create', t: 'frame', at: { x: 600, y: 400 }, rect: null, timeline: true })
 	const ops = await opsAfter(h, 0)
 	assert.equal(ops.length, 1)
 	const put = ops[0]
-	assert.deepEqual([put.p.w, put.p.h], [48 + 12 * 80, 56 + 300])
-	assert.deepEqual([put.p.x, put.p.y], [600 - 504, 400 - 178], 'centred on the point')
-	assert.deepEqual(orderedLanes(put.p.data.lanes).map((l) => [l.h, l.t]), [[100, 'Row 1'], [100, 'Row 2'], [100, 'Row 3']])
-	assert.deepEqual(put.p.data.tl, { start: localMonday(), unit: 'week' })
+	assert.deepEqual([put.p.w, put.p.h], [176 + 12 * 80, 64 + 240])
+	assert.deepEqual([put.p.x, put.p.y], [600 - 568, 400 - 152], 'centred on the point')
+	assert.deepEqual(orderedLanes(put.p.data.lanes).map((l) => [l.h, l.t]), [[80, 'Row 1'], [80, 'Row 2'], [80, 'Row 3']])
+	assert.deepEqual(put.p.data.tl, { start: localMonday(), unit: 'week', v: 2 })
+	assert.equal(put.p.style.fill, '#ffffff')
 	assert.equal(h.s.undoStack.done.length, 1)
 	assert.deepEqual(h.s.selection, [put.id])
-	assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', put.id, {}])
+	// job 532: the start card instead of the title editor, and the name as the title
+	assert.equal(put.p.data.title, 'Project plan')
+	assert.equal(h.scene.callsOf('openTextEditor').length, 0)
 })
 
 test('AK3: create by a drag: whole units (at least 4), at least LANE_MIN_H per row', async () => {
 	const h = await open({ items: [] })
 	cb(h).onIntent({ type: 'create', t: 'frame', at: { x: 0, y: 0 }, rect: { x: 0, y: 0, w: 500, h: 100 }, timeline: true })
 	const put = (await opsAfter(h, 0)).find((o) => o.o === 'put')
-	assert.deepEqual([put.p.w, put.p.h], [48 + 6 * 80, 56 + 180])
+	// (job 524) the Z1 grid: head 176, axis 64
+	assert.deepEqual([put.p.w, put.p.h], [176 + 4 * 80, 64 + 180])
 	assert.deepEqual(orderedLanes(put.p.data.lanes).map((l) => l.h), [60, 60, 60])
 	cb(h).onIntent({ type: 'create', t: 'frame', at: { x: 0, y: 0 }, rect: { x: 2000, y: 0, w: 100, h: 900 }, timeline: true })
 	const small = (await opsAfter(h, 0)).filter((o) => o.o === 'put').at(-1)
-	assert.equal(small.p.w, 48 + 4 * 80)
+	assert.equal(small.p.w, 176 + 4 * 80)
 	assert.equal(small.p.h, 900)
 })
 
@@ -179,7 +183,8 @@ test('AK3: "Add bar" and "Add milestone" on the row and unit under W; selected, 
 	assert.equal(put.t, 'shape')
 	assert.equal(put.p.data.kind, 'tlBar')
 	assert.equal(put.p.parent, F)
-	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [48 + 160, 156 + 30, 160, 40])
+	// (job 524) a new bar 48 high, a milestone 22
+	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [48 + 160, 156 + 26, 160, 48])
 	assert.equal(put.p.style.align, 'left')
 	assert.deepEqual(h.s.selection, [put.id])
 	assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', put.id, {}])
@@ -189,7 +194,7 @@ test('AK3: "Add bar" and "Add milestone" on the row and unit under W; selected, 
 	h.s.menuAction('tl-milestone')
 	const ms = (await opsAfter(h, 0)).filter((o) => o.o === 'put').at(-1)
 	assert.equal(ms.p.data.kind, 'tlMilestone')
-	assert.deepEqual([ms.p.x, ms.p.y, ms.p.w, ms.p.h], [48 + 40 - 16, 56 + 50 - 16, 32, 32])
+	assert.deepEqual([ms.p.x, ms.p.y, ms.p.w, ms.p.h], [48 + 40 - 11, 56 + 50 - 11, 22, 22])
 	assert.equal(h.s.undoStack.done.length, 2)
 	h.s.undo()
 	await opsAfter(h, 0)
@@ -256,22 +261,22 @@ test('AK3: a locked timeline\'s menu has only tl-csv; columns and groups are ref
 	assert.deepEqual(live(h).data.tl, { start: '2026-11-02', unit: 'week' }, 'the axis stays')
 })
 
-test('AK3: "Export as CSV": "<title> - Timeline.csv" with one line per bar; never an op', async () => {
+test('AK3: "Export as CSV": (job 532) "<title> - Project plan.csv" with one line per bar; never an op', async () => {
 	const h = await open({ items: [timeline(), bar(1, 48, 86, 'Design'), bar(2, 128, 186, 'Build')] })
 	const n = h.tr.calls.length
 	h.s.select([F])
 	h.s.openMenu({ type: 'contextMenu', id: F, at: [100, 100], cell: L1 })
 	h.s.menuAction('tl-csv')
 	assert.equal(h.files.length, 1)
-	assert.equal(h.files[0][0], 'Q1_ _Plan_ - Timeline.csv')
-	assert.equal(h.files[0][1], '﻿Row,Text,Start date,End date\r\nDesign,Design,2026-11-02,2026-11-15\r\nBuild,Build,2026-11-09,2026-11-22\r\n')
+	assert.equal(h.files[0][0], 'Q1_ _Plan_ - Project plan.csv')
+	assert.equal(h.files[0][1], '﻿Row,Text,Start date,End date,Progress\r\nDesign,Design,2026-11-02,2026-11-13,\r\nBuild,Build,2026-11-09,2026-11-20,\r\n')
 	assert.deepEqual(await opsAfter(h, n), [])
 })
 
 test('round 3: the bar\'s timeline section follows the axis: after setTimeline, after undo, after another person\'s change', async () => {
 	const h = await open()
 	h.s.select([F])
-	assert.deepEqual(h.sels.at(-1).timeline, { id: F, start: '2026-11-02', unit: 'week', locked: false })
+	assert.deepEqual(h.sels.at(-1).timeline, { id: F, start: '2026-11-02', unit: 'week', locked: false, old: true, msMode: false }, 'job 561: old, a plan of the old grid')
 	h.s.setTimeline(F, 'unit', 'day')
 	assert.equal(h.sels.at(-1).timeline.unit, 'day', 'at once')
 	await opsAfter(h, 0)
@@ -366,4 +371,28 @@ test('job 324 AK3/AK4: bars out of range never block the axis: clamped in one co
 	await opsAfter(ok, 0)
 	assert.deepEqual(ok.infos, [], 'nothing clamped: no notice')
 	assert.ok(![one, h, ok].some((x) => x.infos.some((i) => Array.isArray(i) && i[1] === 'tl-range')), 'tl-range never')
+})
+
+test('job 524 AK7: "Across all rows" of a milestone: a patch of data.allRows on and off, one undo step each; not when locked or outside a plan', async () => {
+	const ms = (n, o = {}) => ({ id: ID('M' + n), t: 'shape', x: 300, y: 120, w: 22, h: 22, r: 0, z: 'm' + n, parent: F, data: { kind: 'tlMilestone', text: 'Go' }, style: {}, group: null, lock: null, ...o })
+	const h = await open({ items: [timeline(), ms(1), ms(2, { lock: { by: 'x', at: 1 } }), ms(3, { parent: null, x: 2000 })] })
+	h.s.select([ID('M1')])
+	assert.deepEqual(h.sels.at(-1).tlMs, { id: ID('M1'), allRows: false, locked: false, date: '2026-11-25' })
+	assert.equal(h.s.milestoneAllRows(ID('M1')), true)
+	assert.deepEqual((await opsAfter(h, 0)).at(-1), { o: 'patch', id: ID('M1'), p: { 'data.allRows': 'on' } })
+	assert.equal(live(h, ID('M1')).data.allRows, 'on')
+	assert.equal(h.sels.at(-1).tlMs.allRows, true)
+	assert.equal(h.s.milestoneAllRows(ID('M1')), true)
+	await opsAfter(h, 0)
+	assert.equal(live(h, ID('M1')).data.allRows, 'off')
+	assert.equal(h.s.undoStack.done.length, 2)
+	h.s.undo()
+	await opsAfter(h, 0)
+	assert.equal(live(h, ID('M1')).data.allRows, 'on')
+	h.s.undo()
+	await opsAfter(h, 0)
+	assert.equal(live(h, ID('M1')).data.allRows ?? null, null, 'as it was')
+	assert.equal(h.s.milestoneAllRows(ID('M2')), false, 'locked')
+	assert.equal(h.s.milestoneAllRows(ID('M3')), false, 'outside a plan')
+	assert.equal(h.s.milestoneAllRows(F), false, 'not a milestone')
 })

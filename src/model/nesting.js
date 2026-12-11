@@ -81,7 +81,8 @@ export function frameMayLieIn(model, id, p, height = heightOf(model, id)) {
 		return false
 	}
 	const it = model.get(p)
-	if (!canBeChildOf('frame', it.t) || (it.data?.lanes !== undefined && it.data?.lanes !== null)) {
+	// (job 544) never in a frame with lanes (a project plan too), nor in a chronology (data.ch)
+	if (!canBeChildOf('frame', it.t) || (it.data?.lanes !== undefined && it.data?.lanes !== null) || (it.data?.ch !== undefined && it.data?.ch !== null)) {
 		return false
 	}
 	const seen = new Set([p])

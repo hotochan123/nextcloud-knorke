@@ -260,6 +260,9 @@ export class GestureController {
 	 * @param {(pointerId:number, p:{x:number, y:number}) => boolean} [opts.longPress] a pending first finger was
 	 *   held still for LONG_PRESS_MS (p = its pointerdown point, container px): true when the input controller
 	 *   takes it (none: no hold timer, a finger held still stays pending, as with an answer false)
+	 * @param {(pointerId:number, p:{x:number, y:number}) => boolean} [opts.longPressView] (job 588) the same
+	 *   question in view-only mode, where longPress is never asked: true when the scene takes the finger (the
+	 *   menu of a project plan or chronology; no pan, no tap)
 	 * @param {(pointerId:number, p:{x:number, y:number}) => boolean} [opts.claimDrag] (job 163) a pending first
 	 *   finger moved beyond TAP_SLOP_PX (p = its pointerdown point, container px), asked once before its pan
 	 *   starts: true when the input controller takes it (no pan, no onTouchPan, no tap; none: it pans)
@@ -292,6 +295,7 @@ export class GestureController {
 			deferPan: () => 0,
 			beforeStart: noop,
 			longPress: null,
+			longPressView: null,
 			claimDrag: null,
 			onTouchPan: noop,
 			now: () => performance.now(),
@@ -620,14 +624,20 @@ export class GestureController {
 		this.#armHold(this.#pendingTouch)
 	}
 
+	/** @return {Function|null} who a hold asks now: longPress, (job 588) in view-only mode longPressView */
+	#holdAsk() {
+		const f = this.#o.viewOnly() ? this.#o.longPressView : this.#o.longPress
+		return typeof f === 'function' ? f : null
+	}
+
 	/**
-	 * Starts the hold timer of a pending first finger (not view-only, longPress given).
+	 * Starts the hold timer of a pending first finger (longPress given; (job 588) view-only: longPressView).
 	 *
 	 * @param {{id:number, x:number, y:number}} pt the pending touch
 	 */
 	#armHold(pt) {
 		this.#clearHold()
-		if (typeof this.#o.longPress !== 'function' || this.#o.viewOnly()) return
+		if (this.#holdAsk() === null) return
 		this.#holdTimer = this.#o.setTimer(() => {
 			this.#holdTimer = null
 			this.#hold(pt)
@@ -642,13 +652,15 @@ export class GestureController {
 
 	/**
 	 * The hold timer ran out: a finger that is still the pending one is offered
-	 * to the input controller once; when it takes it, it counts as claimed.
+	 * to the input controller once ((job 588) in view-only mode to the scene);
+	 * when it takes it, it counts as claimed.
 	 *
 	 * @param {{id:number, x:number, y:number}} pt the pending touch the timer was started for
 	 */
 	#hold(pt) {
-		if (this.#pendingTouch !== pt || this.#o.viewOnly()) return
-		if (this.#o.longPress(pt.id, { x: pt.x, y: pt.y }) !== true) return
+		const ask = this.#holdAsk()
+		if (this.#pendingTouch !== pt || ask === null) return
+		if (ask(pt.id, { x: pt.x, y: pt.y }) !== true) return
 		this.#pendingTouch = null
 		this.#claimed.add(pt.id)
 	}

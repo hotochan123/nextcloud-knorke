@@ -21,6 +21,14 @@
  * 3. Down, the first rule that fits: 'above' (top = keep.y − GAP − h, when
  *    top ≥ T), 'below' (top = keep.y + keep.h + GAP, when top ≥ T and
  *    top + h ≤ U), else 'pinned' (top = T, over the selection).
+ * 4. (job 604) With b.avoid (the boxes of the items a selected connector
+ *    joins) the bar shares no area with any of them; the first place that
+ *    fits: 'above' (from rule 3's top, raised above every avoid box it
+ *    would cover, GAP from the topmost; when top ≥ T), 'below' (likewise
+ *    lowered below them; when top ≥ T and top + h ≤ U), 'beside' (top = the
+ *    middle of keep − h / 2 pushed into [T, U − h]; right of keep, GAP from
+ *    it, when it ends by R, else left of it when it starts at L or later;
+ *    only when free of every avoid box), else rules 2 and 3 without avoid.
  *
  * The panel (placePanel), pw × ph measured (job 230: it gives way to the
  * selection and never covers the bar): the first of these places that lies
@@ -73,11 +81,11 @@ function across(want, size, W) {
 }
 
 /**
- * @param {{box:{x:number, y:number, w:number, h:number}, keep:{x:number, y:number, w:number, h:number}}|null} b
+ * @param {{box:{x:number, y:number, w:number, h:number}, keep:{x:number, y:number, w:number, h:number}, avoid?:{x:number, y:number, w:number, h:number}[]}|null} b
  *   the scene's selection box (onSelectionBox)
  * @param {{W:number, H:number, T:number, U:number, w:number, h:number}} o board size, limits T and U,
  *   the bar's measured size
- * @return {{place:'above'|'below'|'pinned'|'hidden', left:(number|null), top:(number|null)}} board px
+ * @return {{place:'above'|'below'|'beside'|'pinned'|'hidden', left:(number|null), top:(number|null)}} board px
  *   (null while hidden)
  */
 export function placeBar(b, { W, H, T, U, w, h }) {
@@ -88,6 +96,32 @@ export function placeBar(b, { W, H, T, U, w, h }) {
 	const mid = (Math.max(box.x, 0) + Math.min(box.x + box.w, W)) / 2
 	const left = across(mid - w / 2, w, W)
 	const keep = b.keep ?? box
+	const avoid = b.avoid ?? []
+	if (avoid.length > 0) {
+		const R = W - EDGE
+		/** @param {number} x left @param {number} y top @return {object[]} the avoid boxes a bar there covers */
+		const hit = (x, y) => avoid.filter((a) => overlaps({ x, y, w, h }, a))
+		// above: over every box in the way (each pass leaves at least one box behind)
+		let top = keep.y - GAP - h
+		for (let over = hit(left, top); over.length > 0; over = hit(left, top)) {
+			top = Math.min(...over.map((a) => a.y)) - GAP - h
+		}
+		if (top >= T) return { place: 'above', left, top }
+		// below: under every box in the way
+		top = keep.y + keep.h + GAP
+		for (let over = hit(left, top); over.length > 0; over = hit(left, top)) {
+			top = Math.max(...over.map((a) => a.y + a.h)) + GAP
+		}
+		if (top >= T && top + h <= U) return { place: 'below', left, top }
+		// beside the connector: right, then left
+		if (U - h >= T) {
+			top = Math.min(Math.max(keep.y + keep.h / 2 - h / 2, T), U - h)
+			const right = keep.x + keep.w + GAP
+			if (right + w <= R && hit(right, top).length === 0) return { place: 'beside', left: right, top }
+			const lft = keep.x - GAP - w
+			if (lft >= EDGE && hit(lft, top).length === 0) return { place: 'beside', left: lft, top }
+		}
+	}
 	const above = keep.y - GAP - h
 	if (above >= T) return { place: 'above', left, top: above }
 	const below = keep.y + keep.h + GAP
@@ -105,7 +139,7 @@ function overlaps(a, b) {
 }
 
 /**
- * @param {{place:'above'|'below'|'pinned', left:number, top:number, w:number, h:number}} bar where the
+ * @param {{place:'above'|'below'|'beside'|'pinned', left:number, top:number, w:number, h:number}} bar where the
  *   bar stands (placeBar) and its size
  * @param {{W:number, T:number, U:number, pw:number, ph:number, keep?:({x:number, y:number, w:number, h:number}|null)}} o
  *   board width, limits T and U, the panel's measured size, (job 230) the selection's keep box (onSelectionBox;

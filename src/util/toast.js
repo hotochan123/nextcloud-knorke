@@ -13,6 +13,10 @@
  * SPEC-M1 §6.8 (stage 3): a toast can carry a test hook
  * [data-knorke-toast=<hook>] (vote-miss, vote-limit, vote-closed): the second
  * argument is the timeout (ms) or {timeout?, hook?}.
+ *
+ * (Job 540) A toast may carry one button ({action: {label, onClick}}, e.g.
+ * "Undo"): a native <button> at least 44 px high after the text; a click on
+ * it runs onClick once and closes the toast.
  */
 
 /** Hook values a toast may carry ([data-knorke-toast], SPEC-M1 §6.8). */
@@ -25,11 +29,13 @@ const HOOK_RE = /^[a-z][a-z0-9-]{0,31}$/
  */
 function optsOf(o, fallback) {
 	if (typeof o === 'number') {
-		return { timeout: o, hook: null }
+		return { timeout: o, hook: null, action: null }
 	}
 	const timeout = o && Number.isFinite(o.timeout) && o.timeout > 0 ? o.timeout : fallback
 	const hook = o && typeof o.hook === 'string' && HOOK_RE.test(o.hook) ? o.hook : null
-	return { timeout, hook }
+	// (job 540) one button: a label and what it does
+	const action = o && o.action && typeof o.action.label === 'string' && typeof o.action.onClick === 'function' ? o.action : null
+	return { timeout, hook, action }
 }
 
 let container = null
@@ -52,7 +58,7 @@ function ensureContainer() {
 
 /**
  * @param {string} message text (plain, never HTML)
- * @param {{variant?: 'error'|'success'|'info', timeout?: number, hook?: (string|null)}} [opts] options
+ * @param {{variant?: 'error'|'success'|'info', timeout?: number, hook?: (string|null), action?: ({label: string, onClick: Function}|null)}} [opts] options
  * @return {{hideToast: () => void}}
  */
 function showToast(message, opts = {}) {
@@ -67,13 +73,33 @@ function showToast(message, opts = {}) {
 	if (opts.hook) {
 		el.setAttribute('data-knorke-toast', opts.hook)
 	}
-	el.textContent = String(message ?? '')
 	const remove = () => {
 		if (!el.parentNode) {
 			return
 		}
 		el.classList.add('knorke-toast--out')
 		setTimeout(() => el.remove(), 200)
+	}
+	if (opts.action) {
+		el.classList.add('knorke-toast--action')
+		const text = document.createElement('span')
+		text.textContent = String(message ?? '')
+		const btn = document.createElement('button')
+		btn.type = 'button'
+		btn.className = 'knorke-toast__action'
+		btn.textContent = opts.action.label
+		let done = false
+		btn.addEventListener('click', (ev) => {
+			ev.stopPropagation()
+			if (done) return
+			done = true
+			remove()
+			opts.action.onClick()
+		})
+		el.appendChild(text)
+		el.appendChild(btn)
+	} else {
+		el.textContent = String(message ?? '')
 	}
 	el.addEventListener('click', remove)
 	host.appendChild(el)
@@ -107,7 +133,8 @@ export function showSuccess(message, o = 3000) {
  * Neutral message (role=status).
  *
  * @param {string} message text
- * @param {number|{timeout?: number, hook?: string}} [o] ms, or {timeout, hook}
+ * @param {number|{timeout?: number, hook?: string, action?: {label: string, onClick: Function}}} [o] ms, or {timeout, hook,
+ *   action (job 540)}
  * @return {{hideToast: () => void}}
  */
 export function showInfo(message, o = 4000) {

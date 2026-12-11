@@ -32,6 +32,17 @@
 				</template>
 			</NcButton>
 		</template>
+		<NcButton variant="tertiary"
+			class="knorke-toolbar__button"
+			:aria-label="t('knorke', 'Insert')"
+			:title="withShortcut(t('knorke', 'Insert'), 'insert', apple)"
+			aria-haspopup="dialog"
+			data-knorke-tool="insert"
+			@click="(e) => { closePop(); emit('insert', e) }">
+			<template #icon>
+				<NcIconSvgWrapper :path="icons.insert" />
+			</template>
+		</NcButton>
 		<template v-if="ai">
 			<div class="knorke-toolbar__sep" role="separator" />
 			<NcButton variant="tertiary"
@@ -130,6 +141,9 @@
  * Job 268: with prop ai a last group holds "Create with AI"
  * ([data-knorke-tool=ai], the sparkle; disabled while aiBusy), emit ai(e):
  * the view opens the window (AiDiagramDialog.vue); it is no tool.
+ * Job 532: after the groups "Insert" ([data-knorke-tool=insert], Phosphor
+ * squares-four, title with its key Z), emit insert(e): the view opens the
+ * gallery of diagrams (InsertGallery.vue); it is no tool either.
  * Job 277: the sparkle with the small label "AI" below it, both in the AI
  * violet --k-ai; the label is aria-hidden, the button keeps its name.
  */
@@ -160,7 +174,7 @@ const props = defineProps({
 	aiBusy: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['tool', 'options', 'shapes', 'refocus', 'ai'])
+const emit = defineEmits(['tool', 'options', 'shapes', 'refocus', 'ai', 'insert'])
 
 /** A click this soon after a long press belongs to it. */
 const SKIP_CLICK_MS = 1500

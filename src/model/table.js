@@ -574,6 +574,53 @@ export function deleteCol(item, col) {
 }
 
 /**
+ * (Job 522) A row or a column dragged by its "⋮" to another place: one path
+ * data.rows.<row>.o (data.cols.<col>.o) with a key between its new
+ * neighbours; the other rows (columns) keep theirs.
+ *
+ * @param {Array<{key: string, o: string}>} list orderedRows or orderedCols
+ * @param {string} kind 'rows' or 'cols'
+ * @param {string} key the row or column
+ * @param {number} to its index afterwards (clamped to the first and the last)
+ * @return {{p: object, inv: object}|{error: string}} error 'gone' (no such key) or 'same' (the same index)
+ */
+function moveTo(list, kind, key, to) {
+	const from = list.findIndex((x) => x.key === key)
+	if (from < 0 || !Number.isFinite(to)) return { error: 'gone' }
+	const t = Math.max(0, Math.min(list.length - 1, Math.round(to)))
+	if (t === from) return { error: 'same' }
+	const rest = list.filter((x) => x.key !== key)
+	const lo = rest[t - 1] ?? null
+	const hi = rest[t] ?? null
+	const path = 'data.' + kind + '.' + key + '.o'
+	return { p: { [path]: keyBetween(lo ? lo.o : null, hi ? hi.o : null) }, inv: { [path]: list[from].o } }
+}
+
+/**
+ * (Job 522) A row moved to another index (its "⋮" dragged).
+ *
+ * @param {object} item table item
+ * @param {string} row row key
+ * @param {number} to index afterwards
+ * @return {{p: object, inv: object}|{error: string}} error 'gone' or 'same'
+ */
+export function moveTableRow(item, row, to) {
+	return moveTo(orderedRows(item?.data), 'rows', row, to)
+}
+
+/**
+ * (Job 522) A column moved to another index (its "⋮" dragged); its width stays.
+ *
+ * @param {object} item table item
+ * @param {string} col column key
+ * @param {number} to index afterwards
+ * @return {{p: object, inv: object}|{error: string}} error 'gone' or 'same'
+ */
+export function moveTableCol(item, col, to) {
+	return moveTo(orderedCols(item?.data), 'cols', col, to)
+}
+
+/**
  * The width of a column (rounded to whole units, TABLE_COL_MIN–TABLE_COL_MAX).
  *
  * @param {object} item table item
@@ -996,7 +1043,7 @@ export const CSV_NAME_MAX = 100
  * is cut); without a title "Table.csv".
  *
  * @param {unknown} title board title
- * @param {string} [what] (job 291) what the file holds: 'Table', 'Timeline'
+ * @param {string} [what] (job 291) what the file holds: 'Table', 'Timeline' (job 532: 'Project plan')
  * @return {string}
  */
 export function csvFileName(title, what = 'Table') {

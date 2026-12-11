@@ -52,6 +52,9 @@ test('E69: the constants of the app, the steps (a)–(e)', () => {
 	assert.match(src, /insertOff\(pa\)\) === true[\s\S]*?pa\.keyboard\.press\('Enter'\)[\s\S]*?pa\.keyboard\.press\('Escape'\)/, '(c) Enter without a pick')
 	assert.match(src, /\[data-knorke-template=kanban\]`\)\.first\(\)\.click\(\)[\s\S]*?pa\.keyboard\.press\('ArrowLeft'\)[\s\S]*?pa\.keyboard\.press\('Enter'\)/, '(d) click, arrow key and Enter')
 	assert.match(src, /pa\.setViewportSize\(\{ width: 390, height: 844 \}\)/, '(e) the phone size')
+	// job 614: bob (view) reads the note while the board is empty, not after the first items, again after the undo
+	assert.match(src, /^const NOTE = '\[data-knorke-empty=board\]'$/m)
+	assert.match(src, /visible\(pb, NOTE\)[\s\S]*?canvasAt\(pb, note\)[\s\S]*?\[data-knorke-template=kanban\]`\)\.first\(\)\.click\(\)[\s\S]*?count\(pb, NOTE\)\) === 0[\s\S]*?pa\.keyboard\.press\('Control\+z'\)[\s\S]*?visible\(pb, NOTE\)/, '(b) the note of the empty board')
 })
 
 test('E69: every check label names exactly one owner [S], [C], [B] or [D]; waits only from Node', () => {

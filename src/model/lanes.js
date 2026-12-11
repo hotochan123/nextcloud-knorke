@@ -71,7 +71,7 @@
  * row (colTop: TL_AXIS_H, at most half the frame), the rows lie below it.
  */
 import { q } from './geometry.js'
-import { TL_AXIS_H, checkTimeline } from './timeline.js'
+import { TL_AXIS_H, TL_HEAD_W, TL_ROW_H, TL_Z1_AXIS_H, TL_Z1_ROW_H, checkTimeline, isZ1 } from './timeline.js'
 import { isLocked } from './locks.js'
 import { setPath } from './paths.js'
 import { boldLineWidth } from './text.js'
@@ -375,6 +375,8 @@ export function colGroupH(item, H = item?.h) {
  *   (job 225) the group cell plus headWidth of the rest with lane groups
  */
 export function laneHeadW(item, w = item?.w) {
+	// (job 524) a plan of the Z1 grid: always its head column TL_HEAD_W (at most half the frame)
+	if (isTimeline(item) && isZ1(item.data.tl)) return Math.max(0, Math.min(TL_HEAD_W, (Number.isFinite(w) ? w : 0) / 2))
 	if (!hasLanes(item) || headHidden(item)) return 0
 	const g = laneGroupW(item, w)
 	return g + headWidth(w - g)
@@ -388,7 +390,7 @@ export function laneHeadW(item, w = item?.w) {
  */
 export function colTop(item, H = item?.h) {
 	// (job 291) a timeline: its axis
-	if (isTimeline(item)) return Math.max(0, Math.min(TL_AXIS_H, (Number.isFinite(H) ? H : 0) / 2))
+	if (isTimeline(item)) return Math.max(0, Math.min(isZ1(item.data.tl) ? TL_Z1_AXIS_H : TL_AXIS_H, (Number.isFinite(H) ? H : 0) / 2))
 	if (!hasCols(item)) return 0
 	const g = colGroupH(item, H)
 	return g + Math.max(0, Math.min(COL_HEAD_H, ((Number.isFinite(H) ? H : 0) - g) / 2))
@@ -945,7 +947,7 @@ export function setLaneHeight(model, id, key, h) {
 }
 
 /**
- * A new lane without a name (LANE_NEW_H high) above or below a lane, or at
+ * A new lane without a name (LANE_NEW_H high, a timeline's row TL_ROW_H) above or below a lane, or at
  * the end: the frame grows by its height, the children below move with it.
  *
  * @param {object} model SceneModel
@@ -958,7 +960,9 @@ export function addLane(model, id, { at = null, where = 'below' } = {}, rand = M
 	const b = base(model, id)
 	if (!b) return { error: 'gone' }
 	if (b.bands.length >= LANES_MAX) return { error: 'max' }
-	if (b.it.h + LANE_NEW_H > FRAME_MAX) return { error: 'tall' }
+	// a timeline's rows: as high as those of a new timeline
+	const newH = isTimeline(b.it) ? (isZ1(b.it.data.tl) ? TL_Z1_ROW_H : TL_ROW_H) : LANE_NEW_H
+	if (b.it.h + newH > FRAME_MAX) return { error: 'tall' }
 	const list = orderedLanes(b.it.data.lanes)
 	const i = at === null ? -1 : list.findIndex((l) => l.key === at)
 	if (at !== null && i < 0) return { error: 'gone' }
@@ -973,11 +977,11 @@ export function addLane(model, id, { at = null, where = 'below' } = {}, rand = M
 	}
 	const members = laneMembers(model, id, b.bands)
 	// (job 225) beside a lane of a group (the menu's): in that group
-	b.p['data.lanes.' + key] = i >= 0 && list[i].g !== null ? { o, h: LANE_NEW_H, g: list[i].g } : { o, h: LANE_NEW_H }
+	b.p['data.lanes.' + key] = i >= 0 && list[i].g !== null ? { o, h: newH, g: list[i].g } : { o, h: newH }
 	b.inv['data.lanes.' + key] = null
-	b.p.h = q2(b.it.h + LANE_NEW_H)
+	b.p.h = q2(b.it.h + newH)
 	b.inv.h = b.it.h
-	const r = assemble(model, id, b.p, b.inv, movesOf(members, b.bands, (j) => (j >= pos ? LANE_NEW_H : 0)))
+	const r = assemble(model, id, b.p, b.inv, movesOf(members, b.bands, (j) => (j >= pos ? newH : 0)))
 	return r.error ? r : { ...r, key }
 }
 
@@ -1581,6 +1585,17 @@ export function minColFrameW(item, edge) {
  */
 export function previewLanes(item, p) {
 	if (!hasLanes(item)) return item
+	// (job 541) the rows of a project plan at the heights of their lanes: {heights: {key: h}}, the frame by the sum
+	if (p?.heights && typeof p.heights === 'object') {
+		const lanes = {}
+		let dh = 0
+		for (const x of laneBands(item)) {
+			const h = Number.isFinite(p.heights[x.key]) ? p.heights[x.key] : x.h
+			lanes[x.key] = { ...item.data.lanes[x.key], h }
+			dh += h - x.h
+		}
+		return { ...item, h: item.h + dh, data: { ...item.data, lanes } }
+	}
 	// (job 225) a dragged group edge: the lanes (columns) from..to in the group, the others of it out
 	if (p?.span && typeof p.span.g === 'string') {
 		const { g, from, to } = p.span

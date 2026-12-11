@@ -44,15 +44,19 @@ final class Lanes {
     public const MAX_GROUPS = 30;
     public const LGROUP_KEY_RE = '/^g[0-9a-z]{8}\z/';
     public const CGROUP_KEY_RE = '/^h[0-9a-z]{8}\z/';
-    /** Job 291: the units of a timeline's axis (data.tl.unit). */
-    public const TL_UNITS = ['day', 'week', 'month'];
+    /** Job 291: the units of a timeline's axis (data.tl.unit); job 524: quarter. */
+    public const TL_UNITS = ['day', 'week', 'month', 'quarter'];
 
     /**
      * Job 291: does data.tl of a timeline have the form {"start": "YYYY-MM-DD" (a real
-     * date of 1900–2199), "unit": "day"|"week"|"month"} and no other key?
+     * date of 1900–2199), "unit": "day"|"week"|"month"|"quarter"} and no other key?
+     * Job 524: it may carry "v": 2 (exactly that number), a project plan of the Z1 grid.
      */
     public static function checkTimeline(mixed $tl): bool {
-        if (!PathOps::isMap($tl) || array_diff(array_map('strval', array_keys($tl)), ['start', 'unit']) !== []) {
+        if (!PathOps::isMap($tl) || array_diff(array_map('strval', array_keys($tl)), ['start', 'unit', 'v']) !== []) {
+            return false;
+        }
+        if (array_key_exists('v', $tl) && $tl['v'] !== 2) {
             return false;
         }
         $unit = $tl['unit'] ?? null;

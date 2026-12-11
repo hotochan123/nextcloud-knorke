@@ -206,13 +206,13 @@ describe('job 320: retimeOps and the CSV', () => {
 		assert.equal(f.ops[0].p.x, 1e7)
 	})
 
-	test('the CSV names the same dates before and after a change of the unit or the start', () => {
+	test('the CSV names the same dates before and after a change of the unit or the start (job 593: a week axis the Friday shown)', () => {
 		const before = timelineCsv(model(items()), F)
-		assert.equal(before, '﻿Row,Text,Start,End\r\nDesign,Build,2026-11-09,2026-11-22\r\nDesign,Go,2026-11-26,2026-11-26\r\n')
+		assert.equal(before, '﻿Row,Text,Start,End,Progress\r\nDesign,Build,2026-11-09,2026-11-20,\r\nDesign,Go,2026-11-26,2026-11-26,\r\n')
 		let cur = items()
 		for (const next of [{ start: '2026-11-02', unit: 'day' }, { start: '2026-11-02', unit: 'month' }, { start: '2026-08-17', unit: 'month' }, { start: '2026-10-05', unit: 'week' }, { start: '2026-11-02', unit: 'week' }]) {
 			cur = retime(cur, next)
-			assert.equal(timelineCsv(model(cur), F), before, next.start + ' ' + next.unit)
+			assert.equal(timelineCsv(model(cur), F), next.unit === 'week' ? before : before.replace('2026-11-20', '2026-11-22'), next.start + ' ' + next.unit)
 		}
 		assert.deepEqual(cur.map((it) => [it.x, it.w]), items().map((it) => [it.x, it.w]), 'the same boxes again')
 	})

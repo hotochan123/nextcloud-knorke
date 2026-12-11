@@ -11,7 +11,9 @@
  *
  * Mode edit: Tools, Edit, Selection, View, While writing (job 174: with the
  * keys of a table's cell editor), (job 195) Mind map (the keys at a focused
- * node), With mouse or pen.
+ * node), (job 610) Project plan and Chronology (the keys on a selected plan
+ * or chronology or one of its bars, milestones, events or periods), With
+ * mouse or pen.
  * Modes vote and view (a frozen board too): only the keys that work there,
  * View without zoom to selection (nothing is selected) and the wheel zoom.
  * Finger gestures (rows without keys): hold-then-drag only in mode edit, two
@@ -37,7 +39,7 @@ import { toolLabel } from './labels.js'
  * @param {{mode?: string, apple?: boolean, touch?: boolean}} [o] mode: client mode ('edit' | 'vote' |
  *   'view'; the board shows 'view' while frozen); apple: Apple platform (util/device.js
  *   isApplePlatform); touch: the gestures come first
- * @return {ShortcutGroup[]} groups (ids tools, edit, selection, view, writing, mindmap, pointer, gestures)
+ * @return {ShortcutGroup[]} groups (ids tools, edit, selection, view, writing, mindmap, plan, chrono, pointer, gestures)
  */
 export function shortcutGroups({ mode = 'edit', apple = false, touch = false } = {}) {
 	/**
@@ -52,7 +54,8 @@ export function shortcutGroups({ mode = 'edit', apple = false, touch = false } =
 			{
 				id: 'tools',
 				title: t('knorke', 'Tools'),
-				rows: TOOLS.map((x) => row(toolLabel(x.id), x.id)),
+				// job 532: and Z, the gallery of diagrams
+				rows: [...TOOLS.map((x) => row(toolLabel(x.id), x.id)), row(t('knorke', 'Insert a diagram'), 'insert')],
 			},
 			{
 				id: 'edit',
@@ -128,6 +131,33 @@ export function shortcutGroups({ mode = 'edit', apple = false, touch = false } =
 					row(t('knorke', 'Edit the node'), 'mm-edit'),
 					row(t('knorke', 'Delete the branch'), 'mm-delete'),
 					row(t('knorke', 'While writing: a new line'), 'mm-break'),
+				],
+			},
+			{
+				// job 610: on a selected project plan or one of its bars or milestones
+				id: 'plan',
+				title: t('knorke', 'Project plan'),
+				rows: [
+					row(t('knorke', 'Add bar'), 'plan-bar'),
+					row(t('knorke', 'Add milestone'), 'plan-milestone'),
+					row(t('knorke', 'Place the milestone'), 'plan-place'),
+					row(t('knorke', 'Move the bar or milestone by one unit'), 'plan-step'),
+					row(t('knorke', 'Change the bar\'s end, move the milestone by a day'), 'plan-step-end'),
+					row(t('knorke', 'Next or previous bar or milestone'), 'plan-next', 'plan-previous'),
+					row(t('knorke', 'Drag: whole days'), 'hold-alt'),
+				],
+			},
+			{
+				// job 610: on a selected chronology or one of its events or periods
+				id: 'chrono',
+				title: t('knorke', 'Chronology'),
+				rows: [
+					row(t('knorke', 'Add event'), 'chrono-event'),
+					row(t('knorke', 'Add period'), 'chrono-period'),
+					row(t('knorke', 'Move the event or period by one unit'), 'chrono-step'),
+					row(t('knorke', 'Change the end of the period'), 'chrono-step-end'),
+					row(t('knorke', 'Next or previous event or period'), 'chrono-next', 'chrono-previous'),
+					row(t('knorke', 'Click or drag on the line: the exact day'), 'hold-alt'),
 				],
 			},
 			{

@@ -31,7 +31,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BoardSession, KNOWN_CODES } from '../../../src/board/BoardSession.js'
-import { lockBadgeText, menuEntries, menuLabel } from '../../../src/components/contextbar.js'
+import { lockBadgeText, menuEntries, menuLabel, moreGroups } from '../../../src/components/contextbar.js'
 import { lockSummary, lockValue } from '../../../src/model/locks.js'
 import { MAX_OPS } from '../../../src/sync/Replica.js'
 import { FakeClock } from '../sync/fakeClock.mjs'
@@ -1110,5 +1110,52 @@ test('job 155 AK6 (job 152): the restore of an unlock goes out while the item is
 	assert.deepEqual(await opsAfter(b, n), [])
 	assert.deepEqual(b.infos, [], 'no notice')
 	assert.deepEqual([b.s.undoStack.canUndo(), b.s.undoStack.canRedo()], [false, false])
+	b.s.destroy()
+})
+
+test('job 559 AK2: selection v2 unlockFrame – the one selected frame counts what "Unlock all in this frame" of "…" unlocks (F too when locked); a frame with a note, a note, BOB, view only and frozen 0; the right-click menu keeps one unlock-frame', async () => {
+	const items = [
+		frame(F, { x: 0, y: 0 }),
+		sticky(N1, { x: 20, y: 30, z: 'a1', parent: F, lock: byCarol }),
+		sticky(N2, { x: 300, y: 30, z: 'a2', parent: F }),
+		sticky(N3, { x: 20, y: 300, z: 'a3', parent: F, lock: unknownLock }),
+		sticky(O, { x: 1200, y: 0, z: 'a4', lock: byCarol }),
+	]
+	const h = await open({ me: ALICE, items })
+	select(h, [F])
+	assert.equal(h.s.selectionInfo().unlockFrame, 2, 'N1 and N3')
+	assert.deepEqual(moreGroups(h.s.selectionInfo()).at(-2), ['lock', 'unlock-frame'])
+	serverLocks(h, { [F]: byBob })
+	assert.equal(h.s.selectionInfo().unlockFrame, 3, 'F locked too')
+	assert.deepEqual(moreGroups(h.s.selectionInfo()).at(-1), ['unlock', 'unlock-frame'])
+	// the right-click menu on F: its own unlock-frame once, not the bar's as well
+	rightClick(h, F)
+	assert.equal(menuEntries(h.s.selectionInfo(), F, lastMenu(h)).filter((x) => x === 'unlock-frame').length, 1)
+	h.s.closeMenu()
+	select(h, [F, O])
+	assert.equal(h.s.selectionInfo().unlockFrame, 0, 'a frame and a note')
+	select(h, [N1])
+	assert.equal(h.s.selectionInfo().unlockFrame, 0, 'a note')
+	assert.ok(!moreGroups(h.s.selectionInfo()).flat().includes('unlock-frame'))
+	// what the bar's entry runs (BoardView: unlockFrame(selection[0])): F, N1, N3, not O
+	select(h, [F])
+	const n = h.tr.calls.length
+	assert.equal(h.s.unlockFrame(h.s.selection[0]), true)
+	assert.deepEqual(await opsAfter(h, n), unlockOps([F, N1, N3]))
+	assert.deepEqual(h.model.get(O).lock, byCarol)
+	serverLocks(h, { [F]: null, [N1]: null, [N3]: null })
+	assert.equal(h.s.selectionInfo().unlockFrame, 0, 'nothing left: no entry')
+	serverLocks(h, { [N1]: byCarol })
+	h.s.onStatus('revoked')
+	assert.equal(h.s.selectionInfo().unlockFrame, 0, 'frozen')
+	h.s.destroy()
+	const v = await open({ me: ALICE, items, viewOnly: true })
+	select(v, [F])
+	assert.equal(v.s.selectionInfo().unlockFrame, 0, 'view only')
+	v.s.destroy()
+	const b = await open({ me: BOB, items })
+	select(b, [F])
+	assert.equal(b.s.selectionInfo().unlockFrame, 0, 'BOB is no moderator')
+	assert.ok(!moreGroups(b.s.selectionInfo()).flat().includes('unlock-frame'))
 	b.s.destroy()
 })

@@ -123,6 +123,13 @@
 	}
 }
 
+/* job 533 (A7): once a pen was seen on the canvas (a pen on a fine-pointer device), the context bar
+   and its panels take the pen's sizes too: 52 px high, 44 px buttons */
+.knorke-board[data-knorke-pen] .knorke-contextbar {
+	--knorke-bar-h: var(--k-bar-h-touch);
+	--knorke-btn: var(--k-btn-touch);
+}
+
 /* ---- root and Nextcloud layout ---------------------------------------- */
 
 /* Nextcloud's #content is a row flexbox. */
@@ -387,6 +394,24 @@ input.knorke-board-file {
 	flex: 1 1 auto;
 }
 
+/*
+ * Job 613: the title's "…" (text-overflow, line-clamp) is drawn from the
+ * element's font; where the system font has centred dots it looks like the
+ * menu button "⋯". This family covers U+2026 only and takes it from a local
+ * font with dots on the baseline; without one of them the system font stays.
+ */
+@font-face {
+	font-family: 'Knorke Ellipsis';
+	src: local('Roboto'), local('Arial'), local('Helvetica Neue'), local('Liberation Sans'), local('DejaVu Sans'), local('Noto Sans');
+	unicode-range: U+2026;
+}
+
+.knorke-topbar__title,
+.knorke-topbar__title-text,
+.knorke-topbar__subline {
+	font-family: 'Knorke Ellipsis', var(--font-face, system-ui, sans-serif);
+}
+
 /* the title's text: one line with an ellipsis */
 .knorke-topbar__title-text {
 	display: block;
@@ -504,6 +529,42 @@ button.knorke-topbar__headbadge:focus-visible {
 .knorke-topbar__title > button.knorke-topbar__rename-trigger:focus-visible {
 	outline: 2px solid transparent !important;
 	box-shadow: var(--k-focus-ring) !important;
+}
+
+/*
+ * Job 613 (phone title): narrow, the title takes the room the icons leave
+ * (no 40vw cap); with pen or finger (44 px buttons) it wraps to at most two
+ * lines, inside a word too, and ends with "…". Two lines of 20 px fit the
+ * 44 px target; above a subline the title is 14/16 px and the subline
+ * 11/12 px (2 × 16 + 12 = 44), so the island keeps its height.
+ */
+.knorke-topbar--narrow .knorke-topbar__title {
+	max-width: none;
+}
+
+@media (pointer: coarse) {
+	.knorke-topbar--narrow .knorke-topbar__title {
+		padding-block: 0;
+	}
+
+	.knorke-topbar--narrow .knorke-topbar__title-text {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-height: 20px;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.knorke-topbar--narrow .knorke-topbar__title-text:has(+ .knorke-topbar__subline) {
+		font-size: 14px;
+		line-height: 16px;
+	}
+
+	.knorke-topbar--narrow .knorke-topbar__subline {
+		font-size: 11px;
+		line-height: 12px;
+	}
 }
 
 .knorke-topbar__rename {
@@ -835,6 +896,13 @@ button.knorke-toolpop__tile--swatch {
 	gap: 4px;
 }
 
+/* job 549: the scale of a chronology (Even · With magnifier · Logarithmic) as one group */
+.knorke-contextbar__scale {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
 /* job 291: the start date of a timeline (44 px high for a finger) */
 .knorke-contextbar__date {
 	min-height: 44px;
@@ -847,6 +915,39 @@ button.knorke-toolpop__tile--swatch {
 	background: var(--color-main-background);
 	color: var(--color-main-text);
 	font: inherit;
+}
+
+/* job 526: the duration and progress of a bar of a project plan, and their unit */
+.knorke-contextbar__num {
+	min-height: 44px;
+	width: 4.5em;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0 8px;
+	border: 1px solid var(--color-border-maxcontrast);
+	border-radius: var(--border-radius-element, 8px);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font: inherit;
+}
+
+/* (job 526, round 3) a field of a bar's "Dates" with its unit: never apart when the panel wraps */
+.knorke-contextbar__field {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+
+.knorke-contextbar__unit {
+	margin-inline-end: 8px;
+	font-size: 13px;
+	color: var(--knorke-text-muted);
+}
+
+input.knorke-contextbar__num[aria-invalid='true'] {
+	border-color: var(--knorke-error-text) !important;
+	box-shadow: 0 0 0 1px var(--knorke-error-text) !important;
 }
 
 .knorke-contextbar__label {
@@ -1414,6 +1515,8 @@ button.knorke-contextbar__tab[aria-selected='true'] {
 	flex: 1 1 auto;
 	min-width: 0;
 	margin: 0;
+	/* job 610: Nextcloud's core sets nowrap on every dt; a long label wraps beside its keys (a phone) */
+	white-space: normal;
 	overflow-wrap: anywhere;
 }
 
@@ -1476,6 +1579,29 @@ button.knorke-contextbar__tab[aria-selected='true'] {
 	font-weight: 600;
 	text-align: center;
 	color: #191b1d;
+}
+
+/* job 614: the note of an empty board for those who only view, in the middle
+   of the canvas like the start tiles of mode edit. Lets every press through
+   (a finger pans the canvas under it). The canvas stays light in every
+   theme, so the colour is fixed (5.9:1 on white). */
+.knorke-emptynote {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 10;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: calc(100% - 32px);
+	margin: 0;
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 1.4;
+	text-align: center;
+	overflow-wrap: anywhere;
+	color: #5b5f66;
+	pointer-events: none;
 }
 
 .knorke-start .knorke-templates__grid--start {
@@ -4165,6 +4291,83 @@ textarea[data-knorke-editor][data-knorke-editor-kind='label'] {
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18) !important;
 }
 
+/* (Factory job 552, design round 6b step 10) the list of a chronology's dense spot: 300 wide, head 44, rows 30 */
+.knorke-chlist {
+	position: absolute;
+	z-index: 60;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	overflow: hidden;
+	color: var(--color-main-text);
+	background: var(--color-main-background);
+	border-radius: 12px;
+	box-shadow: 0 3px 14px rgba(0, 0, 0, 0.18);
+}
+
+.knorke-chlist__head {
+	flex: none;
+	height: 44px;
+	padding: 0 14px;
+	overflow: hidden;
+	font-size: 13px;
+	font-weight: bold;
+	line-height: 44px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.knorke-chlist__rows {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding-bottom: 8px;
+	overflow-y: auto;
+}
+
+.knorke-chlist__row {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	height: 30px;
+	margin: 0 6px;
+	padding: 0 8px;
+	font-size: 13px;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.knorke-chlist__row--hi {
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	background: var(--color-primary-element-light, #e3eff6);
+}
+
+.knorke-chlist__row--hi .knorke-chlist__title {
+	font-weight: bold;
+}
+
+.knorke-chlist__dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.knorke-chlist__title {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 170px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.knorke-chlist__date {
+	flex: none;
+	margin-left: auto;
+	font-size: 12px;
+	color: var(--color-text-maxcontrast);
+}
+
 /* ---- toasts (util/toast.js) -------------------------------------------- */
 
 .knorke-toasts {
@@ -4204,6 +4407,35 @@ textarea[data-knorke-editor][data-knorke-editor-kind='label'] {
 .knorke-toast--info {
 	color: #ffffff;
 	background: #4a5560;
+}
+
+/* (job 540) a toast with a button ("Plan extended to 2 Apr. · Undo") */
+.knorke-toast--action {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding-top: 0;
+	padding-bottom: 0;
+	min-height: 44px;
+}
+
+.knorke-toast__action {
+	min-height: 44px !important;
+	margin: 0 !important;
+	padding: 0 12px !important;
+	color: inherit !important;
+	font: inherit !important;
+	font-weight: 700 !important;
+	text-decoration: underline;
+	background: transparent !important;
+	border: none !important;
+	border-radius: var(--knorke-radius) !important;
+	cursor: pointer;
+}
+
+.knorke-toast__action:focus-visible {
+	outline: 2px solid transparent !important;
+	box-shadow: var(--k-focus-ring) !important;
 }
 
 .knorke-toast--out {
@@ -5864,6 +6096,21 @@ button.knorke-comment__action:focus-visible {
 	--k-on-text: var(--color-primary-text, #ffffff);
 }
 
+/*
+ * Job 611: the top bar's primary button "Share" sits beside the pressed
+ * "Board" switch; in dark mode (b) it takes the same pair instead of
+ * Nextcloud's lightened accent with black text, so the bar shows one accent
+ * colour. Nextcloud's variables are redefined on the button only (NcButton
+ * draws its primary variant from them); a touch lighter under the pointer.
+ */
+[data-knorke-dark='b'] .knorke-topbar [data-knorke-action='share'] {
+	--color-primary-element: var(--k-on);
+	--color-primary-element-text: var(--k-on-text);
+	--color-primary-element-hover: color-mix(in srgb, var(--k-on) 88%, #ffffff);
+	/* NcButton edges its primary variant with the hover colour: no lighter ring at rest */
+	border-color: var(--k-on);
+}
+
 /* Windows contrast themes: the transparent outline of every surface turns
    into a visible edge, and the focus ring (a shadow, which those themes
    drop) into an outline. */
@@ -6455,7 +6702,8 @@ button.knorke-outline__item::before {
 .knorke-board--outline .knorke-present,
 .knorke-board--outline .knorke-reactpicker,
 .knorke-board--outline .knorke-reactnames,
-.knorke-board--outline .knorke-start {
+.knorke-board--outline .knorke-start,
+.knorke-board--outline .knorke-emptynote {
 	display: none !important;
 }
 
@@ -6759,4 +7007,34 @@ button.knorke-check__title:focus-visible {
 
 .knorke-ptext__ai textarea {
 	min-height: 44px;
+}
+
+
+/* "Back to overview" after a jump from the list: a pill at the top right of the free part, 44 high */
+button.knorke-chback {
+	position: absolute;
+	z-index: 55;
+	display: inline-flex !important;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px !important;
+	margin: 0 !important;
+	padding: 0 16px 0 12px !important;
+	font-weight: bold;
+	color: var(--color-main-text) !important;
+	background: var(--color-main-background) !important;
+	border: 1px solid var(--color-border) !important;
+	border-radius: 22px !important;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
+	cursor: pointer !important;
+}
+
+button.knorke-chback:hover {
+	background: var(--color-background-hover) !important;
+}
+
+button.knorke-chback:focus-visible {
+	background: var(--color-background-hover) !important;
+	outline: 2px solid transparent !important;
+	box-shadow: var(--k-focus-ring) !important;
 }

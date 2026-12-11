@@ -105,7 +105,7 @@ test('job 228 AK1 narrow: one island with everything; title and subline are one 
 	assert.equal(island(guest, 'right'), '', 'no right island')
 	const left = island(guest, 'left')
 	assert.match(left, /<div class="knorke-topbar__head"><button type="button" class="knorke-topbar__headbadge"[^>]*data-knorke-action="link-badge"[^>]*><span class="knorke-topbar__title-text">Retro<\/span><span class="knorke-topbar__subline">Guest · Open by link<\/span><\/button><\/div>/)
-	assert.deepEqual(hooks(left).filter((h) => !/^p\d$/.test(h)), ['link-badge', 'participants', 'search', 'comments', 'overflow', 'leave-board'], 'audit point 9: "Leave board" in the overflow menu')
+	assert.deepEqual(hooks(left).filter((h) => !/^p\d$/.test(h)), ['link-badge', 'participants', 'comments', 'overflow', 'outline', 'search', 'leave-board'], 'audit point 9: "Leave board" in the overflow menu; job 621: outline and search are entries of it')
 	assert.doesNotMatch(left, /data-knorke-guest-chip/, 'the subline says it')
 	const acc = island(await render(TopBar, { ...base, linkBadge: true, narrow: true }), 'left')
 	assert.match(acc, /class="knorke-topbar__headbadge"[^>]*data-knorke-action="link-badge"[^>]*><span class="knorke-topbar__title-text">Retro<\/span><span class="knorke-topbar__subline">Open by link</, 'an account that does not own the board')
@@ -125,6 +125,26 @@ test('job 228 round 3: narrow, the title target fills the island (36 px, 44 px w
 	const src = read('src/components/TopBar.vue')
 	assert.match(src, /<form v-if="editing"/, 'the field replaces the title block, subline included')
 	assert.match(src, /<span v-if="narrow && linkChip" class="knorke-topbar__subline">\{\{ subline \}\}<\/span>\s*<\/button>\s*<\/h2>/, 'the owner\'s subline lives inside the rename button')
+})
+
+test('job 613: on a phone the title wraps to two lines and takes the room the icons leave; its "…" comes from a local font for U+2026 only', async () => {
+	const plain = island(await render(TopBar, { ...base, narrow: true }), 'left')
+	assert.match(plain, /<h2 class="knorke-topbar__title" title="Retro"><span class="knorke-topbar__title-text">Retro<\/span><\/h2>/, 'the plain title holds its text in the wrapper')
+	assert.match(css, /\n\.knorke-topbar--narrow \.knorke-topbar__title \{\s*max-width: none;\s*\}/, 'narrow: no 40vw cap')
+	const coarse = css.match(/@media \(pointer: coarse\) \{\s*\.knorke-topbar--narrow \.knorke-topbar__title \{[\s\S]*?\n\}\n/)?.[0] ?? ''
+	const text = coarse.match(/\.knorke-topbar--narrow \.knorke-topbar__title-text \{([^}]*)\}/)?.[1] ?? ''
+	assert.match(text, /-webkit-line-clamp: 2;/)
+	assert.match(text, /overflow-wrap: anywhere;/)
+	assert.match(text, /white-space: normal;/)
+	assert.match(text, /line-height: 20px;/, 'two lines of 20 px fit the 44 px target')
+	assert.match(coarse, /\.knorke-topbar__title-text:has\(\+ \.knorke-topbar__subline\) \{\s*font-size: 14px;\s*line-height: 16px;\s*\}/, 'above a subline: 2 × 16 px')
+	assert.match(coarse, /\.knorke-topbar--narrow \.knorke-topbar__subline \{\s*font-size: 11px;\s*line-height: 12px;\s*\}/, '… + 12 px = 44 px')
+	const face = css.match(/@font-face \{([^}]*)\}/)?.[1] ?? ''
+	assert.match(face, /font-family: 'Knorke Ellipsis';/)
+	assert.match(face, /unicode-range: U\+2026;/)
+	assert.match(face, /src: local\(/)
+	assert.doesNotMatch(face, /url\(/, 'nothing is loaded from the net')
+	assert.match(css, /\.knorke-topbar__title,\n\.knorke-topbar__title-text,\n\.knorke-topbar__subline \{\s*font-family: 'Knorke Ellipsis', var\(--font-face, system-ui, sans-serif\);/)
 })
 
 test('job 228: the participants\' list starts with "Present ({n})"; at most 4 in the bar', () => {
@@ -221,11 +241,14 @@ test('job 228 round 2: while the participants\' list is open the strip lies over
 	assert.match(read('src/components/PresenceBar.vue'), /class="knorke-popover knorke-presence__popover"/, 'the list carries the class the rule looks for')
 })
 
-test('job 271 AK6: the magnifier for everyone (owner, editor, guest, view-only), wide and narrow, with its shortcut; pressed while the search is open', async () => {
+test('job 271 AK6: the magnifier for everyone (owner, editor, guest, view-only), wide in the bar and narrow in "More" (job 621), with its shortcut; pressed while the search is open', async () => {
 	for (const props of [{ ...owner }, { ...base }, { ...base, isGuest: true, canGoBack: false }, { ...base, canEdit: false, edit: false }]) {
 		for (const narrow of [false, true]) {
 			const html = await render(TopBar, { ...props, narrow })
 			assert.equal((html.match(/data-knorke-action="search"/g) ?? []).length, 1, JSON.stringify({ ...props, narrow, participants: undefined }))
+			// job 621: narrow it is an entry of "More", not a button of the bar
+			assert.equal((html.match(/class="knorke-topbar__search"/g) ?? []).length, narrow ? 0 : 1)
+			assert.equal(html.includes('data-knorke-menu="overflow"') && html.indexOf('data-knorke-action="search"') > html.indexOf('data-knorke-menu="overflow"'), narrow, 'narrow: inside the overflow menu')
 		}
 	}
 	const html = await render(TopBar, { ...base, searchOpen: true })
@@ -234,14 +257,16 @@ test('job 271 AK6: the magnifier for everyone (owner, editor, guest, view-only),
 	assert.doesNotMatch(await render(TopBar, { ...base, ready: false }), /data-knorke-action="search"/, 'not before the board is ready')
 })
 
-test('job 274 AK4: "Board | Outline" for everyone (owner, editor, guest, view-only) once ready; wide two buttons, narrow one list button; aria-pressed follows the view', async () => {
+test('job 274 AK4: "Board | Outline" for everyone (owner, editor, guest, view-only) once ready; wide two buttons, narrow an entry of "More" (job 621); aria-pressed follows the view', async () => {
 	for (const props of [{ ...owner }, { ...base }, { ...base, isGuest: true, canGoBack: false }, { ...base, canEdit: false, edit: false }]) {
 		const wide = await render(TopBar, { ...props, narrow: false })
 		assert.equal((wide.match(/data-knorke-view-switch/g) ?? []).length, 1, 'wide: the group')
 		assert.equal((wide.match(/data-knorke-view="(board|outline)"/g) ?? []).length, 2, 'wide: two buttons')
 		const narrow = await render(TopBar, { ...props, narrow: true })
 		assert.equal((narrow.match(/data-knorke-view-switch/g) ?? []).length, 0, 'narrow: no group')
-		assert.equal((narrow.match(/data-knorke-view="outline"/g) ?? []).length, 1, 'narrow: the list button')
+		assert.equal((narrow.match(/data-knorke-view=/g) ?? []).length, 0, 'narrow (job 621): no list button, "Outline" is an entry of "More"')
+		assert.equal((narrow.match(/data-knorke-action="outline"/g) ?? []).length, 1)
+		assert.doesNotMatch(narrow, /knorke-topbar__outline|knorke-topbar__search/)
 	}
 	const board = await render(TopBar, { ...base })
 	assert.match(board, /aria-pressed="true"[^>]*data-knorke-view="board"/)
@@ -249,7 +274,6 @@ test('job 274 AK4: "Board | Outline" for everyone (owner, editor, guest, view-on
 	const outline = await render(TopBar, { ...base, view: 'outline' })
 	assert.match(outline, /aria-pressed="false"[^>]*data-knorke-view="board"/)
 	assert.match(outline, /aria-pressed="true"[^>]*data-knorke-view="outline"/)
-	assert.match(await render(TopBar, { ...base, narrow: true, view: 'outline' }), /aria-label="Outline"[^>]*aria-pressed="true"[^>]*data-knorke-view="outline"/)
 	assert.match(await render(TopBar, { ...base, mid: true }), /aria-label="Outline"[^>]*title="Outline"[^>]*aria-pressed="false"[^>]*data-knorke-view="outline"/, 'mid: icons named by aria-label')
 	const right = island(board, 'right')
 	assert.ok(right.indexOf('data-knorke-view-switch') < right.indexOf('data-knorke-action="search"'), 'before the magnifier')

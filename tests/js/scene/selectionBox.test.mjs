@@ -26,7 +26,7 @@ import assert from 'node:assert/strict'
 import { HANDLE_TOUCH_PX } from '../../../src/model/tokens.js'
 import { WHEEL_END_MS } from '../../../src/scene/GestureController.js'
 import { dispatch } from './fakeDom.mjs'
-import { frameItem, note, setupScene } from './sceneHarness.mjs'
+import { frameItem, note, setupScene, shapeItem } from './sceneHarness.mjs'
 
 /** A lock of another participant (M2, R20). */
 const LOCK = Object.freeze({ by: 'pidcarol00000001', name: 'Carol' })
@@ -98,7 +98,7 @@ describe('box and keep', () => {
 		h.pointer('pointerdown', 200, 200)
 		h.pointer('pointerup', 200, 200)
 		h.frame()
-		assert.deepEqual(boxes, [{ box: { x: 96, y: 96, w: 208, h: 208 }, keep: { x: 74, y: 58, w: 268, h: 268 } }])
+		assert.deepEqual(boxes, [{ box: { x: 96, y: 96, w: 208, h: 208 }, keep: { x: 74, y: 58, w: 268, h: 268 }, avoid: [] }])
 		// keep: (job 231) the corners and the points on the frame, rot 16 px beyond the top right corner, each with its touch square
 		const hs = h.scene.handles()
 		const top = Math.min(...hs.map((x) => x.y))
@@ -238,5 +238,45 @@ describe('job 193 review round 1: a note pad', () => {
 		h.scene.setCamera({ x: 0, y: 0, scale: 0.5 })
 		h.frame()
 		assert.equal(boxes.at(-1).box.y + boxes.at(-1).box.h, 156, 'in screen px at 50 %')
+	})
+})
+
+describe('job 604, AK5: avoid, the boxes of the items a selected connector joins', () => {
+	const B = '01JA0000000000000000000002'
+	const C = '01JA0000000000000000000003'
+	const D = '01JA0000000000000000000004'
+	/** @param {string} id @param {object} start @param {object} end @return {object} a connector */
+	const conn = (id, start, end) => ({ id, t: 'connector', x: 0, y: 0, w: 0, h: 0, r: 0, z: 'b1', parent: null, data: { start, end, route: 'straight' }, style: { stroke: '#1a1a1a', strokeWidth: 2, endCap: 'arrow' } })
+	const items = () => [
+		note(A, { x: 100, y: 100, w: 200, h: 200 }),
+		shapeItem(B, { x: 500, y: 400, w: 200, h: 120 }),
+		conn(C, { item: A }, { item: B, ax: 0, ay: 0.5 }),
+		conn(D, { x: 20, y: 600 }, { x: 80, y: 700 }),
+	]
+
+	test('a connector between two items: both boxes, start first; at scale 0.5 in screen px', () => {
+		open(items())
+		assert.deepEqual(select([C]).avoid, [{ x: 100, y: 100, w: 200, h: 200 }, { x: 500, y: 400, w: 200, h: 120 }])
+		h.scene.setCamera({ x: 0, y: 0, scale: 0.5 })
+		h.frame()
+		assert.deepEqual(boxes.at(-1).avoid, [{ x: 50, y: 50, w: 100, h: 100 }, { x: 250, y: 200, w: 100, h: 60 }])
+	})
+
+	test('an item, a connector with an item, a connector with two free ends: []', () => {
+		open(items())
+		assert.deepEqual(select([A]).avoid, [])
+		assert.deepEqual(select([C, A]).avoid, [])
+		assert.deepEqual(select([D]).avoid, [])
+		assert.deepEqual(select([C, D]).avoid.length, 2, 'connectors only: the joined items of all of them')
+	})
+
+	test('risk: a joined item moved by someone else: reported again, once', () => {
+		open(items())
+		select([C])
+		h.scene.update(h.model.apply({ upserts: [shapeItem(B, { x: 520, y: 400, w: 200, h: 120 })] }))
+		h.frame()
+		h.frame()
+		assert.equal(boxes.length, 1, 'no null before it, nothing without a change')
+		assert.deepEqual(boxes[0].avoid[1], { x: 520, y: 400, w: 200, h: 120 })
 	})
 })

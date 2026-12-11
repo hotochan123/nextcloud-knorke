@@ -86,7 +86,7 @@ import { hasMarks, shownText } from './richText.js'
 import { wrapLabel } from './text.js'
 import {
 	LINE_HEIGHT, OLD_SHAPE_BORDER, PALETTE, SHAPE_BORDER, SHAPE_TEXT_PADDING, SYMBOL_LABEL_FONT_SIZE, SYMBOL_LABEL_GAP, SYMBOL_LABEL_WRAP_W, TEXT_COLOR,
-	TL_BAR_FILL, TL_BAR_STROKE, TL_MS_FILL, CH_EVENT_FILL, CH_EVENT_STROKE, CH_PERIOD_FILL, CH_PERIOD_STROKE,
+	TL_BAR_FILL, TL_BAR_STROKE, TL_MS_FILL, TL_MS_STROKE, TL_MS_STROKE_W, CH_EVENT_FILL, CH_EVENT_STROKE, CH_PERIOD_FILL, CH_PERIOD_STROKE,
 	shownColor,
 } from './tokens.js'
 
@@ -367,15 +367,16 @@ export const SHAPES = deepFreeze({
 		anchors: SIDES,
 		create: { w: 120, h: 120, style: BPMN_STYLE },
 	},
-	// job 291: a bar of a timeline (round ends: corner 20 = half its height of TL_BAR_H) and a milestone (a diamond, its
-	// text a label below); both snap to the units of a timeline (model/timeline.js), BoardSession places them
+	// job 291: a bar of a timeline and a milestone (a diamond, its text a label below); both snap to the units of a
+	// timeline (model/timeline.js), BoardSession places them. Job 524 (Z1): a bar's corner 8, 48 high, a milestone
+	// 22; in a project plan both draw their view (model/planView.js, scene/nodes/planParts.js)
 	tlBar: {
-		hit: 'box', outline: null, corner: 20, pad: 12, text: [0, 0, 1, 1], anchors: SIDES,
-		create: { w: 160, h: 40, style: { fill: TL_BAR_FILL, stroke: TL_BAR_STROKE, strokeWidth: 1, align: 'left' } },
+		hit: 'box', outline: null, corner: 8, pad: 12, text: [0, 0, 1, 1], anchors: SIDES,
+		create: { w: 160, h: 48, style: { fill: TL_BAR_FILL, stroke: TL_BAR_STROKE, strokeWidth: 1, align: 'left' } },
 	},
 	tlMilestone: {
 		hit: 'polygon', outline: [0.5, 0, 1, 0.5, 0.5, 1, 0, 0.5], corner: 2, pad: 4, noText: true, text: [0, 0, 1, 1], anchors: SIDES,
-		create: { w: 32, h: 32, style: { fill: TL_MS_FILL, stroke: TL_MS_FILL, strokeWidth: 1 } },
+		create: { w: 22, h: 22, style: { fill: TL_MS_FILL, stroke: TL_MS_STROKE, strokeWidth: TL_MS_STROKE_W } },
 	},
 	// job 509: an event of a chronology (a card with its date and text, a stem and a point on the line; the card above
 	// or below by data.side, scene/nodes/shape.js) and a period (a band along the line); model/chrono.js, BoardSession places them

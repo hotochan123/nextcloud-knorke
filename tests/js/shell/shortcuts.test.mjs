@@ -24,6 +24,9 @@
  *
  * Factory job 174, AK5: the names of a table's cell editor (next-cell,
  * previous-cell, cell-arrows), English, German and Apple.
+ *
+ * Factory job 610, AK5: the names of a project plan (plan-*) and a chronology
+ * (chrono-*); ← → is one hint with two aria shortcuts, never four.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -158,6 +161,37 @@ test('job 195 AK5: the mind map keys – Apple, English and German; aria WAI-ARI
 	await inGerman(() => check('de'))
 })
 
+// job 610: name → [Apple hint, English hint, German hint, Apple aria, aria elsewhere]
+const TIME_KEYS = {
+	'plan-bar': ['B', 'B', 'B', 'B', 'B'],
+	'plan-milestone': ['M', 'M', 'M', 'M', 'M'],
+	'plan-place': ['↩', 'Enter', 'Enter', 'Enter', 'Enter'],
+	'plan-step': ['←→', '←→', '←→', 'ArrowLeft ArrowRight', 'ArrowLeft ArrowRight'],
+	'plan-step-end': ['⇧←→', 'Shift+←→', 'Umschalt+←→', 'Shift+ArrowLeft Shift+ArrowRight', 'Shift+ArrowLeft Shift+ArrowRight'],
+	'plan-next': ['Tab', 'Tab', 'Tab', 'Tab', 'Tab'],
+	'plan-previous': ['⇧Tab', 'Shift+Tab', 'Umschalt+Tab', 'Shift+Tab', 'Shift+Tab'],
+	'chrono-event': ['E', 'E', 'E', 'E', 'E'],
+	'chrono-period': ['R', 'R', 'R', 'R', 'R'],
+	'chrono-step': ['←→', '←→', '←→', 'ArrowLeft ArrowRight', 'ArrowLeft ArrowRight'],
+	'chrono-step-end': ['⇧←→', 'Shift+←→', 'Umschalt+←→', 'Shift+ArrowLeft Shift+ArrowRight', 'Shift+ArrowLeft Shift+ArrowRight'],
+	'chrono-next': ['Tab', 'Tab', 'Tab', 'Tab', 'Tab'],
+	'chrono-previous': ['⇧Tab', 'Shift+Tab', 'Umschalt+Tab', 'Shift+Tab', 'Shift+Tab'],
+}
+
+test('job 610 AK5: the keys of a project plan and a chronology – Apple, English and German; ← → gives two aria shortcuts', async () => {
+	for (const [name, [mac, en, , macAria, aria]] of Object.entries(TIME_KEYS)) {
+		assert.deepEqual(shortcut(name, true), { hint: mac, aria: macAria }, name + ' (Apple)')
+		assert.deepEqual(shortcut(name, false), { hint: en, aria }, name)
+	}
+	await inGerman(() => {
+		for (const [name, [, , de, , aria]] of Object.entries(TIME_KEYS)) {
+			assert.deepEqual(shortcut(name, false), { hint: de, aria }, name + ' (de)')
+		}
+	})
+	// the four arrows stay four
+	assert.equal(shortcut('nudge', false).aria, 'ArrowLeft ArrowUp ArrowRight ArrowDown')
+})
+
 test('job 174 AK5: next-cell, previous-cell and cell-arrows – Apple, English and German; aria WAI-ARIA, never translated', async () => {
 	const check = (lang) => {
 		for (const [name, [mac, en, de, ariaMac, aria]] of Object.entries(CELL_KEYS)) {
@@ -263,7 +297,8 @@ test('job 141 AK1: the whole table (undo … stop-following), the tool keys from
 	for (const x of TOOLS) {
 		assert.deepEqual(shortcut(x.id, true), { hint: x.key.toUpperCase(), aria: x.key.toUpperCase() }, x.id)
 	}
-	assert.deepEqual([...SHORTCUT_NAMES].sort(), [...Object.keys(expect), ...Object.keys(ADDED), ...Object.keys(CELL_KEYS), ...Object.keys(MM_KEYS), 'search', ...TOOLS.map((x) => x.id)].sort(), 'job 145 added ADDED, job 174 CELL_KEYS, job 195 MM_KEYS, job 271 search, nothing else')
+	assert.deepEqual([...SHORTCUT_NAMES].sort(), [...Object.keys(expect), ...Object.keys(ADDED), ...Object.keys(CELL_KEYS), ...Object.keys(MM_KEYS), ...Object.keys(TIME_KEYS), 'search', 'insert', ...TOOLS.map((x) => x.id)].sort(), 'job 145 added ADDED, job 174 CELL_KEYS, job 195 MM_KEYS, job 271 search, job 532 insert (Z), nothing else')
+	assert.deepEqual(shortcut('insert', false), { hint: 'Z', aria: 'Z' })
 	for (const name of ['front', 'connect', 'note-here', 'grid-snap', 'unlock-all', 'toString', '__proto__', '']) {
 		assert.equal(shortcut(name, false), null, name)
 		assert.equal(withShortcut('Label', name, true), 'Label', name)
@@ -279,12 +314,12 @@ test('job 141 AK2: tool bar titles – Undo/Redo with Ctrl, ⌘ with apple, Strg
 	const toolTitles = (html) => (html.match(/<[a-z]+[^>]*data-knorke-tool="[^"]+"[^>]*>/g) ?? []).map((tag) => titles(tag)[0])
 	const enHtml = await render(Toolbar, {})
 	// job 229: two groups (job 273: nine buttons with the pen); table, mind map and laser pointer behind "More tools"
-	assert.deepEqual(toolTitles(enHtml), ['Select (V)', 'Pan (H)', 'Sticky note (N)', 'Shape (S)', 'Text (T)', 'Pen (P)', 'Connector (L)', 'Frame (F)', 'More tools'])
+	assert.deepEqual(toolTitles(enHtml), ['Select (V)', 'Pan (H)', 'Sticky note (N)', 'Shape (S)', 'Text (T)', 'Pen (P)', 'Connector (L)', 'Frame (F)', 'More tools', 'Insert (Z)'], 'job 532: and Insert with Z')
 	const mac = titles(await render(Toolbar, { apple: true }))
 	assert.equal(mac[0], 'Select (V)')
 	const deHtml = await inGerman(() => render(Toolbar, {}))
 	assert.equal(toolTitles(deHtml)[0], 'Auswählen (V)')
-	assert.equal(toolTitles(deHtml).at(-1), 'Mehr Werkzeuge')
+	assert.deepEqual(toolTitles(deHtml).slice(-2), ['Mehr Werkzeuge', 'Einfügen (Z)'])
 	// the tiles behind "More tools" name their key the same way (job 171 laser, job 173 table, job 195 mind map)
 	assert.match(readFileSync(join(ROOT, 'src/components/Toolbar.vue'), 'utf8'), /:title="withShortcut\(toolLabel\(id\), id, apple\)"\s+:data-knorke-tool="id"\s+@click="\(e\) => pickMore\(id, e\)"/)
 	await inGerman(async () => {

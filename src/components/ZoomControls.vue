@@ -21,6 +21,7 @@
 				placement="top"
 				class="knorke-zoom__percent"
 				:menu-name="percent + ' %'"
+				@open="$emit('open')"
 				@close="level = 'root'">
 				<template v-if="level === 'root'">
 					<NcActionButton close-after-click
@@ -50,6 +51,35 @@
 						</template>
 						{{ t('knorke', 'Frames') }}
 					</NcActionButton>
+					<template v-if="view">
+						<NcActionSeparator />
+						<NcActionButton type="checkbox"
+							:model-value="view.grid"
+							:description="keyOf('grid')"
+							data-knorke-action="grid"
+							@click="$emit('grid')">
+							{{ t('knorke', 'Show grid') }}
+						</NcActionButton>
+						<NcActionButton v-if="view.grid && edit"
+							type="checkbox"
+							:model-value="view.gridSnap"
+							data-knorke-action="grid-snap"
+							@click="$emit('grid-snap')">
+							{{ t('knorke', 'Snap to grid') }}
+						</NcActionButton>
+						<NcActionButton type="checkbox"
+							:model-value="view.cursors"
+							:description="keyOf('cursors')"
+							data-knorke-action="cursors"
+							@click="$emit('cursors')">
+							{{ t('knorke', 'Show other people\'s cursors') }}
+						</NcActionButton>
+						<NcActionButton is-menu
+							data-knorke-submenu="wheel"
+							@click="openLevel('wheel')">
+							{{ wheelName(view.wheel) }}
+						</NcActionButton>
+					</template>
 					<NcActionSeparator />
 					<NcActionButton close-after-click
 						:description="keyOf('shortcuts')"
@@ -59,6 +89,26 @@
 							<NcIconSvgWrapper :path="icons.keyboard" />
 						</template>
 						{{ t('knorke', 'Keyboard shortcuts') }}
+					</NcActionButton>
+				</template>
+				<template v-else-if="level === 'wheel'">
+					<NcActionButton data-knorke-submenu-back
+						@click="openLevel('root')">
+						<template #icon>
+							<NcIconSvgWrapper :path="icons.chevronLeft" directional />
+						</template>
+						{{ t('knorke', 'Mouse wheel') }}
+					</NcActionButton>
+					<NcActionSeparator />
+					<NcActionButton v-for="s in WHEEL_STAGES"
+						:key="s"
+						type="radio"
+						close-after-click
+						:model-value="view?.wheel ?? 'auto'"
+						:value="s"
+						:data-knorke-wheel="s"
+						@click="$emit('wheel', s)">
+						{{ wheelName(s) }}
 					</NcActionButton>
 				</template>
 				<template v-else>
@@ -123,6 +173,17 @@
  * ([data-knorke-action=shortcuts], emit shortcuts; the round "?" button of
  * job 145 is gone); these three name their key in a second line. Closing
  * the menu goes back to its top level.
+ * Job 521 (canvas settings visible, U1): with the prop view (the session's
+ * viewSettings, read by the board when the menu opens and after each
+ * switch) a group follows "Frames ▸": "Show grid" (checkbox, key G, emit
+ * grid), "Snap to grid" (checkbox, only while the grid is shown and the prop
+ * edit holds, emit grid-snap), "Show other people's cursors" (checkbox, key
+ * C, emit cursors) and "Mouse wheel: <stage> ▸" ([data-knorke-submenu=wheel],
+ * the right-click menu's label): a level with the back entry "Mouse wheel"
+ * and the radios "Mouse wheel: Automatic" / "…: Zoom" / "…: Pan"
+ * ([data-knorke-wheel=<stage>], the stage now checked;
+ * a choice emits wheel with it and closes the menu). The checkboxes keep
+ * the menu open. Without view the group is missing.
  * focusShortcuts() gives the trigger the focus back when the overview closes
  * after a keyboard activation of its entry.
  *
@@ -139,6 +200,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { t } from '../util/l10n.js'
 import { shortcut, withShortcut } from '../util/shortcuts.js'
 import { icons } from './icons.js'
+import { WHEEL_STAGES, menuLabel } from './contextbar.js'
 
 const props = defineProps({
 	percent: { type: Number, default: 100 },
@@ -147,13 +209,17 @@ const props = defineProps({
 	hasSelection: { type: Boolean, default: false },
 	/** job 141: Apple platform, ⇧ hints in the titles (util/device.js isApplePlatform) */
 	apple: { type: Boolean, default: false },
+	/** job 521: {grid, gridSnap, cursors, wheel} of BoardSession.viewSettings, or null (no group) */
+	view: { type: Object, default: null },
+	/** job 521: mode edit ("Snap to grid" only there) */
+	edit: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['zoom-in', 'zoom-out', 'zoom-fit', 'zoom-100', 'zoom-to', 'zoom-selection', 'frames', 'shortcuts'])
+const emit = defineEmits(['zoom-in', 'zoom-out', 'zoom-fit', 'zoom-100', 'zoom-to', 'zoom-selection', 'frames', 'shortcuts', 'open', 'grid', 'grid-snap', 'cursors', 'wheel'])
 
 const actions = ref(null)
 const menuEl = ref(null)
-/** The level shown: 'root' or 'frames'. */
+/** The level shown: 'root', 'frames' or (job 521) 'wheel'. */
 const level = ref('root')
 
 /**
@@ -165,9 +231,17 @@ function keyOf(name) {
 }
 
 /**
+ * @param {string} s a stage of WHEEL_STAGES
+ * @return {string} its name in the menu (job 521): the right-click menu's "Mouse wheel: …"
+ */
+function wheelName(s) {
+	return menuLabel('wheel', null, { wheel: s })
+}
+
+/**
  * Shows a level in the open menu; the focus goes to its first entry.
  *
- * @param {'root'|'frames'} g the level
+ * @param {'root'|'frames'|'wheel'} g the level
  */
 async function openLevel(g) {
 	if (g === 'frames') {

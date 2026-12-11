@@ -144,7 +144,7 @@ guard_ns
 #                                 working tree (git --git-common-dir ending in
 #                                 /.git), so a git worktree of this repo needs
 #                                 none of its own; no git, no repo: none
-KD_LOCAL_KEYS="KD_DNS KD_LAN_HOST KD_PROD_STACK_DIR KD_FACTORY_DIR KD_TRY_HOST KD_TRY_PROXY_NET"
+KD_LOCAL_KEYS="KD_DNS KD_LAN_HOST KD_PROD_STACK_DIR"
 
 # valid_ipv4 ADDR: four decimal parts 0–255 without leading zeros.
 valid_ipv4() {
@@ -188,17 +188,6 @@ valid_prod_dir() {
     return 0
 }
 
-# valid_host_name NAME: a DNS name of at least two labels (letters, digits,
-# inner hyphens, each label 1–63 characters).
-valid_host_name() {
-    [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]]
-}
-
-# valid_docker_net NAME: a Docker network name (letters, digits, _ . -).
-valid_docker_net() {
-    [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ ]]
-}
-
 # kd_local_key KEY: KEY is one of KD_LOCAL_KEYS (exact match).
 kd_local_key() {
     local k
@@ -216,9 +205,6 @@ kd_check_local() {
         KD_DNS) valid_dns "$2" || die "$1='$2' ($3) ist ungültig (leer, IPv4 oder IPv6-Literal, ohne Anführungszeichen)${4:-}" ;;
         KD_LAN_HOST) valid_lan_host "$2" || die "$1='$2' ($3) ist ungültig (private IPv4-Hostadresse aus 10.0.0.0/8, 172.16.0.0/12 oder 192.168.0.0/16, letzte Stelle 1–254)${4:-}" ;;
         KD_PROD_STACK_DIR) valid_prod_dir "$2" || die "$1='$2' ($3) ist ungültig (absoluter Pfad, nicht /, ohne Pfadteil .., nur Buchstaben, Ziffern und ._-+@/)${4:-}" ;;
-        KD_FACTORY_DIR) valid_prod_dir "$2" || die "$1='$2' ($3) ist ungültig (absoluter Pfad, nicht /, ohne Pfadteil .., nur Buchstaben, Ziffern und ._-+@/)${4:-}" ;;
-        KD_TRY_HOST) valid_host_name "$2" || die "$1='$2' ($3) ist ungültig (Host-Name mit mindestens zwei Labels, nur Buchstaben, Ziffern und innere Bindestriche)${4:-}" ;;
-        KD_TRY_PROXY_NET) valid_docker_net "$2" || die "$1='$2' ($3) ist ungültig (Docker-Netzname: Buchstaben, Ziffern und _.-)${4:-}" ;;
     esac
     return 0
 }
@@ -298,10 +284,6 @@ kd_load_local_values() {
     PROD_STACK_DIR="${KD_PROD_STACK_DIR:-}"
     while [ "${PROD_STACK_DIR%/}" != "$PROD_STACK_DIR" ]; do
         PROD_STACK_DIR="${PROD_STACK_DIR%/}"
-    done
-    FACTORY_DIR="${KD_FACTORY_DIR:-}"
-    while [ "${FACTORY_DIR%/}" != "$FACTORY_DIR" ]; do
-        FACTORY_DIR="${FACTORY_DIR%/}"
     done
     return 0
 }

@@ -1,0 +1,1751 @@
+{
+	"boards": [
+		{
+			"title": "Deutsche Geschichte seit 1945",
+			"id": "01KN6BA0000000000000000001",
+			"ops": [
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000001",
+					"t": "frame",
+					"p": {
+						"x": 0,
+						"y": -75,
+						"w": 6176,
+						"h": 499,
+						"r": 0,
+						"z": "i0",
+						"parent": null,
+						"data": {
+							"title": "Deutsche Geschichte seit 1945",
+							"ch": {
+								"start": "1945",
+								"unit": "year",
+								"scale": "even",
+								"v": 2,
+								"cats": [
+									{
+										"id": "pol",
+										"name": "Politik",
+										"color": "koralle"
+									},
+									{
+										"id": "ges",
+										"name": "Gesellschaft",
+										"color": "salbei"
+									},
+									{
+										"id": "tec",
+										"name": "Technik",
+										"color": "indigo"
+									},
+									{
+										"id": "kul",
+										"name": "Kultur",
+										"color": "orange"
+									}
+								]
+							},
+							"chLine": {
+								"y": 285,
+								"h": 499
+							}
+						},
+						"style": {
+							"fill": "#ffffff"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000002",
+					"t": "shape",
+					"p": {
+						"x": 399.12,
+						"y": 271,
+						"w": 3309.15,
+						"h": 28,
+						"r": 0,
+						"z": "i1",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Bonner Republik",
+							"kind": "chPeriod",
+							"from": "1949-05-23",
+							"to": "1990-10-03"
+						},
+						"style": {
+							"fill": "#b9c8fc",
+							"stroke": "#5165d3"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000003",
+					"t": "shape",
+					"p": {
+						"x": 448,
+						"y": 357,
+						"w": 1280,
+						"h": 20,
+						"r": 0,
+						"z": "i2",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Wirtschaftswunder",
+							"display": "bracket",
+							"kind": "chPeriod",
+							"from": "1950",
+							"to": "1966"
+						},
+						"style": {
+							"fill": "#b3e8b3",
+							"stroke": "#307d37"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000004",
+					"t": "shape",
+					"p": {
+						"x": 208,
+						"y": 335,
+						"w": 3520,
+						"h": 20,
+						"r": 0,
+						"z": "i3",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Kalter Krieg",
+							"display": "bracket",
+							"kind": "chPeriod",
+							"from": "1947",
+							"to": "1991"
+						},
+						"style": {
+							"fill": "#e0e0dd",
+							"stroke": "#6f6f6d"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000005",
+					"t": "shape",
+					"p": {
+						"x": 12,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "i4",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Kriegsende",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1945-05-08",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000006",
+					"t": "shape",
+					"p": {
+						"x": 208,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "i5",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Währungsreform",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1948-06-20",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000007",
+					"t": "shape",
+					"p": {
+						"x": 187.7,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "i6",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Berlin-Blockade beginnt",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1948-06-24",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000008",
+					"t": "shape",
+					"p": {
+						"x": 399.12,
+						"y": 143,
+						"w": 252.88,
+						"h": 142,
+						"r": 0,
+						"z": "i7",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Grundgesetz",
+							"cat": "pol",
+							"evKind": "big",
+							"kind": "chEvent",
+							"at": "1949-05-23",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000009",
+					"t": "shape",
+					"p": {
+						"x": 383.7,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "i8",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Gründung der DDR",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1949-10-07",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000010",
+					"t": "shape",
+					"p": {
+						"x": 716.33,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "i9",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Wunder von Bern",
+							"cat": "kul",
+							"kind": "chEvent",
+							"at": "1954-07-04",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000011",
+					"t": "shape",
+					"p": {
+						"x": 803.34,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "ia",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "VW Käfer Nr. 1 000 000",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1955-08-05",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000012",
+					"t": "shape",
+					"p": {
+						"x": 934.19,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "ib",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Römische Verträge",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1957-03-25",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000013",
+					"t": "shape",
+					"p": {
+						"x": 1261.84,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "ic",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Mauerbau",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1961-08-13",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000014",
+					"t": "shape",
+					"p": {
+						"x": 1381.32,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "id",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Spiegel-Affäre",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1962-10-26",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000015",
+					"t": "shape",
+					"p": {
+						"x": 1457.84,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "ie",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Kennedy in Berlin",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1963-06-26",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000016",
+					"t": "shape",
+					"p": {
+						"x": 1745.89,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "if",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Farbfernsehen startet",
+							"cat": "tec",
+							"kind": "chEvent",
+							"at": "1967-08-25",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000017",
+					"t": "shape",
+					"p": {
+						"x": 1818.08,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "ig",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Attentat auf Dutschke",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1968-04-11",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000018",
+					"t": "shape",
+					"p": {
+						"x": 1941.89,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "ih",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Mondlandung im Fernsehen",
+							"cat": "tec",
+							"kind": "chEvent",
+							"at": "1969-07-21",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000019",
+					"t": "shape",
+					"p": {
+						"x": 2030.52,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "ii",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Kniefall von Warschau",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1970-12-07",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000020",
+					"t": "shape",
+					"p": {
+						"x": 2170.21,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "ij",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Olympia-Attentat München",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1972-09-05",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000021",
+					"t": "shape",
+					"p": {
+						"x": 2316.99,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "ik",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Weltmeister 1974",
+							"cat": "kul",
+							"kind": "chEvent",
+							"at": "1974-07-07",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000022",
+					"t": "shape",
+					"p": {
+						"x": 2579.56,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "il",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Deutscher Herbst",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1977-10-18",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000023",
+					"t": "shape",
+					"p": {
+						"x": 2911.32,
+						"y": 143,
+						"w": 190.71,
+						"h": 142,
+						"r": 0,
+						"z": "im",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Grüne im Bundestag",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1983-03-06",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000024",
+					"t": "shape",
+					"p": {
+						"x": 3107.32,
+						"y": 143,
+						"w": 245.89,
+						"h": 142,
+						"r": 0,
+						"z": "in",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Tschernobyl",
+							"cat": "tec",
+							"kind": "chEvent",
+							"at": "1986-04-26",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000025",
+					"t": "shape",
+					"p": {
+						"x": 3303.32,
+						"y": 157,
+						"w": 291.21,
+						"h": 128,
+						"r": 0,
+						"z": "io",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Ungarn öffnet die Grenze",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-05-02",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000026",
+					"t": "shape",
+					"p": {
+						"x": 3145.25,
+						"y": 285,
+						"w": 473.16,
+						"h": 172,
+						"r": 0,
+						"z": "ip",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Paneuropäisches Picknick",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-08-19",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000027",
+					"t": "shape",
+					"p": {
+						"x": 3455.32,
+						"y": 157,
+						"w": 174.27,
+						"h": 128,
+						"r": 0,
+						"z": "iq",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Montagsdemo Leipzig",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-10-09",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000028",
+					"t": "shape",
+					"p": {
+						"x": 3297.25,
+						"y": 285,
+						"w": 338.04,
+						"h": 172,
+						"r": 0,
+						"z": "ir",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Alexanderplatz-Demo",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-11-04",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000029",
+					"t": "shape",
+					"p": {
+						"x": 3607.32,
+						"y": 56,
+						"w": 168,
+						"h": 229,
+						"r": 0,
+						"z": "is",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Mauerfall",
+							"cat": "pol",
+							"evKind": "image",
+							"img": [
+								"data:image/webp;base64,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"
+							],
+							"imgR": 635,
+							"src": "Bundesarchiv, Bild 183-1989-1110-018, Foto: Klaus Oberst, CC BY-SA 3.0 DE, via Wikimedia Commons",
+							"kind": "chEvent",
+							"at": "1989-11-09",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000030",
+					"t": "shape",
+					"p": {
+						"x": 3449.25,
+						"y": 285,
+						"w": 196.56,
+						"h": 172,
+						"r": 0,
+						"z": "it",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Brandenburger Tor offen",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-12-22",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000031",
+					"t": "shape",
+					"p": {
+						"x": 3601.25,
+						"y": 285,
+						"w": 140,
+						"h": 172,
+						"r": 0,
+						"z": "iu",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Volkskammerwahl",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1990-03-18",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000032",
+					"t": "shape",
+					"p": {
+						"x": 3687.67,
+						"y": 285,
+						"w": 205.58,
+						"h": 172,
+						"r": 0,
+						"z": "iv",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Währungsunion",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1990-07-01",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000033",
+					"t": "shape",
+					"p": {
+						"x": 3689.21,
+						"y": 157,
+						"w": 238.11,
+						"h": 128,
+						"r": 0,
+						"z": "iw",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Weltmeister 1990",
+							"cat": "kul",
+							"kind": "chEvent",
+							"at": "1990-07-08",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000034",
+					"t": "shape",
+					"p": {
+						"x": 3703.67,
+						"y": 285,
+						"w": 341.58,
+						"h": 172,
+						"r": 0,
+						"z": "ix",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Zwei-plus-Vier-Vertrag",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1990-09-12",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000035",
+					"t": "shape",
+					"p": {
+						"x": 3708.27,
+						"y": 143,
+						"w": 479.04,
+						"h": 142,
+						"r": 0,
+						"z": "iy",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Deutsche Einheit",
+							"cat": "pol",
+							"evKind": "big",
+							"kind": "chEvent",
+							"at": "1990-10-03",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000036",
+					"t": "shape",
+					"p": {
+						"x": 3765.26,
+						"y": 285,
+						"w": 475.99,
+						"h": 186,
+						"r": 0,
+						"z": "iz",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Hauptstadtbeschluss",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1991-06-20",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000037",
+					"t": "shape",
+					"p": {
+						"x": 4276,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "j00",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Euro als Buchgeld",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1999-01-01",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000038",
+					"t": "shape",
+					"p": {
+						"x": 4516,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "j01",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Euro als Bargeld",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "2002-01-01",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000039",
+					"t": "shape",
+					"p": {
+						"x": 4827.23,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "j02",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Erste Bundeskanzlerin",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "2005-11-22",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000040",
+					"t": "shape",
+					"p": {
+						"x": 4870.85,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "j03",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Sommermärchen",
+							"cat": "kul",
+							"kind": "chEvent",
+							"at": "2006-06-09",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000041",
+					"t": "shape",
+					"p": {
+						"x": 5251.12,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "j04",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Atomausstieg beschlossen",
+							"cat": "tec",
+							"kind": "chEvent",
+							"at": "2011-03-11",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000042",
+					"t": "shape",
+					"p": {
+						"x": 5518.3,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "j05",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Weltmeister 2014",
+							"cat": "kul",
+							"kind": "chEvent",
+							"at": "2014-07-13",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000043",
+					"t": "shape",
+					"p": {
+						"x": 5609.92,
+						"y": 285,
+						"w": 184,
+						"h": 186,
+						"r": 0,
+						"z": "j06",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Grenzöffnung für Geflüchtete",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "2015-09-04",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BA0000000000000000044",
+					"t": "shape",
+					"p": {
+						"x": 5973.7,
+						"y": 143,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "j07",
+						"parent": "01KN6BA0000000000000000001",
+						"data": {
+							"text": "Erster Lockdown",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "2020-03-22",
+							"side": "above"
+						},
+						"style": {}
+					}
+				}
+			]
+		},
+		{
+			"title": "Herbst 1989",
+			"id": "01KN6BB0000000000000000001",
+			"ops": [
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000001",
+					"t": "frame",
+					"p": {
+						"x": 0,
+						"y": 12,
+						"w": 1536,
+						"h": 412,
+						"r": 0,
+						"z": "i0",
+						"parent": null,
+						"data": {
+							"title": "Herbst 1989",
+							"ch": {
+								"start": "1989-09-01",
+								"unit": "month",
+								"scale": "even",
+								"v": 2,
+								"cats": [
+									{
+										"id": "pol",
+										"name": "Politik",
+										"color": "koralle"
+									},
+									{
+										"id": "ges",
+										"name": "Gesellschaft",
+										"color": "salbei"
+									},
+									{
+										"id": "tec",
+										"name": "Technik",
+										"color": "indigo"
+									},
+									{
+										"id": "kul",
+										"name": "Kultur",
+										"color": "orange"
+									}
+								],
+								"fw": 1120
+							},
+							"chLine": {
+								"y": 198,
+								"h": 412
+							}
+						},
+						"style": {
+							"fill": "#ffffff"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000002",
+					"t": "shape",
+					"p": {
+						"x": 171.87,
+						"y": 184,
+						"w": 121.29,
+						"h": 28,
+						"r": 0,
+						"z": "i1",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Egon Krenz Generalsekretär",
+							"kind": "chPeriod",
+							"from": "1989-10-18",
+							"to": "1989-12-03"
+						},
+						"style": {
+							"fill": "#ffaaa7",
+							"stroke": "#c43e45"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000003",
+					"t": "shape",
+					"p": {
+						"x": 12,
+						"y": 56,
+						"w": 184,
+						"h": 142,
+						"r": 0,
+						"z": "i2",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Erste Montagsdemo",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-09-04",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000004",
+					"t": "shape",
+					"p": {
+						"x": 12,
+						"y": 198,
+						"w": 140,
+						"h": 172,
+						"r": 0,
+						"z": "i3",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Genscher in Prag",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-09-30",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000005",
+					"t": "shape",
+					"p": {
+						"x": 143.48,
+						"y": 70,
+						"w": 204.52,
+						"h": 128,
+						"r": 0,
+						"z": "i4",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "40 Jahre DDR",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-10-07",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000006",
+					"t": "shape",
+					"p": {
+						"x": 148.65,
+						"y": 198,
+						"w": 155.35,
+						"h": 172,
+						"r": 0,
+						"z": "i5",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Leipzig: 70 000",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-10-09",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000007",
+					"t": "shape",
+					"p": {
+						"x": 166.71,
+						"y": 198,
+						"w": 289.29,
+						"h": 172,
+						"r": 0,
+						"z": "i6",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Leipzig: 120 000",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-10-16",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000008",
+					"t": "shape",
+					"p": {
+						"x": 171.87,
+						"y": 70,
+						"w": 328.13,
+						"h": 128,
+						"r": 0,
+						"z": "i7",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Honecker tritt zurück",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-10-18",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000009",
+					"t": "shape",
+					"p": {
+						"x": 216,
+						"y": 198,
+						"w": 392,
+						"h": 172,
+						"r": 0,
+						"z": "i8",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Alexanderplatz",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-11-04",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000010",
+					"t": "shape",
+					"p": {
+						"x": 224,
+						"y": 70,
+						"w": 428,
+						"h": 128,
+						"r": 0,
+						"z": "i9",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Regierung tritt zurück",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-11-07",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000011",
+					"t": "shape",
+					"p": {
+						"x": 226.67,
+						"y": 198,
+						"w": 533.33,
+						"h": 172,
+						"r": 0,
+						"z": "ia",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Politbüro tritt zurück",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-11-08",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000012",
+					"t": "shape",
+					"p": {
+						"x": 229.33,
+						"y": 56,
+						"w": 682.67,
+						"h": 142,
+						"r": 0,
+						"z": "ib",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Mauerfall",
+							"cat": "pol",
+							"evKind": "big",
+							"kind": "chEvent",
+							"at": "1989-11-09",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000013",
+					"t": "shape",
+					"p": {
+						"x": 232,
+						"y": 198,
+						"w": 680,
+						"h": 172,
+						"r": 0,
+						"z": "ic",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Kohl in Berlin",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-11-10",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000014",
+					"t": "shape",
+					"p": {
+						"x": 240,
+						"y": 198,
+						"w": 824,
+						"h": 172,
+						"r": 0,
+						"z": "id",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Modrow Ministerpräsident",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-11-13",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000015",
+					"t": "shape",
+					"p": {
+						"x": 280,
+						"y": 56,
+						"w": 828,
+						"h": 142,
+						"r": 0,
+						"z": "ie",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Zehn-Punkte-Programm",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-11-28",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000016",
+					"t": "shape",
+					"p": {
+						"x": 288,
+						"y": 198,
+						"w": 972,
+						"h": 186,
+						"r": 0,
+						"z": "if",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Führungsanspruch gestrichen",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-12-01",
+							"side": "below"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000017",
+					"t": "shape",
+					"p": {
+						"x": 303.48,
+						"y": 56,
+						"w": 1000.52,
+						"h": 142,
+						"r": 0,
+						"z": "ig",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Runder Tisch",
+							"cat": "pol",
+							"kind": "chEvent",
+							"at": "1989-12-07",
+							"side": "above"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BB0000000000000000018",
+					"t": "shape",
+					"p": {
+						"x": 342.19,
+						"y": 198,
+						"w": 1113.81,
+						"h": 186,
+						"r": 0,
+						"z": "ih",
+						"parent": "01KN6BB0000000000000000001",
+						"data": {
+							"text": "Brandenburger Tor",
+							"cat": "ges",
+							"kind": "chEvent",
+							"at": "1989-12-22",
+							"side": "below"
+						},
+						"style": {}
+					}
+				}
+			]
+		},
+		{
+			"title": "Website-Relaunch",
+			"id": "01KN6BC0000000000000000001",
+			"ops": [
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000001",
+					"t": "frame",
+					"p": {
+						"x": 0,
+						"y": 0,
+						"w": 1136,
+						"h": 464,
+						"r": 0,
+						"z": "i0",
+						"parent": null,
+						"data": {
+							"title": "Website-Relaunch",
+							"lanes": {
+								"l00000001": {
+									"o": "i0",
+									"h": 80,
+									"t": "Konzept"
+								},
+								"l00000002": {
+									"o": "i1",
+									"h": 80,
+									"t": "Design"
+								},
+								"l00000003": {
+									"o": "i2",
+									"h": 80,
+									"t": "Entwicklung"
+								},
+								"l00000004": {
+									"o": "i3",
+									"h": 80,
+									"t": "Test"
+								},
+								"l00000005": {
+									"o": "i4",
+									"h": 80,
+									"t": "Launch"
+								}
+							},
+							"tl": {
+								"start": "2027-01-04",
+								"unit": "week",
+								"v": 2
+							}
+						},
+						"style": {
+							"fill": "#ffffff"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000002",
+					"t": "shape",
+					"p": {
+						"x": 176,
+						"y": 80,
+						"w": 137.1428571428571,
+						"h": 48,
+						"r": 0,
+						"z": "i1",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Anforderungen",
+							"progress": 100
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000003",
+					"t": "shape",
+					"p": {
+						"x": 336,
+						"y": 80,
+						"w": 137.14285714285717,
+						"h": 48,
+						"r": 0,
+						"z": "i2",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Workshop Zielgruppen",
+							"progress": 60
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000004",
+					"t": "shape",
+					"p": {
+						"x": 416,
+						"y": 160,
+						"w": 137.1428571428571,
+						"h": 48,
+						"r": 0,
+						"z": "i3",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Wireframes",
+							"progress": 40
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000005",
+					"t": "shape",
+					"p": {
+						"x": 576,
+						"y": 160,
+						"w": 137.1428571428571,
+						"h": 48,
+						"r": 0,
+						"z": "i4",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Visuelles Design"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000006",
+					"t": "shape",
+					"p": {
+						"x": 736,
+						"y": 240,
+						"w": 137.1428571428571,
+						"h": 48,
+						"r": 0,
+						"z": "i5",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Frontend-Umsetzung"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000007",
+					"t": "shape",
+					"p": {
+						"x": 896,
+						"y": 320,
+						"w": 137.1428571428571,
+						"h": 48,
+						"r": 0,
+						"z": "i6",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Nutzertests"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000008",
+					"t": "shape",
+					"p": {
+						"x": 976,
+						"y": 400,
+						"w": 137.1428571428571,
+						"h": 48,
+						"r": 0,
+						"z": "i7",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlBar",
+							"text": "Schulung Redaktion"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000009",
+					"t": "shape",
+					"p": {
+						"x": 696.4285714285714,
+						"y": 173,
+						"w": 22,
+						"h": 22,
+						"r": 0,
+						"z": "i8",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlMilestone",
+							"text": "Design-Freigabe"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000010",
+					"t": "shape",
+					"p": {
+						"x": 1085,
+						"y": 413,
+						"w": 22,
+						"h": 22,
+						"r": 0,
+						"z": "i9",
+						"parent": "01KN6BC0000000000000000001",
+						"data": {
+							"kind": "tlMilestone",
+							"text": "Go-live",
+							"allRows": "on"
+						},
+						"style": {}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000011",
+					"t": "connector",
+					"p": {
+						"x": 0,
+						"y": 0,
+						"w": 0,
+						"h": 0,
+						"r": 0,
+						"z": "ia",
+						"parent": null,
+						"data": {
+							"start": {
+								"item": "01KN6BC0000000000000000005"
+							},
+							"end": {
+								"item": "01KN6BC0000000000000000006"
+							},
+							"route": "elbow"
+						},
+						"style": {
+							"stroke": "#1a1a1a",
+							"strokeWidth": 2,
+							"endCap": "arrow"
+						}
+					}
+				},
+				{
+					"o": "put",
+					"id": "01KN6BC0000000000000000012",
+					"t": "connector",
+					"p": {
+						"x": 0,
+						"y": 0,
+						"w": 0,
+						"h": 0,
+						"r": 0,
+						"z": "ib",
+						"parent": null,
+						"data": {
+							"start": {
+								"item": "01KN6BC0000000000000000006"
+							},
+							"end": {
+								"item": "01KN6BC0000000000000000007"
+							},
+							"route": "elbow"
+						},
+						"style": {
+							"stroke": "#1a1a1a",
+							"strokeWidth": 2,
+							"endCap": "arrow"
+						}
+					}
+				}
+			]
+		}
+	]
+}

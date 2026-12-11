@@ -119,6 +119,7 @@ up in the JavaScript bundle. Each key is one Phosphor icon, weight Regular:
 | `exportTo` | `tray-arrow-down` |
 | `insertFrom` | `tray-arrow-up` |
 | `moreTools` | `plus-square` |
+| `insert` | `squares-four` |
 | `importShapes` | `folder-simple-plus` |
 | `zoom100` | `magnifying-glass` |
 | `search` | `magnifying-glass` |

@@ -362,7 +362,7 @@ describe('job 204 AK6: session.placeLanes ("Pool with lanes")', () => {
 		assert.deepEqual(Object.values(p.data.lanes).map((l) => [l.h, l.t]), [[200, 'Lane 1'], [200, 'Lane 2'], [200, 'Lane 3']])
 		assert.equal(h.s.undoStack.done.length, 1)
 		assert.deepEqual(h.s.selection, [id])
-		assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', id, {}])
+		assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', id, { selectAll: true }], '(job 612) titled "Swimlanes", the name selected')
 		h.s.destroy()
 	})
 

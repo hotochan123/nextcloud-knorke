@@ -413,7 +413,8 @@
  * undo or redo of a table the session measures the table again
  * (scene.measureTableCell, withSize) and writes w/h that differ, the first
  * two in the same undo step. Structure: tableAppend (the "+"), the menu
- * entries row-above … col-delete on the cell of the menu, tableWidth (a
+ * entries row-above … col-delete on the cell of the menu, (job 522) tableMove
+ * (a dragged "⋮": data.rows.<row>.o or data.cols.<col>.o), tableWidth (a
  * border drag); each one undo step; at 50 rows, 20 columns or without bytes
  * nothing goes out and an info names the limit. table-csv downloads the CSV
  * (deps.download, util/download.js downloadText).
@@ -484,29 +485,32 @@
 import { pictureSize, placeablePicture, splitImage } from '../model/shapeImage.js'
 import { REDESIGN_KINDS, hasLabel, shownBorder, squareOn } from '../model/shapes.js'
 import { GONE_VIA_LINK, roleToastText } from '../components/banner.js'
-import { SELECTION_FIELDS, WHEEL_STAGES, boardColors, frameHintText, groupHintText } from '../components/contextbar.js'
+import { READ_SPOTS, SELECTION_FIELDS, WHEEL_STAGES, boardColors, frameHintText, groupHintText } from '../components/contextbar.js'
 import { filterKinds, frameAroundPlan, groupSummary, movableIds, selectionKinds } from '../model/groups.js'
 import { liesInAny } from '../model/nesting.js'
 import { clientId } from '../model/ids.js'
 import { isLocked, lockSummary, mayUnlock } from '../model/locks.js'
+import { chronoSetup, chronoStart, planSetup, planStart } from '../model/startSetup.js'
 import { isCovered, privateOf, wantsResync } from '../model/privateWriting.js'
 import { getPath, itemKey } from '../model/paths.js'
 import { MAX_SCALE, shownColor, shownLine } from '../model/tokens.js'
 import {
 	COLS_MAX, COL_KEY_RE, LANES_MAX, LANE_FRAME_H, LANE_FRAME_W, LANE_KEY_RE, addCol, addLane, colBands, deleteCol as deleteLaneCol, deleteLane,
-	hasCols, hasLanes, laneBands, isTimeline, laneIndexAt, moveCol, moveColTo, moveLane, moveLaneTo, renameCol, renameLane, setColWidth as setLaneColWidth, setLaneHeight,
+	hasCols, hasLanes, laneBands, isTimeline, moveCol, moveColTo, moveLane, moveLaneTo, renameCol, renameLane, setColWidth as setLaneColWidth, setLaneHeight,
 	CGROUP_KEY_RE, LGROUP_KEY_RE, colRuns, groupCol, groupLane, laneRuns, moveGroupTo, renameGroup, spanGroup, ungroup,
 } from '../model/lanes.js'
-import { TL_BAR_H, TL_BAR_UNITS, TL_MS_SIZE, TL_UNIT_W, checkTimeline, localMonday } from '../model/timeline.js'
-import { axisOf, retimeOps, timelineCsv } from '../model/timelineFrame.js'
+import { isTlShape, localMonday } from '../model/timeline.js'
+import { setPlanEditTexts, besideBar, planGeo, planNudge } from '../model/planEdit.js'
 import {
-	CH_BAND_H, CH_CARD_H, CH_CARD_W, CH_KINDS, CH_STEM, CH_UNIT_W, CH_DEC_W, checkChrono, dateAt, isChShape, localToday as chToday, parseChDate, setChronoTexts, yearValue,
+	CH_UNIT_W, isChShape, localToday as chToday, setChronoTexts, unitW,
 } from '../model/chrono.js'
-import { chronoCsv, isChrono, layoutOps } from '../model/chronoFrame.js'
+import { besideDate, endDate } from '../model/chronoEdit.js'
+import { chronoPasteOps } from '../model/chronoPaste.js'
+import { eventPointDx, isChrono, layoutOps, unitWOf } from '../model/chronoFrame.js'
 import { noteTagIds, selectionTags, tagMap } from '../model/tags.js'
 import {
 	TABLE_MAX_BYTES, applyTablePatch, cellKey, cellOfPath, cellPath, deleteCol, deleteRow, estimateCellHeight, hasCell, hasHtmlTable, insertCol,
-	csvFileName, insertRow, orderedCols, parseCell, pasteCells, setCellText, setColWidth, tableBytes, withSize,
+	insertRow, moveTableCol, moveTableRow, orderedCols, orderedRows, parseCell, pasteCells, setCellText, setColWidth, tableBytes, withSize,
 } from '../model/table.js'
 import { itemLinks } from '../model/itemLinks.js'
 import { isReactionPatch } from '../model/reactions.js'
@@ -528,6 +532,9 @@ import { ACCESS_LEVELS, LINKS_DISABLED, LINK_EXPIRED, PASSWORD_REQUIRED, RATE_LI
 import { guestTransport, newCounters, userTransport } from '../sync/transport.js'
 import { isApplePlatform } from '../util/device.js'
 import { language, n, t } from '../util/l10n.js'
+import { setDateLanguage } from '../model/timeFormat.js'
+import { planOf, setPlanTexts, touchedPlans } from '../model/planView.js'
+import { laneFixOps } from '../model/planLanes.js'
 import { claimReload, hardReload } from '../util/reload.js'
 import { shortcut } from '../util/shortcuts.js'
 import { keys, webStorage } from '../util/storage.js'
@@ -541,13 +548,16 @@ import { attachPasteCatcher, clipAttrOf, clipboardItemsData, clipboardReader, de
 import { Clock } from './clock.js'
 import { CommentFeed, commentableIds } from './comments.js'
 import { FRAME_PAD_PX, FollowController, summonOf } from './follow.js'
+import { ChronoListControl } from './chronoList.js'
 import { SlideShow } from './slides.js'
 import { ROLES, accessOf, canEdit, canVote, modeFor, roleToastFor } from './mode.js'
 import { COMMENTS_CALLS, COMMENTS_SETS, COMMENTS_STATE, SessionComments } from './sessionComments.js'
-import { metaMapOf, modelItems, r1 } from './sessionConsts.js'
+import { metaMapOf, modelItems, pick, r1 } from './sessionConsts.js'
 import { FILES_CALLS, FILES_STATE, SessionFiles } from './sessionFiles.js'
 import { TAGS_CALLS, TAGS_SETS, TAGS_STATE, SessionTags, tagRect } from './sessionTags.js'
 import { AI_CALLS, AI_STATE, SessionAi } from './sessionAi.js'
+import { CHRONO_CALLS, CHRONO_SETS, CHRONO_STATE, SessionChrono } from './sessionChrono.js'
+import { PLAN_CALLS, PLAN_SETS, PLAN_STATE, SessionPlan } from './sessionPlan.js'
 import { changeHint } from './aiChangeBase.js'
 import { boardCheckable, checkable } from './checkOffer.js'
 import { UndoStack, planHistory, planTagHistory } from './undo.js'
@@ -738,18 +748,6 @@ export function moderationError(e) {
 }
 
 /**
- * @param {Map|object|null} m Map or plain object
- * @param {string} k key
- * @return {any}
- */
-function pick(m, k) {
-	if (m instanceof Map) {
-		return m.get(k)
-	}
-	return m && typeof m === 'object' && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined
-}
-
-/**
  * @param {{x: number, y: number, w: number, h: number, r?: number}|null} a absolute box (SceneModel.abs)
  * @param {{x: number, y: number, w: number, h: number, r?: number}|null} b absolute box
  * @return {boolean} the same x, y, w, h and r (job 146)
@@ -911,15 +909,14 @@ export class BoardSession {
 		this.language = deps.language ?? language
 		/** Wall clock (ms) for the stored copy's TTL (clipboard.js). */
 		this.wall = deps.wall ?? Date.now
+		// job 523: the dates on the canvas, the date badge and the date fields in the UI language
+		setDateLanguage(this.language())
 		// job 509: the translated texts the scene draws on a chronology
-		setChronoTexts({
-			bc: t('knorke', '{n} BC'),
-			year1: t('knorke', '1 year ago'),
-			years: t('knorke', '{n} years ago'),
-			future: t('knorke', 'Future'),
-			ahead1: t('knorke', 'in 1 year'),
-			aheads: t('knorke', 'in {n} years'),
-		})
+		setChronoTexts(this.chrono.chronoTexts())
+		// job 524, job 526: the translated texts the scene draws on a project plan and the texts of using one (sessionPlan.js)
+		const planTexts = this.plan.planTexts()
+		setPlanTexts(planTexts.view)
+		setPlanEditTexts(planTexts.edit)
 		/** The hidden paste catcher (textarea[data-knorke-paste-catcher], SPEC-M1 §6.5.3). */
 		this.pasteCatcher = pasteCatcher
 		/** Server time (SPEC-M1 §6.5.7); same monotonic clock as the sync loop. */
@@ -1047,6 +1044,8 @@ export class BoardSession {
 		this.nudgeCount = 0
 		/** {id, key}: a new item whose first editing merges with its creation (one undo step). */
 		this.newEdit = null
+		/** (job 532) {id, kind} of the open start card of a new project plan or chronology, else null */
+		this.startCard = null
 		/** {id, key}: undo key of the newest text commit (the height re-measure merges into it). */
 		this.lastTextKey = null
 		/** Pending paste of the catcher: {inPlace}. */
@@ -1092,6 +1091,8 @@ export class BoardSession {
 		/** The session reloads the page itself (status 'reload'): beforeunload stays quiet (R22, P7-07). */
 		this.selfReload = false
 		this.menuSeq = 0
+		/** (job 526) the plan whose milestone mode runs in the scene (context bar "Milestone"), null for none */
+		this.tlMsMode = null
 		/**
 		 * Job 139: the name fields after "Sort by color": {blocks (sortNotesByColor), open (indexes of
 		 * the fields still shown), texts (index → typed text)} or null.
@@ -1111,6 +1112,17 @@ export class BoardSession {
 		this.reactPicker = null
 		/** Job 172: the open names or list of a note's reactions {kind, id, e, rect, cam, hold} or null. */
 		this.reactPopup = null
+		/** Job 552: the list of a dense spot in a chronology's overview (the target shown: ui.onChronoList). */
+		this.chronoList = new ChronoListControl({
+			show: (spot) => {
+				this.chronoListCam = spot ? (this.scene?.getCamera?.() ?? null) : null
+				this.ui.onChronoList?.(spot ? { ...spot, rect: { ...spot.rect }, at: { ...spot.at }, entries: spot.entries.map((x) => ({ ...x })) } : null)
+			},
+		})
+		/** Job 552: the camera when the list opened (a camera change closes it). */
+		this.chronoListCam = null
+		/** Job 552: after a jump from the list {cam, id}: the camera of before ("Back to overview") and the event; or null. */
+		this.chronoBack = null
 		/** Job 171: the own laser points [x, y, t] (t = this.now()) and null between strokes, oldest first. */
 		this.laser = []
 		/** Job 171: the stroke ended (onLaser(null)); the next point starts a new one. */
@@ -1547,6 +1559,8 @@ export class BoardSession {
 		const lostEdit = this.clientMode === 'edit' && next !== 'edit'
 		if (lostEdit) {
 			this.closeMenu()
+			// job 532: and the start card
+			this.closeStartCard()
 		}
 		// job 172: another mode closes the reaction picker
 		this.closeReactionPicker()
@@ -2888,6 +2902,8 @@ export class BoardSession {
 			// factory job 145: the key ? opens the shell's shortcuts overview, in every mode and frozen too
 			onShortcuts: () => this.ui.onShortcuts?.(),
 			onSearch: () => this.ui.onSearch?.(),
+			// factory job 532: the key Z opens the shell's gallery of diagrams at the project plan
+			onInsert: (at) => this.ui.onInsert?.(at),
 			// factory job 147: the key C shows or hides other people's cursors, in every mode and frozen too
 			onCursors: () => this.toggleCursors(),
 			// factory job 171: a point of the own laser stroke, null at its end
@@ -3126,6 +3142,44 @@ export class BoardSession {
 		return this.talk.laserWire()
 	}
 
+	/**
+	 * Factory job 596: the chronology (sessionChrono.js); each callback reads the session at the call. Made at its
+	 * first use: a session without its constructor (the tests' Object.create(BoardSession.prototype)) has it too.
+	 *
+	 * @return {SessionChrono}
+	 */
+	get chrono() {
+		this.chronoPart ??= new SessionChrono({
+			...Object.fromEntries(CHRONO_STATE.map((k) => [k, () => this[k]])),
+			...Object.fromEntries(CHRONO_CALLS.map((k) => [k, (...a) => this[k](...a)])),
+			set: (k, v) => {
+				if (CHRONO_SETS.includes(k)) {
+					this[k] = v
+				}
+			},
+		})
+		return this.chronoPart
+	}
+
+	/**
+	 * Factory job 597: the project plan (sessionPlan.js); each callback reads the session at the call. Made at its
+	 * first use, like chrono.
+	 *
+	 * @return {SessionPlan}
+	 */
+	get plan() {
+		this.planPart ??= new SessionPlan({
+			...Object.fromEntries(PLAN_STATE.map((k) => [k, () => this[k]])),
+			...Object.fromEntries(PLAN_CALLS.map((k) => [k, (...a) => this[k](...a)])),
+			set: (k, v) => {
+				if (PLAN_SETS.includes(k)) {
+					this[k] = v
+				}
+			},
+		})
+		return this.planPart
+	}
+
 	/** @return {{x: number, y: number, scale: number}|null} the scene's camera when it is a valid one */
 	cameraNow() {
 		const c = this.scene?.getCamera?.() ?? null
@@ -3332,6 +3386,15 @@ export class BoardSession {
 			this.onCommentPick(i)
 			return
 		}
+		if (i && (i.type === 'chSpot' || i.type === 'chBack')) {
+			// job 552: the list of a chronology's dense spot and "Back to overview", every mode; never ends following
+			if (this.model && !this.destroyed) {
+				if (i.type === 'chBack') this.chronoBackNow()
+				else if (i.how === 'tap') this.chronoList.tap(i.spot)
+				else this.chronoList.hover(i.spot ?? null)
+			}
+			return
+		}
 		if (i && REACT_INTENTS.includes(i.type)) {
 			// job 172: every mode; never ends following
 			if (this.model && !this.destroyed) {
@@ -3349,6 +3412,21 @@ export class BoardSession {
 			if (!this.frozen && this.model && this.clientMode === 'vote') {
 				this.voteIntent(i)
 			}
+			return
+		}
+		if (i && i.type === 'chronoView') {
+			// job 534: below 600 px a tap on a chronology opens its vertical view, every mode; never an op
+			if (this.model && !this.destroyed && typeof i.id === 'string' && this.model.has(i.id)) this.ui.onTimeView?.({ view: 'vertical', id: i.id })
+			return
+		}
+		if (i && i.type === 'planTable') {
+			// job 588: below 600 px a tap on a project plan opens its table, read-only, every mode; never an op
+			if (this.model && !this.destroyed && typeof i.id === 'string' && isTimeline(this.model.get(i.id))) this.ui.onTimeView?.({ view: 'table', id: i.id, readOnly: true })
+			return
+		}
+		if (i && i.type === 'timeMenu') {
+			// job 588: outside mode edit the menu of a plan's or chronology's views and exports, every mode and role
+			this.openTimeMenu(i)
 			return
 		}
 		if (i && i.type === 'copy' && this.viewOnly && this.deps.copyInView === true) {
@@ -3413,9 +3491,18 @@ export class BoardSession {
 			break
 		case 'move': {
 			// job 509: an event or period dragged along its chronology takes the date there
-			const r = this.chronoMove(i) ?? actions.moveItems(this.model, i)
+			// (job 580) a bar or milestone of a locked plan among them refuses the whole move, like a locked chronology
+			const r = (this.planHeld(i.ids, i.origin).length > 0 ? { refused: 'locked' } : null) ?? this.chronoMove(i) ?? actions.moveItems(this.model, i)
+			// job 550: a refused move of children of a chronology: they show their stored place again
+			if (r.refused) {
+				this.flushVisible(new Set(i.ids ?? []))
+				this.chronoRefused(r.refused)
+				break
+			}
 			const nudge = i.nudge === true || (!this.activity.has('drag') && !this.activity.has('transform'))
-			this.commit(r, { urgent: true, mergeKey: nudge ? this.nudgeKey(i.ids ?? []) : null })
+			// (job 569) a line widened by the drop keeps the dragged event where it was dropped on the screen
+			const lead = (i.ids ?? []).find((id) => isChShape(this.model.get(id)))
+			this.chronoFollow(this.model.get(lead)?.parent, lead, () => this.commit(r, { urgent: true, mergeKey: nudge ? this.nudgeKey(i.ids ?? []) : null }))
 			break
 		}
 		case 'transform':
@@ -3435,7 +3522,11 @@ export class BoardSession {
 			break
 		case 'tableAppend':
 			// job 173: the "+" of a table; job 174: open (Tab in the last cell) opens the new row's left cell
-			this.tableAppend(i.id, i.axis, { open: i.open === true })
+			this.tableAppend(i.id, i.axis, { open: i.open === true, col: typeof i.col === 'string' ? i.col : null })
+			break
+		case 'tableMove':
+			// job 522: the "⋮" of a row or a column was dragged to another place
+			this.tableStep(i.id, (it) => (i.axis === 'col' ? moveTableCol(it, i.key, i.to) : moveTableRow(it, i.key, i.to)))
 			break
 		case 'tablePaste':
 			// job 174: a grid pasted into a cell
@@ -3449,17 +3540,70 @@ export class BoardSession {
 			// job 188: a note off a pad
 			this.takeNoteNow(i)
 			break
+		case 'tlCreate':
+			// job 526: a bar drawn in a row of a plan, a milestone of its mode
+			this.timelineCreate(i.id, i.kind, i.rect)
+			break
+		case 'tlAdd':
+			// job 526: the keys B and M (Enter in the milestone mode), the context bar's "Bar"
+			this.timelineKeyAdd(i.id, i.kind, typeof i.hint === 'string' ? i.hint : null)
+			break
+		case 'chronoZone':
+			// job 550: an event or period released on the zone "Extend line" of its chronology
+			this.chronoZoneNow(i)
+			break
+		case 'planZone':
+			// job 540: a bar or milestone released on a zone at the edge of its plan
+			this.planZoneNow(i)
+			break
+		case 'planNudge':
+			// job 578: an arrow key on a selection with bars or milestones of a plan
+			this.planNudgeNow(i)
+			break
+		case 'tlStep':
+			// job 526: ← → (with Shift) on a bar or milestone of a plan
+			this.timelineStep(i.id, i.dir, i.shift === true)
+			break
+		case 'chCreate':
+			// job 530: a click (an event) or a drag (a period) on the line of a chronology
+			this.chronoCreate(i.id, i.kind, i.kind === 'chEvent' ? { at: i.at } : { from: i.from, to: i.to })
+			break
+		case 'chAdd':
+			// job 530: the keys E and R
+			this.chronoKeyAdd(i.id, i.kind, typeof i.hint === 'string' ? i.hint : null)
+			break
+		case 'chExtend':
+			// job 530: the ends "earlier" and "later" of a chronology
+			this.chronoExtend(i.id, i.side, i.k)
+			break
+		case 'chStep':
+			// job 530: ← → (with Shift) on an event or period of a chronology
+			this.chronoStep(i.id, i.dir, i.shift === true)
+			break
+		case 'chNudge':
+			// job 583: an arrow key on a selection with events or periods of chronologies
+			this.chNudgeNow(i)
+			break
+		case 'chDrop':
+			// job 530: a picture file dropped on a chronology, or on its one selected event
+			this.chronoPicture(typeof i.event === 'string' ? i.event : null, typeof i.event === 'string' ? null : { chrono: i.id, at: i.at }, i.file)
+			break
+		case 'tlMode':
+			// job 526: the milestone mode of a plan started or ended (the context bar's "Milestone")
+			this.tlMsMode = typeof i.id === 'string' ? i.id : null
+			this.emitSelection()
+			break
 		case 'laneAdd':
-			// job 199: the "+" of a frame with lanes
-			this.laneAdd(i.id)
+			// job 199: the "+" of a frame with lanes; job 522: Enter in a lane's name (at: below that lane)
+			this.laneAdd(i.id, { at: typeof i.at === 'string' ? i.at : null })
 			break
 		case 'laneHeight':
 			// job 199: a lane border was dragged
 			this.laneStep(i.id, () => setLaneHeight(this.model, i.id, i.lane, i.h))
 			break
 		case 'colAdd':
-			// job 208: the "+" of a frame with columns
-			this.colAdd(i.id)
+			// job 208: the "+" of a frame with columns; job 522: Enter in a column's name (at: right of it)
+			this.colAdd(i.id, { at: typeof i.at === 'string' ? i.at : null })
 			break
 		case 'colWidth':
 			// job 208: a column's edge was dragged
@@ -3518,6 +3662,10 @@ export class BoardSession {
 			// stage 4 (§6.6): after follower.onIntent, so opening ends following
 			this.openMenu(i)
 			break
+		case 'spotMenu':
+			// job 520: the "⋮" of a row, column, lane or node
+			this.openSpotMenu(i)
+			break
 		case 'undo':
 			this.undo()
 			break
@@ -3561,8 +3709,15 @@ export class BoardSession {
 			: i.t === 'frame' && i.lanes === true ? [1, 2, 3].map((k) => t('knorke', 'Lane {n}', { n: k })) : null
 		// job 509: a chronology, ten years back from this year, one unit a year
 		const chrono = i.t === 'frame' && i.chrono === true && !lanes
-			? { ch: { start: String(Math.max(1, new Date().getFullYear() - 10)).padStart(4, '0'), unit: 'year', scale: 'even' } } : {}
-		const r = actions.createItem(this.model, lanes ? { ...i, lanes, ...(timed ? { tl: { start: localMonday(), unit: 'week' } } : {}) } : { ...i, ...chrono }, undefined, this.rand)
+			? { ch: { start: String(Math.max(1, new Date().getFullYear() - 10)).padStart(4, '0'), unit: 'year', scale: 'lens', v: 2 } } : {}
+		// (job 532) a new project plan or chronology carries its name as its title and asks with its start card
+		const start = timed ? 'plan' : chrono.ch ? 'chrono' : null
+		// (job 612) one rule: so do new swimlanes (their title editor opens, the name selected); a title the intent brings stays
+		const name = start === 'plan' ? t('knorke', 'Project plan') : start === 'chrono' ? t('knorke', 'Chronology') : lanes ? t('knorke', 'Swimlanes') : null
+		const given = typeof i.data?.title === 'string' && i.data.title.trim() !== ''
+		const named = name === null || given ? i : { ...i, data: { ...(i.data ?? {}), title: name } }
+		// (job 524) a new timeline is a project plan of the Z1 grid (v 2)
+		const r = actions.createItem(this.model, lanes ? { ...named, lanes, ...(timed ? { tl: { start: localMonday(), unit: 'week', v: 2 } } : {}) } : { ...named, ...chrono }, undefined, this.rand)
 		if (r.ops.length === 0) {
 			return null
 		}
@@ -3571,6 +3726,11 @@ export class BoardSession {
 		const key = 'new:' + id
 		this.commit(r, { urgent: true, mergeKey: key })
 		this.select(r.selectIds)
+		if (start !== null) {
+			// (job 532) the start card instead of the title's editor
+			this.openStartCard(id, start)
+			return id
+		}
 		if (r.edit) {
 			const editor = typeInfo(r.ops[0].t).editor
 			if (editor === 'title' || editor === 'padTitle') {
@@ -3580,10 +3740,114 @@ export class BoardSession {
 			// openTextEditor (onEditing null, then id): the closed one must still
 			// count as new there (an untouched new text item is deleted), so the
 			// marker of this item is set afterwards.
-			this.scene.openTextEditor(id)
+			if (named !== i && editor === 'title') this.scene.openTextEditor(id, { selectAll: true })
+			else this.scene.openTextEditor(id)
 			this.newEdit = { id, key }
 		}
 		return id
+	}
+
+	/**
+	 * (Job 532) A pick in the gallery "Insert" (InsertGallery.vue, insertGallery.js): in the middle of the
+	 * visible canvas (viewportCenter) exactly what the tool's click there makes, one undo step, selected, the
+	 * tool select: table, mindmap, (org) a mind map laid out as an org chart (style.layout in its put), lanes,
+	 * plan and chrono as the frame tool's variants (their start card opens). Nothing in mode view or vote,
+	 * view-only or on a frozen board.
+	 *
+	 * @param {string} key table, mindmap, lanes, plan, chrono or org
+	 * @return {string|null} the new item's id
+	 */
+	insertDiagram(key) {
+		if (this.clientMode !== 'edit' || this.viewOnly || this.frozen || !this.model) return null
+		const c = this.viewportCenter()
+		const base = { type: 'create', at: { x: c.x, y: c.y }, rect: null }
+		const intent = {
+			table: { t: 'table' },
+			mindmap: { t: 'mindmap' },
+			org: { t: 'mindmap', style: { layout: 'org' } },
+			lanes: { t: 'frame', lanes: true },
+			plan: { t: 'frame', timeline: true },
+			chrono: { t: 'frame', chrono: true },
+		}[key] ?? null
+		if (intent === null) return null
+		this.setTool('select')
+		return this.createNow({ ...base, ...intent })
+	}
+
+	/**
+	 * (Job 532) The start card of the project plan or chronology this person just made (ui.onStartCard({id,
+	 * kind, values}) | null): what it shows first (model/startSetup.js).
+	 *
+	 * @param {string} id the new plan or chronology
+	 * @param {'plan'|'chrono'} kind which
+	 */
+	openStartCard(id, kind) {
+		const it = this.model.get(id)
+		const values = kind === 'plan' ? planStart(this.model, id) : chronoStart(it.data.ch, endDate(this.model, id, 'right', 0, chToday()))
+		this.startCard = { id, kind }
+		this.ui.onStartCard?.({ id, kind, values })
+	}
+
+	/** (Job 532) Closes the start card ("Skip", Esc, or what checkStartCard finds); nothing is sent. */
+	closeStartCard() {
+		if (!this.startCard) return
+		this.startCard = null
+		this.ui.onStartCard?.(null)
+	}
+
+	/**
+	 * (Job 532) The start card stays only while its object exists, unlocked, alone selected, and the board
+	 * may be edited here; else it closes.
+	 */
+	checkStartCard() {
+		const c = this.startCard
+		if (!c) return
+		const it = this.model?.has(c.id) ? this.model.get(c.id) : null
+		const ok = it !== null && !isLocked(it) && this.clientMode === 'edit' && !this.viewOnly && !this.frozen &&
+			this.selection.length === 1 && this.selection[0] === c.id
+		if (!ok) this.closeStartCard()
+	}
+
+	/**
+	 * (Job 532) "Done" of the start card: the typed and picked values (model/startSetup.js planSetup,
+	 * chronoSetup) in one undo step; then the card closes. An invalid field ({error: 'start'|'unit'|'length'|
+	 * 'from'|'to'}) sends nothing and leaves it open; a chronology too long: a notice, open.
+	 *
+	 * @param {object} v plan {start, unit, length}, chronology {from, to, unit}
+	 * @return {{ok: true}|{error: string}} what happened
+	 */
+	applyStartCard(v) {
+		this.checkStartCard()
+		const c = this.startCard
+		if (!c) return { error: 'closed' }
+		if (c.kind === 'plan') {
+			const r = planSetup(this.model, c.id, v)
+			if (r.error === 'locked') {
+				this.info(t('knorke', 'Locked items are in the way. Unlock them first.'), { hook: 'lane-locked' })
+				this.closeStartCard()
+				return r
+			}
+			if (r.error) return r
+			if (r.ops.length > 0) this.guard(() => this.commitReported({ ops: r.ops, inverse: r.inverse }))
+			if (r.adjusted > 0) this.info(n('knorke', '%n bar was adjusted.', '%n bars were adjusted.', r.adjusted), { hook: 'tl-adjusted' })
+		} else {
+			const it = this.model.get(c.id)
+			const r = chronoSetup(it.data.ch, this.model.abs(c.id).w, v)
+			if (r.error === 'long') {
+				this.chronoRefused('long')
+				return r
+			}
+			if (r.error === 'scale') {
+				this.closeStartCard()
+				return r
+			}
+			if (r.error) return r
+			const same = JSON.stringify(r.ch) === JSON.stringify(it.data.ch) && Math.abs(r.extend.right) < 0.01
+			// (job 566) the start card lays the line with units of CH_UNIT_W (startSetup.js): an own unit width goes
+			if (!same && !this.chronoCommit(c.id, { ch: r.ch, extend: r.extend, unitW: null })) return { error: 'refused' }
+		}
+		this.closeStartCard()
+		return { ok: true }
 	}
 
 	/**
@@ -3684,11 +3948,49 @@ export class BoardSession {
 		if (r.ops.length === 0) {
 			return null
 		}
+		// (job 582) beside an event or period of a chronology or a bar or milestone of a plan: the next event or a
+		// bar on the units, never an empty copy 20 aside; a click that only joins a near item (one op) stays
+		const q = this.model.get(i.id)
+		const p = q.parent ? this.model.get(q.parent) : null
+		if (((isChShape(q) && isChrono(p)) || (isTlShape(q) && isTimeline(p))) && (!i.connect || r.ops.length > 1)) {
+			return this.besideNow(i, q, r.ops[1])
+		}
 		const made = r.ops[0].id
 		this.commit(r, { urgent: true, mergeKey: 'new:' + made })
 		this.select(r.selectIds)
 		this.scene.panIntoView(r.selectIds[0])
 		return made
+	}
+
+	/**
+	 * (Job 582) Alt/Option+arrow or a click on "+" at an event of a chronology
+	 * (← →: the next event one unit earlier or later, like E; ↑ ↓ and a period:
+	 * nothing) or at a bar or milestone of a plan (planEdit.js besideBar: a bar
+	 * after or before it like B, or in the row below or above). A click's
+	 * connector joins the new item in the same undo step.
+	 *
+	 * @param {{id: string, side: string}} i neighbour intent
+	 * @param {object} q its item
+	 * @param {object} [conn] the connector put of a click (actions.neighbourItem), its end still on the copy
+	 * @return {string|null} the new item's id
+	 */
+	besideNow(i, q, conn) {
+		let nid = null
+		if (isTlShape(q)) {
+			const g = planGeo(this.model, q.parent)
+			const rect = g !== null ? besideBar(this.model, g, i.id, i.side) : null
+			nid = rect !== null ? this.timelineCreate(q.parent, 'tlBar', rect) : null
+		} else if (i.side === 'r' || i.side === 'l') {
+			const at = besideDate(this.model, q.parent, i.id, i.side === 'r' ? 1 : -1, chToday())
+			nid = at !== null ? this.chronoCreate(q.parent, 'chEvent', { at }) : null
+		}
+		// into view like the neighbour of a note: a row built with the keys must not run off the screen
+		if (nid !== null) this.scene?.panIntoView(nid)
+		if (nid !== null && conn) {
+			const d = conn.p.data
+			this.commit(actions.connectItems(this.model, { start: d.start, end: { ...d.end, item: nid }, route: d.route, endCap: conn.p.style.endCap }), { urgent: true, mergeKey: 'new:' + nid })
+		}
+		return nid
 	}
 
 	/**
@@ -3784,7 +4086,30 @@ export class BoardSession {
 		}
 		// job 509: a period's end dragged along its chronology takes the date there
 		const ch = this.chronoTransform(i)
-		this.commit(ch ?? actions.transformItems(this.model, { ids: i.ids ?? [], before: i.before, after: i.after, keep: i.keep === true, heights, origin }), { urgent: true })
+		let ids = i.ids ?? []
+		// (job 580) a locked plan keeps the size (the dates) of its bars and milestones: they show their stored state again
+		const held = this.planHeld(ids)
+		if (held.length > 0) {
+			ids = ids.filter((id) => !held.includes(id))
+			this.flushVisible(new Set(held))
+			if (ids.length === 0) {
+				this.chronoRefused('locked')
+				return
+			}
+		}
+		if (ch === null && ids.length > 1) {
+			// job 550 (F18): a transform of several items leaves the children of a chronology as they are
+			const inside = new Set(ids)
+			const kids = ids.filter((id) => {
+				const c = this.model.has(id) ? this.model.get(id) : null
+				return isChShape(c) && c.parent !== null && !inside.has(c.parent) && isChrono(this.model.get(c.parent))
+			})
+			if (kids.length > 0) {
+				ids = ids.filter((id) => !kids.includes(id))
+				this.flushVisible(new Set(kids))
+			}
+		}
+		this.commit(ch ?? actions.transformItems(this.model, { ids, before: i.before, after: i.after, keep: i.keep === true, heights, origin }), { urgent: true })
 	}
 
 	/**
@@ -4002,17 +4327,20 @@ export class BoardSession {
 	 *
 	 * @param {string} id table
 	 * @param {'col'|'row'} axis what to append
-	 * @param {{open?: boolean}} [o] open the left cell of a new row
+	 * (Job 522) With open and col (Enter in a cell of the last row) the new
+	 * row's cell in that column opens instead.
+	 * @param {{open?: boolean, col?: (string|null)}} [o] open the left cell (or the cell in col) of a new row
 	 * @return {boolean} sent
 	 */
-	tableAppend(id, axis, { open = false } = {}) {
+	tableAppend(id, axis, { open = false, col: at = null } = {}) {
 		let key = null
 		const sent = this.tableStep(id, (it) => {
 			const r = axis === 'col' ? insertCol(it, {}, this.rand) : insertRow(it, {}, this.rand)
 			key = typeof r.key === 'string' ? r.key : null
 			return r
 		})
-		const col = sent && open && axis === 'row' && key !== null ? orderedCols(this.model.get(id)?.data)[0] : null
+		const cols = sent && open && axis === 'row' && key !== null ? orderedCols(this.model.get(id)?.data) : []
+		const col = cols.find((c) => c.key === at) ?? cols[0] ?? null
 		if (col) {
 			this.scene?.openTextEditor(id, { cell: cellKey(col.key, key) })
 		}
@@ -4848,6 +5176,8 @@ export class BoardSession {
 		// job 189: threads on removed items keep their last corner
 		this.commentsOnRemove(ops)
 		const before = this.labelBoxesBefore(ops)
+		// job 541: the project plans of the items before the edit (an item that leaves its plan)
+		const plansWas = this.plansBefore(ops)
 		const ids = this.sync.enqueue(ops, { urgent })
 		this.undoStack.push({ ops: r.ops, inverse: r.inverse, mergeKey, tag })
 		for (const id of held) {
@@ -4859,7 +5189,53 @@ export class BoardSession {
 		if (fix.ops.length > 0) {
 			this.undoStack.amend(fix.ops, fix.inverse)
 		}
+		// job 541: the rows of the plans it touched take their lanes, in the same step
+		const lanes = this.laneFixes(ops, plansWas)
+		if (lanes.ops.length > 0) {
+			this.undoStack.amend(lanes.ops, lanes.inverse)
+		}
 		this.emitUndo()
+	}
+
+	/**
+	 * (Job 541) The project plan each item of an edit lies in before it.
+	 *
+	 * @param {object[]} ops the ops that go out
+	 * @return {Map<string, string>} item id → plan id
+	 */
+	plansBefore(ops) {
+		const out = new Map()
+		if (typeof this.model?.get !== 'function' || typeof this.model?.has !== 'function') return out
+		for (const op of ops) {
+			if (typeof op?.id !== 'string' || out.has(op.id) || !this.model.has(op.id)) continue
+			const p = planOf(this.model, op.id)
+			if (p !== null) out.set(op.id, p)
+		}
+		return out
+	}
+
+	/**
+	 * (Job 541, design round 6b step 3) After an own edit: the rows of every
+	 * project plan it touched take as many lanes as their bars run at the same
+	 * time (model/planLanes.js laneFixOps), sent at once; a plan whose fix
+	 * would move a locked item stays as it is.
+	 *
+	 * @param {object[]} ops the ops that went out
+	 * @param {Map<string, string>} was plansBefore
+	 * @return {{ops: object[], inverse: object[]}} what was sent
+	 */
+	laneFixes(ops, was) {
+		const out = { ops: [], inverse: [] }
+		if (!this.sync || typeof this.model?.abs !== 'function' || typeof this.model?.childrenOf !== 'function') return out
+		const ids = new Set(ops.map((op) => op?.id).filter((id) => typeof id === 'string'))
+		for (const pid of touchedPlans(this.model, ids, (id) => was.get(id) ?? null)) {
+			const fix = laneFixOps(this.model, pid)
+			if (fix === null || fix.ops.some((op) => this.heldByLock(op))) continue
+			out.ops.push(...fix.ops)
+			out.inverse.push(...fix.inverse)
+		}
+		if (out.ops.length > 0) this.flushVisible(this.sync.enqueue(out.ops, { urgent: true }))
+		return out
 	}
 
 	/** @return {boolean} (job 365) the model answers what the label choice asks (a stub in a test may not) */
@@ -4961,7 +5337,9 @@ export class BoardSession {
 	 * logarithmic chronology with a future area that keeps standing while
 	 * events or periods of it go gets its layout without them in the same
 	 * step (the area shrinks or goes); a locked item in its way: only the
-	 * delete.
+	 * delete. (Job 617) An even chronology with units wider than normal too:
+	 * its line gets narrower again when the dense spot goes, and the date in
+	 * the middle of the view stays where it is on the screen (chronoFollow).
 	 *
 	 * @param {string[]} ids items to delete
 	 */
@@ -4975,7 +5353,7 @@ export class BoardSession {
 			for (const id of free) {
 				const c = this.model.get(id)
 				const f = c?.parent != null && !drop.has(c.parent) && this.model.has(c.parent) ? this.model.get(c.parent) : null
-				if (isChShape(c) && isChrono(f) && f.data.ch.scale === 'log' && f.data.ch.fw !== undefined && !isLocked(f)) fids.add(c.parent)
+				if (isChShape(c) && isChrono(f) && ((f.data.ch.scale === 'log' && f.data.ch.fw !== undefined) || f.data.ch.scale === 'lens' || (f.data.ch.scale === 'even' && unitWOf(f.data) > CH_UNIT_W)) && !isLocked(f)) fids.add(c.parent)
 			}
 			let ops = r.ops
 			let inverse = r.inverse
@@ -4985,7 +5363,7 @@ export class BoardSession {
 				ops = [...ops, ...lay.ops]
 				inverse = [...lay.inverse, ...inverse]
 			}
-			this.commit({ ...r, ops, inverse }, { urgent: true })
+			this.chronoFollow([...fids][0] ?? null, null, () => this.commit({ ...r, ops, inverse }, { urgent: true }))
 		}
 		if (held > 0) {
 			this.info(n('knorke', '%n locked item was not deleted.', '%n locked items were not deleted.', held), { hook: 'lock-delete' })
@@ -5028,7 +5406,9 @@ export class BoardSession {
 		if (r === null) {
 			return
 		}
-		this.historySend(dir, r)
+		// (job 569) an undo or redo that changes the unit width of a chronology keeps the date in the middle of the view
+		const ch = r.plan.send.find((op) => op.o === 'patch' && 'data.chUnitW' in op.p)?.id ?? null
+		this.chronoFollow(ch, null, () => this.historySend(dir, r))
 		this.emitUndo()
 	}
 
@@ -5953,7 +6333,16 @@ export class BoardSession {
 			return
 		}
 		if (r.ops.length > 0) {
-			this.commit(r, { urgent: true })
+			// (job 581) events and periods pasted into a chronology take their place from its layout, in the same step
+			const laid = chronoPasteOps(this.model, r, chToday())
+			if (laid.error) {
+				this.chronoRefused(laid.error)
+				return
+			}
+			r = laid
+			const [fid, kids] = r.chronos?.size === 1 ? [...r.chronos][0] : [null, []]
+			// a line widened for them keeps the first of them where it is on the screen (job 569)
+			this.chronoFollow(fid, kids[0] ?? null, () => this.commit(r, { urgent: true }))
 			this.select(r.selectIds)
 		}
 		const lost = skipped + (r.skipped ?? 0)
@@ -6138,6 +6527,27 @@ export class BoardSession {
 	}
 
 	/**
+	 * The items "Align", "Distribute" and "Tidy up" may move: the movable ones
+	 * of the selection (groups.js movableIds) without the bars and milestones
+	 * a locked project plan holds (job 580, planHeld); when those leave fewer
+	 * than two, the notice of the locked chronology says why nothing happens.
+	 *
+	 * @return {string[]} their ids
+	 */
+	arrangeIds() {
+		const ids = movableIds(this.model, this.selection)
+		const held = this.planHeld(ids)
+		if (held.length === 0) {
+			return ids
+		}
+		const rest = ids.filter((id) => !held.includes(id))
+		if (rest.length < 2) {
+			this.chronoRefused('locked')
+		}
+		return rest
+	}
+
+	/**
 	 * "Align" of the context bar (SPEC-M1 §1.2 M2): the alignable items of the
 	 * selection to one edge or centre line of their union; one undo step (an
 	 * empty result none), the selection stays.
@@ -6149,7 +6559,7 @@ export class BoardSession {
 			return
 		}
 		this.guard(() => {
-			this.commitReported(actions.alignItems(this.model, movableIds(this.model, this.selection), edge))
+			this.commitReported(actions.alignItems(this.model, this.arrangeIds(), edge))
 		})
 	}
 
@@ -6165,7 +6575,7 @@ export class BoardSession {
 			return
 		}
 		this.guard(() => {
-			this.commitReported(actions.distributeItems(this.model, movableIds(this.model, this.selection), axis))
+			this.commitReported(actions.distributeItems(this.model, this.arrangeIds(), axis))
 		})
 	}
 
@@ -6180,7 +6590,7 @@ export class BoardSession {
 			return
 		}
 		this.guard(() => {
-			this.commitReported(actions.tidyItems(this.model, movableIds(this.model, this.selection)))
+			this.commitReported(actions.tidyItems(this.model, this.arrangeIds()))
 		})
 	}
 
@@ -7004,7 +7414,22 @@ export class BoardSession {
 		if (!this.scene) {
 			return false
 		}
-		const next = WHEEL_STAGES[(Math.max(0, WHEEL_STAGES.indexOf(this.scene.getWheel())) + 1) % WHEEL_STAGES.length]
+		return this.setWheel(WHEEL_STAGES[(Math.max(0, WHEEL_STAGES.indexOf(this.scene.getWheel())) + 1) % WHEEL_STAGES.length])
+	}
+
+	/**
+	 * (Job 521) The zoom menu's level "Mouse wheel": sets the stage 'auto',
+	 * 'zoom' or 'pan' in the scene, stores it and shows the toast wheel, like
+	 * cycleWheel (which calls it); the stage that already holds gets its toast
+	 * too (it explains the stage). Any other value changes nothing.
+	 *
+	 * @param {string} next the stage
+	 * @return {boolean} false without a scene or for an unknown stage
+	 */
+	setWheel(next) {
+		if (!this.scene || !WHEEL_STAGES.includes(next)) {
+			return false
+		}
 		this.scene.setWheel(next)
 		if (next === 'auto') {
 			this.storage.removeItem('local', keys.wheel())
@@ -7019,6 +7444,27 @@ export class BoardSession {
 				: t('knorke', 'Mouse wheel: automatic. A wheel zooms, a trackpad pans.')
 		this.wheelToast = this.info(text, { hook: 'wheel' })
 		return true
+	}
+
+	/**
+	 * (Job 521) The view settings of this browser as they are now, for the
+	 * zoom menu's group (read when it opens and after each switch): the
+	 * background grid, snapping to it, other people's cursors and the stage
+	 * of the mouse wheel.
+	 *
+	 * @return {{grid: boolean, gridSnap: boolean, cursors: boolean, wheel: string}|null} null without a scene
+	 */
+	viewSettings() {
+		if (!this.scene) {
+			return null
+		}
+		const wheel = this.scene.getWheel?.()
+		return {
+			grid: this.scene.getGrid?.() === true,
+			gridSnap: this.scene.getGridSnap?.() === true,
+			cursors: this.cursors !== false,
+			wheel: WHEEL_STAGES.includes(wheel) ? wheel : 'auto',
+		}
 	}
 
 	// ---- factory job 142: one-time tip about selecting with a finger ----
@@ -7070,13 +7516,7 @@ export class BoardSession {
 		if (at === null || (id !== null && !this.model.has(id))) {
 			return false
 		}
-		let world = null
-		try {
-			const w = this.scene.screenToWorld(at[0], at[1])
-			world = w && Number.isFinite(w.x) && Number.isFinite(w.y) ? { x: w.x, y: w.y } : null
-		} catch (e) {
-			world = null
-		}
+		const world = this.menuWorld(at)
 		this.menuSeq++
 		// job 173: the cell of a table under W (from the scene's intent); job 195: the node of a mind map (none: its root);
 		// job 199: the lane of a frame
@@ -7088,6 +7528,143 @@ export class BoardSession {
 		this.menu = { id, at, world, ids: [...this.selection], seq: this.menuSeq, frame: this.menuFrame(id, world), locker: this.menuLocker(id), cell, col }
 		this.emitMenu()
 		return true
+	}
+
+	/**
+	 * (Job 520) Intent spotMenu: the "⋮" of a spot of the one selected table
+	 * (kind row or col, key its row or column), frame with lanes (lane or
+	 * column) or mind map (node) opens the context menu at `at` with the
+	 * state a right click on that spot gives, plus spot = kind (contextbar.js
+	 * menuGroups then shows only that spot's entries). A row's cell is in
+	 * the first column, a column's in the first row, a column of lanes lies
+	 * in the first lane. Same conditions as openMenu; the item must be the
+	 * one selected item and hold the key.
+	 *
+	 * @param {{id: string, kind: string, key: string, at: number[]}} i intent
+	 * @return {boolean} the menu is open
+	 */
+	openSpotMenu(i) {
+		if (this.clientMode !== 'edit' || this.viewOnly || this.frozen || !this.model || !this.scene) {
+			return false
+		}
+		const at = Array.isArray(i?.at) && i.at.length === 2 && i.at.every((v) => Number.isFinite(v)) ? [i.at[0], i.at[1]] : null
+		const id = typeof i?.id === 'string' ? i.id : null
+		const key = typeof i?.key === 'string' ? i.key : null
+		const it = id !== null && this.model.has(id) ? this.model.get(id) : null
+		if (at === null || key === null || !it || this.selection.length !== 1 || this.selection[0] !== id) {
+			return false
+		}
+		let cell = null
+		let col = null
+		if (it.t === 'table' && (i.kind === 'row' || i.kind === 'col')) {
+			const rows = orderedRows(it.data)
+			const cols = orderedCols(it.data)
+			const ok = i.kind === 'row' ? rows.some((r) => r.key === key) : cols.some((c) => c.key === key)
+			if (!ok || rows.length === 0 || cols.length === 0) return false
+			cell = i.kind === 'row' ? cellKey(cols[0].key, key) : cellKey(key, rows[0].key)
+		} else if (hasLanes(it) && !isTimeline(it) && (i.kind === 'lane' || i.kind === 'column')) {
+			const lanes = laneBands(it)
+			if (!(i.kind === 'lane' ? lanes : colBands(it)).some((b) => b.key === key) || lanes.length === 0) return false
+			cell = i.kind === 'lane' ? key : lanes[0].key
+			col = i.kind === 'lane' ? null : key
+		} else if (it.t === 'mindmap' && i.kind === 'node') {
+			if (!hasSub(it, key)) return false
+			cell = key
+		} else if (isTimeline(it) && (i.kind === 'tl-unit' || i.kind === 'tl-export') && key === id) {
+			// job 526: the unit button at the axis head of a plan, its context bar's "Export"
+			if (i.kind === 'tl-unit' && isLocked(it)) return false
+		} else if (isChrono(it) && i.kind === 'ch-export' && key === id) {
+			// job 590: the context bar's "Export" of a chronology
+		} else {
+			return false
+		}
+		const world = this.menuWorld(at)
+		this.menuSeq++
+		this.menu = { id, at, world, ids: [...this.selection], seq: this.menuSeq, frame: this.menuFrame(id, world), locker: this.menuLocker(id), cell, col, spot: i.kind }
+		this.emitMenu()
+		return true
+	}
+
+	/**
+	 * (Job 588) Intent timeMenu: the menu of the views and exports of a
+	 * project plan (spot tl-read: its table, CSV, PNG, SVG, PDF) or chronology
+	 * (ch-read: lanes, vertical, CSV, PNG, SVG, PDF) at `at`, for everyone who
+	 * sees the board: in every mode and role and on a frozen board. The
+	 * selection stays, nothing is sent; its entries only show and save
+	 * (timeMenuAction).
+	 *
+	 * @param {{id: string, at: number[]}} i intent
+	 * @return {boolean} the menu is open
+	 */
+	openTimeMenu(i) {
+		if (this.destroyed || !this.model || !this.scene) {
+			return false
+		}
+		const at = Array.isArray(i?.at) && i.at.length === 2 && i.at.every((v) => Number.isFinite(v)) ? [i.at[0], i.at[1]] : null
+		const it = typeof i?.id === 'string' && this.model.has(i.id) ? this.model.get(i.id) : null
+		const spot = isTimeline(it) ? 'tl-read' : isChrono(it) ? 'ch-read' : null
+		if (at === null || spot === null) {
+			return false
+		}
+		this.menuSeq++
+		this.menu = { id: i.id, at, world: this.menuWorld(at), ids: [...this.selection], seq: this.menuSeq, frame: null, locker: null, cell: null, col: null, spot }
+		this.emitMenu()
+		return true
+	}
+
+	/**
+	 * (Job 588) An entry of the menu of views (openTimeMenu): the views open
+	 * read-only (ui.onTimeView with readOnly), the exports save the plan or
+	 * chronology with what lies in it. Any other entry: nothing.
+	 *
+	 * @param {string} name entry
+	 * @param {string} id the plan or chronology
+	 * @return {boolean} the entry ran
+	 */
+	timeMenuAction(name, id) {
+		const it = this.model?.has(id) ? this.model.get(id) : null
+		const plan = isTimeline(it)
+		if (!plan && !isChrono(it)) {
+			return false
+		}
+		switch (name) {
+		case 'tl-table':
+		case 'ch-lanes':
+		case 'ch-vertical':
+			if (plan !== (name === 'tl-table')) return false
+			this.ui.onTimeView?.({ view: name.slice(3), id, readOnly: true })
+			return true
+		case 'tl-csv':
+			return plan && this.exportTimelineCsv(id)
+		case 'ch-csv':
+			return !plan && this.exportChronoCsv(id)
+		case 'export-png':
+			this.exportPng([id])
+			return true
+		case 'export-svg':
+			this.exportVector([id], 'svg')
+			return true
+		case 'export-pdf':
+			this.openPdfExport([id])
+			return true
+		default:
+			return false
+		}
+	}
+
+	/**
+	 * W of a menu: the world point of `at` (container px), taken when it opens (job 520: shared by both menus).
+	 *
+	 * @param {number[]} at [x, y]
+	 * @return {{x: number, y: number}|null} null where the scene gives none
+	 */
+	menuWorld(at) {
+		try {
+			const w = this.scene.screenToWorld(at[0], at[1])
+			return w && Number.isFinite(w.x) && Number.isFinite(w.y) ? { x: w.x, y: w.y } : null
+		} catch (e) {
+			return null
+		}
 	}
 
 	/**
@@ -7179,398 +7756,227 @@ export class BoardSession {
 			...this.menuLanes(m),
 			...this.menuTimeline(m),
 			...this.menuChrono(m),
+			// job 520: the menu of a spot's "⋮" (contextbar.js SPOT_KINDS)
+			...(typeof m.spot === 'string' ? { spot: m.spot } : {}),
 		} : null)
 	}
 
-	/**
-	 * (Job 291) A menu on the one selected timeline: {timeline: {locked}}
-	 * (contextbar.js menuEntries: rows instead of lanes, tl-bar, tl-milestone,
-	 * tl-csv), else nothing.
-	 *
-	 * @param {object} m the menu state
-	 * @return {object} {timeline} or {}
-	 */
+	// ---- job 291, 524, 526: project plans --------------------------------------
+	//
+	// Factory job 597: the session part of the project plan lives in board/sessionPlan.js
+	// (SessionPlan, this.plan); these hand over.
+
 	menuTimeline(m) {
-		const it = m.id !== null && this.selection.length === 1 && this.selection[0] === m.id ? this.model?.get(m.id) : null
-		return isTimeline(it) ? { timeline: { locked: isLocked(it) } } : {}
+		return this.plan.menuTimeline(m)
 	}
 
-	/**
-	 * (Job 291) "Add bar" and "Add milestone" on the timeline of the menu: a
-	 * shape of the kind tlBar (TL_BAR_UNITS units from the unit under W) or
-	 * tlMilestone (in the middle of that unit), in the middle of the row of the
-	 * menu (else the row under W), in the frame; one undo step, selected, its
-	 * editor opens. Nothing in mode view or vote, on a frozen board or at a
-	 * locked timeline.
-	 *
-	 * @param {string|null} id the timeline
-	 * @param {'tlBar'|'tlMilestone'} kind what
-	 * @param {{x: number, y: number}|null} world W
-	 * @param {string|null} [lane] the row of the menu
-	 * @return {string|null} the new item's id
-	 */
 	timelineAdd(id, kind, world, lane = null) {
-		const it = typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null
-		if (!isTimeline(it) || isLocked(it) || this.clientMode !== 'edit' || this.viewOnly || this.frozen || !world) {
-			return null
-		}
-		const a = this.model.abs(id)
-		const ax = axisOf(it, a)
-		const bands = laneBands(it, a.h)
-		const band = bands.find((b) => b.key === lane) ?? bands[laneIndexAt(bands, world.y - a.y)]
-		if (!band) {
-			return null
-		}
-		const last = Math.max(0, Math.ceil(ax.units) - 1)
-		const i = Math.max(0, Math.min(last, Math.floor((world.x - ax.x0) / TL_UNIT_W)))
-		const cy = a.y + band.y + band.h / 2
-		const rect = kind === 'tlMilestone'
-			? { x: ax.x0 + (i + 0.5) * TL_UNIT_W - TL_MS_SIZE / 2, y: cy - TL_MS_SIZE / 2, w: TL_MS_SIZE, h: TL_MS_SIZE }
-			: { x: ax.x0 + i * TL_UNIT_W, y: cy - TL_BAR_H / 2, w: TL_BAR_UNITS * TL_UNIT_W, h: TL_BAR_H }
-		const r = actions.createItem(this.model, { t: 'shape', rect, data: { kind } }, undefined, this.rand)
-		if (r.ops.length === 0) {
-			return null
-		}
-		const nid = r.selectIds[0]
-		const key = 'new:' + nid
-		this.commit(r, { urgent: true, mergeKey: key })
-		this.select(r.selectIds)
-		this.scene?.openTextEditor(nid)
-		this.newEdit = { id: nid, key }
-		return nid
+		return this.plan.timelineAdd(id, kind, world, lane)
 	}
 
-	/**
-	 * (Job 291) "Export as CSV" of a timeline (model/timelineFrame.js
-	 * timelineCsv): "<board title> - Timeline.csv". Never an op.
-	 *
-	 * @param {string|null} id the timeline
-	 * @return {boolean} a file downloaded
-	 */
+	timelineCreate(id, kind, rect) {
+		return this.plan.timelineCreate(id, kind, rect)
+	}
+
+	planZoneNow(i) {
+		return this.plan.planZoneNow(i)
+	}
+
+	planGrownNotice(side, date) {
+		return this.plan.planGrownNotice(side, date)
+	}
+
+	planTypedGrow(pc, lo, hi) {
+		return this.plan.planTypedGrow(pc, lo, hi)
+	}
+
+	planGrowSend(r) {
+		return this.plan.planGrowSend(r)
+	}
+
+	timelineKeyAdd(id, kind, hint = null) {
+		return this.plan.timelineKeyAdd(id, kind, hint)
+	}
+
+	timelineMilestoneMode(id) {
+		return this.plan.timelineMilestoneMode(id)
+	}
+
+	planHeld(ids, origin = null) {
+		return this.plan.planHeld(ids, origin)
+	}
+
+	planChild(id) {
+		return this.plan.planChild(id)
+	}
+
+	planChildPatch(pc, b, more = {}) {
+		return this.plan.planChildPatch(pc, b, more)
+	}
+
+	planBarInfo(it) {
+		return this.plan.planBarInfo(it)
+	}
+
+	planMsDate(it) {
+		return this.plan.planMsDate(it)
+	}
+
+	timelineStep(id, dir, shift) {
+		return this.plan.timelineStep(id, dir, shift)
+	}
+
+	planNudgeNow(i) {
+		return this.plan.planNudgeNow(i)
+	}
+
+	setPlanField(id, field, text) {
+		return this.plan.setPlanField(id, field, text)
+	}
+
+	timeViewSource(id) {
+		return this.plan.timeViewSource(id)
+	}
+
+	planRename(id, text) {
+		return this.plan.planRename(id, text)
+	}
+
 	exportTimelineCsv(id) {
-		const text = typeof id === 'string' ? timelineCsv(this.model, id, this.csvSep(), {
-			row: t('knorke', 'Row'), text: t('knorke', 'Text'), start: t('knorke', 'Start date'), end: t('knorke', 'End date'),
-		}) : null
-		if (text === null) {
-			return false
-		}
-		try {
-			return this.download(csvFileName(this.board?.title, 'Timeline'), text) !== false
-		} catch (e) {
-			this.actionFailed(e)
-			return false
-		}
+		return this.plan.exportTimelineCsv(id)
 	}
 
-	/**
-	 * (Job 291) The context bar's "Timeline": data.tl.start (a date "YYYY-MM-DD")
-	 * or data.tl.unit (day, week, month) of the one selected timeline; one undo
-	 * step, with the patches that keep the dates of its bars and milestones (job
-	 * 320, model/timelineFrame.js retimeOps; a locked one in the way: a notice and
-	 * nothing; job 324: bars clamped to width 10 or 20000: a notice how many). Nothing for an invalid value, the same value, a locked timeline, in
-	 * mode view or vote, or on a frozen board.
-	 *
-	 * @param {string} id the timeline
-	 * @param {'start'|'unit'} field what
-	 * @param {string} value its new value
-	 * @return {boolean} sent
-	 */
 	setTimeline(id, field, value) {
-		const it = typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null
-		if (!isTimeline(it) || isLocked(it) || this.clientMode !== 'edit' || this.viewOnly || this.frozen) {
-			return false
-		}
-		if ((field !== 'start' && field !== 'unit') || it.data.tl[field] === value || !checkTimeline({ ...it.data.tl, [field]: value })) {
-			return false
-		}
-		// job 320: the bars and milestones keep their dates (one undo step with the axis)
-		const r = retimeOps(this.model, id, { ...it.data.tl, [field]: value })
-		if (r.error === 'locked') {
-			this.info(t('knorke', 'Locked items are in the way. Unlock them first.'), { hook: 'lane-locked' })
-			return false
-		}
-		const path = 'data.tl.' + field
-		this.guard(() => this.commitReported({
-			ops: [{ o: 'patch', id, p: { [path]: value } }, ...r.ops],
-			inverse: [{ o: 'patch', id, p: { [path]: it.data.tl[field] } }, ...r.inverse],
-		}))
-		// job 324: bars clamped to the smallest or largest width (their dates changed)
-		if (r.adjusted > 0) {
-			this.info(n('knorke', '%n bar was adjusted.', '%n bars were adjusted.', r.adjusted), { hook: 'tl-adjusted' })
-		}
-		return true
+		return this.plan.setTimeline(id, field, value)
 	}
 
-	/**
-	 * (Job 509) A menu on the one selected chronology {chrono: {locked, scale}}
-	 * (contextbar.js menuEntries: ch-event, ch-period, ch-even, ch-log, ch-csv)
-	 * or on the one selected event of a chronology {chEvent: {locked}} (ch-flip),
-	 * else nothing.
-	 *
-	 * @param {object} m the menu state
-	 * @return {object} {chrono}, {chEvent} or {}
-	 */
+	regridTimeline(id) {
+		return this.plan.regridTimeline(id)
+	}
+
+	milestoneAllRows(id) {
+		return this.plan.milestoneAllRows(id)
+	}
+
+	detachBar() {
+		return this.plan.detachBar()
+	}
+
+	// ---- job 509: chronologies ----------------------------------------------
+
+	// Factory job 596: the session part of the chronology lives in board/sessionChrono.js
+	// (SessionChrono, this.chrono); these hand over.
+
 	menuChrono(m) {
-		const it = m.id !== null && this.selection.length === 1 && this.selection[0] === m.id ? this.model?.get(m.id) : null
-		if (isChrono(it)) return { chrono: { locked: isLocked(it), scale: it.data.ch.scale }, chEven: it.data.ch.scale === 'even', chLog: it.data.ch.scale === 'log' }
-		if (it?.t === 'shape' && it.data?.kind === 'chEvent' && isChrono(this.model.get(it.parent ?? ''))) return { chEvent: { locked: isLocked(it) } }
-		return {}
+		return this.chrono.menuChrono(m)
 	}
 
-	/**
-	 * (Job 509) Whether this session may change a chronology now.
-	 *
-	 * @param {object|null} it the chronology
-	 * @return {boolean}
-	 */
 	chronoEditable(it) {
-		return isChrono(it) && !isLocked(it) && this.clientMode === 'edit' && !this.viewOnly && !this.frozen
+		return this.chrono.chronoEditable(it)
 	}
 
-	/**
-	 * (Job 509) Commits the layout of a chronology (chronoFrame.js layoutOps)
-	 * with ops before it, one undo step; a locked child in the way refuses it
-	 * with a notice.
-	 *
-	 * @param {string} id the chronology
-	 * @param {object} opts layoutOps options
-	 * @param {{ops: object[], inverse: object[]}} [pre] ops of the same step before the layout
-	 * @return {boolean} committed
-	 */
 	chronoCommit(id, opts, pre = { ops: [], inverse: [] }) {
-		const r = layoutOps(this.model, id, { today: chToday(), ...opts })
-		if (r.error === 'locked') {
-			this.info(t('knorke', 'Locked items are in the way. Unlock them first.'), { hook: 'ch-locked' })
-			return false
-		}
-		const ops = [...pre.ops, ...r.ops]
-		if (ops.length === 0) return false
-		this.guard(() => this.commitReported({ ops, inverse: [...pre.inverse, ...r.inverse] }))
-		return true
+		return this.chrono.chronoCommit(id, opts, pre)
 	}
 
-	/**
-	 * (Job 509) "Add event" and "Add period" on the chronology of the menu: an
-	 * event at the date under W (chrono.js dateAt), its card above when the
-	 * chronology holds an even number of events, else below; a period from
-	 * that date to the date CH_DEC_W (even: two units) further; placed by the
-	 * layout (a period on its stack level), one undo step, selected, its
-	 * editor opens. Nothing in mode view or vote, on a frozen board or at a
-	 * locked chronology.
-	 *
-	 * @param {string|null} id the chronology
-	 * @param {'chEvent'|'chPeriod'} kind what
-	 * @param {{x: number, y: number}|null} world W
-	 * @return {string|null} the new item's id
-	 */
 	chronoAdd(id, kind, world) {
-		const it = typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null
-		if (!this.chronoEditable(it) || !world || !CH_KINDS.includes(kind)) {
-			return null
-		}
-		const a = this.model.abs(id)
-		const ch = it.data.ch
-		const today = chToday()
-		const x = Math.max(0, Math.min(a.w, world.x - a.x))
-		let data
-		let size
-		if (kind === 'chEvent') {
-			const events = (this.model.childrenOf(id) ?? []).filter((c) => this.model.get(c)?.data?.kind === 'chEvent' && this.model.get(c).parent === id).length
-			data = { kind, at: dateAt(ch, x, a.w, today), side: events % 2 === 0 ? 'above' : 'below' }
-			size = { w: CH_CARD_W, h: CH_CARD_H + CH_STEM }
-		} else {
-			const from = dateAt(ch, x, a.w, today)
-			let to = dateAt(ch, x + (ch.scale === 'log' ? CH_DEC_W : 2 * CH_UNIT_W), a.w, today)
-			if (yearValue(to) < yearValue(from)) to = from
-			data = { kind, from, to }
-			size = { w: CH_CARD_W, h: CH_BAND_H }
-		}
-		const lay = layoutOps(this.model, id, { today, add: { ...data, ...size } })
-		if (lay.error === 'locked') {
-			this.info(t('knorke', 'Locked items are in the way. Unlock them first.'), { hook: 'ch-locked' })
-			return null
-		}
-		const box = lay.added
-		const fa = { x: a.x - (lay.w - a.w > 0 && ch.scale === 'log' ? lay.w - a.w : 0), y: a.y }
-		const r = actions.createItem(this.model, { t: 'shape', rect: { x: fa.x + box.x, y: fa.y + box.y, w: box.w, h: box.h }, data }, undefined, this.rand)
-		if (r.ops.length === 0) {
-			return null
-		}
-		// in the chronology, whatever lies under the new box
-		r.ops[0].p = { ...r.ops[0].p, x: box.x, y: box.y, parent: id }
-		const nid = r.selectIds[0]
-		const key = 'new:' + nid
-		this.commit({ ...r, ops: [...r.ops, ...lay.ops], inverse: [...lay.inverse, ...r.inverse] }, { urgent: true, mergeKey: key })
-		this.select(r.selectIds)
-		this.scene?.openTextEditor(nid)
-		this.newEdit = { id: nid, key }
-		return nid
+		return this.chrono.chronoAdd(id, kind, world)
 	}
 
-	/**
-	 * (Job 509) "Move card to other side" of an event of a chronology: data.side
-	 * and its y (the layout), one undo step.
-	 *
-	 * @param {string|null} id the event
-	 * @return {boolean} sent
-	 */
+	chronoEnd(it) {
+		return this.chrono.chronoEnd(it)
+	}
+
+	chronoFollow(fid, id, fn) {
+		return this.chrono.chronoFollow(fid, id, fn)
+	}
+
+	chronoRefused(err) {
+		return this.chrono.chronoRefused(err)
+	}
+
+	undoNotice(text, hook) {
+		return this.plan.undoNotice(text, hook)
+	}
+
+	chronoCreate(id, kind, dates, o = {}) {
+		return this.chrono.chronoCreate(id, kind, dates, o)
+	}
+
+	chronoKeyAdd(id, kind, hint) {
+		return this.chrono.chronoKeyAdd(id, kind, hint)
+	}
+
+	chronoExtend(id, side, k, per = undefined) {
+		return this.chrono.chronoExtend(id, side, k, per)
+	}
+
+	chronoStep(id, dir, shift) {
+		return this.chrono.chronoStep(id, dir, shift)
+	}
+
+	chronoKeyOps(ids, dir) {
+		return this.chrono.chronoKeyOps(ids, dir)
+	}
+
+	chNudgeNow(i) {
+		return this.chrono.chNudgeNow(i)
+	}
+
+	chronoEdit(id, op, a, b) {
+		return this.chrono.chronoEdit(id, op, a, b)
+	}
+
+	chronoLineEdit(it, op, a, b) {
+		return this.chrono.chronoLineEdit(it, op, a, b)
+	}
+
+	chronoFit(id) {
+		return this.chrono.chronoFit(id)
+	}
+
+	setChronoTo(id, text) {
+		return this.chrono.setChronoTo(id, text)
+	}
+
+	chronoPicture(id, drop, file) {
+		return this.chrono.chronoPicture(id, drop, file)
+	}
+
+	chronoFiles(id) {
+		return this.chrono.chronoFiles(id)
+	}
+
+	chronoCanFiles() {
+		return this.chrono.chronoCanFiles()
+	}
+
 	chronoFlip(id) {
-		const ev = typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null
-		const fid = ev?.parent ?? null
-		if (ev?.data?.kind !== 'chEvent' || isLocked(ev) || !this.chronoEditable(fid !== null ? this.model.get(fid) : null)) {
-			return false
-		}
-		// the layout places the card on its new side (and the event on its date)
-		return this.chronoCommit(fid, { dates: new Map([[id, { side: ev.data.side === 'below' ? 'above' : 'below' }]]) })
+		return this.chrono.chronoFlip(id)
 	}
 
-	/**
-	 * (Job 509) The line of the one selected chronology: field start or ref
-	 * (typed text, chrono.js parseChDate; ref '' = today), unit (day, week,
-	 * month, year) or scale (even, log, also from the menu). Every event and
-	 * period keeps its dates and moves to them, the line grows (layoutOps);
-	 * one undo step. Nothing for an invalid value, the same value, a locked
-	 * chronology, in mode view or vote, or on a frozen board.
-	 *
-	 * @param {string} id the chronology
-	 * @param {'start'|'unit'|'scale'|'ref'} field what
-	 * @param {string} value its new value
-	 * @return {boolean} sent
-	 */
 	setChrono(id, field, value) {
-		const it = typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null
-		if (!this.chronoEditable(it) || typeof value !== 'string' || !['start', 'unit', 'scale', 'ref'].includes(field)) {
-			return false
-		}
-		const cur = it.data.ch
-		const next = { ...cur }
-		if (field === 'start' || field === 'ref') {
-			const d = value.trim() === '' && field === 'ref' ? null : parseChDate(value)
-			if (d === null && !(field === 'ref' && value.trim() === '')) return false
-			if (d === null) delete next.ref
-			else next[field] = d
-		} else next[field] = value
-		// a start before Christ has only whole years: the unit becomes year
-		if (field === 'start' && next.start.startsWith('-') && next.unit !== 'year') next.unit = 'year'
-		if (!checkChrono(next) || JSON.stringify(next) === JSON.stringify(cur)) {
-			return false
-		}
-		return this.chronoCommit(id, { ch: next })
+		return this.chrono.setChrono(id, field, value)
 	}
 
-	/**
-	 * (Job 509) The date of the one selected event (field at) or period (from,
-	 * to) of a chronology, typed (chrono.js parseChDate); a period whose to
-	 * lies before its from gets them swapped. It moves there and the line
-	 * grows (layoutOps); one undo step. Nothing for an invalid date or the
-	 * same one, a locked item or chronology, in mode view or vote, or frozen.
-	 *
-	 * @param {string} id the event or period
-	 * @param {'at'|'from'|'to'} field what
-	 * @param {string} text what was typed
-	 * @return {boolean} sent
-	 */
 	setChronoDate(id, field, text) {
-		const c = typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null
-		const fid = c?.parent ?? null
-		if (!isChShape(c) || isLocked(c) || !this.chronoEditable(fid !== null ? this.model.get(fid) : null)) {
-			return false
-		}
-		if ((c.data.kind === 'chEvent') !== (field === 'at') || !['at', 'from', 'to'].includes(field)) return false
-		const d = parseChDate(text)
-		if (d === null || d === c.data[field]) return false
-		return this.chronoCommit(fid, { dates: new Map([[id, { [field]: d }]]) })
+		return this.chrono.setChronoDate(id, field, text)
 	}
 
-	/**
-	 * (Job 509) A drag of one event or period of a chronology: its new date
-	 * at the dropped x (chronoFrame.js snapDrag), placed by the layout (its
-	 * side or level, the line grows past an end), one undo step with the
-	 * drag. Null for any other move.
-	 *
-	 * @param {object} i move intent
-	 * @return {object|null} the change, null: not such a move
-	 */
 	chronoMove(i) {
-		const ids = i.ids ?? []
-		const id = ids.length === 1 ? ids[0] : null
-		const c = id !== null && this.model?.has(id) ? this.model.get(id) : null
-		const o = c ? pick(i.origin, id) : null
-		const fid = o?.parent ?? null
-		const f = fid !== null && this.model.has(fid) ? this.model.get(fid) : null
-		if (!isChShape(c) || !o || !isChrono(f) || !Number.isFinite(i.dx) || isLocked(f)) return null
-		const a = this.model.abs(fid)
-		const today = chToday()
-		const ch = f.data.ch
-		const x = o.x + i.dx
-		let dates
-		if (c.data.kind === 'chEvent') dates = { at: dateAt(ch, x + c.w / 2, a.w, today) }
-		else {
-			const from = dateAt(ch, x, a.w, today)
-			dates = { from, to: dateAt(ch, x + c.w, a.w, today) }
-			if (yearValue(dates.to) < yearValue(from)) dates.to = from
-		}
-		const r = layoutOps(this.model, fid, { today, dates: new Map([[id, dates]]), origin: new Map([[id, { x: o.x, y: o.y, parent: fid }]]) })
-		return r.error ? null : { ops: r.ops, inverse: r.inverse }
+		return this.chrono.chronoMove(i)
 	}
 
-	/**
-	 * (Job 509) A handle of one period of a chronology: its new dates at its
-	 * resized edges, placed by the layout, one undo step. Null for any other
-	 * transform.
-	 *
-	 * @param {object} i transform intent
-	 * @return {object|null} the change
-	 */
+	chronoZoneNow(i) {
+		return this.chrono.chronoZoneNow(i)
+	}
+
 	chronoTransform(i) {
-		const boxed = [...(i.before?.keys?.() ?? Object.keys(i.before ?? {}))]
-		const id = boxed.length === 1 ? boxed[0] : null
-		const c = id !== null && this.model?.has(id) ? this.model.get(id) : null
-		const fid = c?.parent ?? null
-		const f = fid !== null && this.model.has(fid) ? this.model.get(fid) : null
-		const b = c ? pick(i.before, id) : null
-		const af = c ? pick(i.after, id) : null
-		if (c?.data?.kind !== 'chPeriod' || !isChrono(f) || isLocked(f) || !b || !af || ![af.x, af.w, b.x, b.y, b.w].every(Number.isFinite)) return null
-		// before and after are absolute boxes (TransformController result)
-		const a = this.model.abs(fid)
-		const today = chToday()
-		const ch = f.data.ch
-		const x0 = b.x - a.x
-		const x1 = af.x - a.x
-		const dates = {}
-		if (Math.abs(x1 - x0) > 0.5) dates.from = dateAt(ch, x1, a.w, today)
-		if (Math.abs(x1 + af.w - x0 - b.w) > 0.5) dates.to = dateAt(ch, x1 + af.w, a.w, today)
-		const r = layoutOps(this.model, fid, { today, dates: new Map([[id, dates]]), origin: new Map([[id, { x: x0, y: b.y - a.y, parent: fid }]]) })
-		if (r.error) return null
-		const k = r.ops.findIndex((op) => op.id === id)
-		if (k >= 0) {
-			r.ops[k].p.w = r.ops[k].p.w ?? c.w
-			r.inverse[k].p.w = b.w
-		}
-		return { ops: r.ops, inverse: r.inverse }
+		return this.chrono.chronoTransform(i)
 	}
 
-	/**
-	 * (Job 509) "Export as CSV" of a chronology (chronoFrame.js chronoCsv):
-	 * "<board title> - Chronology.csv". Never an op.
-	 *
-	 * @param {string|null} id the chronology
-	 * @return {boolean} a file downloaded
-	 */
 	exportChronoCsv(id) {
-		const text = typeof id === 'string' ? chronoCsv(this.model, id, this.csvSep(), {
-			kind: t('knorke', 'Kind'), text: t('knorke', 'Text'), start: t('knorke', 'Start date'), end: t('knorke', 'End date'),
-			event: t('knorke', 'Event'), period: t('knorke', 'Period'),
-		}) : null
-		if (text === null) {
-			return false
-		}
-		try {
-			return this.download(csvFileName(this.board?.title, 'Chronology'), text) !== false
-		} catch (e) {
-			this.actionFailed(e)
-			return false
-		}
+		return this.chrono.exportChronoCsv(id)
 	}
 
 	/**
@@ -7631,10 +8037,20 @@ export class BoardSession {
 			return false
 		}
 		this.closeMenu()
+		if (READ_SPOTS.includes(m.spot)) {
+			// job 588: the menu of views runs in every mode and role, and only its own entries
+			return this.model ? this.timeMenuAction(name, m.id) : false
+		}
 		if (this.clientMode !== 'edit' || this.viewOnly || this.frozen || !this.model) {
 			return false
 		}
 		switch (name) {
+		case 'tl-table':
+		case 'ch-lanes':
+		case 'ch-vertical':
+			// job 588: the views of the one selected plan or chronology, as its context bar's buttons (the view takes the focus)
+			if ((name === 'tl-table' ? isTimeline : isChrono)(this.model.get(m.id))) this.ui.onTimeView?.({ view: name.slice(3), id: m.id })
+			return true
 		case 'cut':
 			this.cut()
 			break
@@ -7687,6 +8103,10 @@ export class BoardSession {
 			break
 		case 'ungroup':
 			this.ungroupSelection()
+			break
+		case 'detach':
+			// job 542: the bar becomes a shape below its plan
+			this.detachBar()
 			break
 		case 'frame-around':
 			// job 278: a greyed entry shows its reason; else the new frame's title editor takes the focus
@@ -7832,26 +8252,27 @@ export class BoardSession {
 			break
 		case 'tl-bar':
 		case 'tl-milestone':
-			// job 291: the new bar's (milestone's) editor takes the focus
-			this.timelineAdd(m.id, name === 'tl-bar' ? 'tlBar' : 'tlMilestone', m.world, m.cell ?? null)
-			return true
 		case 'tl-csv':
-			this.exportTimelineCsv(m.id)
+		case 'tl-unit-day':
+		case 'tl-unit-week':
+		case 'tl-unit-month':
+		case 'tl-unit-quarter':
+			// job 291, job 526: the entries of a project plan (sessionPlan.js); a new bar's (milestone's) editor takes the focus
+			if (this.plan.planMenuAction(name, m)) {
+				return true
+			}
 			break
 		case 'ch-event':
 		case 'ch-period':
-			// job 509: the new event's (period's) editor takes the focus
-			this.chronoAdd(m.id, name === 'ch-event' ? 'chEvent' : 'chPeriod', m.world)
-			return true
 		case 'ch-even':
+		case 'ch-lens':
 		case 'ch-log':
-			this.setChrono(m.id, 'scale', name === 'ch-log' ? 'log' : 'even')
-			break
 		case 'ch-flip':
-			this.chronoFlip(m.id)
-			break
 		case 'ch-csv':
-			this.exportChronoCsv(m.id)
+			// job 509: the entries of a chronology (sessionChrono.js); a new event's (period's) editor takes the focus
+			if (this.chrono.chronoMenuAction(name, m)) {
+				return true
+			}
 			break
 		case 'mm-child':
 		case 'mm-sibling':
@@ -8244,6 +8665,8 @@ export class BoardSession {
 		this.checkMenu()
 		// job 172: the picker, the names and the list follow their note
 		this.checkReactions(all)
+		// job 552: the list and "Back to overview" go with their chronology and event
+		this.checkChronoList()
 		// job 191: the tag panels follow their notes and the counts
 		this.checkTags()
 		this.emitEmpty()
@@ -9174,6 +9597,10 @@ export class BoardSession {
 		if (this.stepper !== null && cameraMoved(this.stepper.cam, c)) {
 			this.closeStepper()
 		}
+		// job 552: and the list of a chronology's dense spot
+		if (this.chronoList.spot !== null && cameraMoved(this.chronoListCam, c)) {
+			this.chronoList.close()
+		}
 		// job 172: so do the reaction picker, the names and the list
 		if (this.reactPicker !== null && cameraMoved(this.reactPicker.cam, c)) {
 			this.closeReactionPicker()
@@ -9207,8 +9634,36 @@ export class BoardSession {
 		}
 	}
 
+	// Factory job 596: the list of a dense spot and "Back to overview" live in board/sessionChrono.js; these hand over.
+
+	chronoPick(id) {
+		return this.chrono.chronoPick(id)
+	}
+
+	chronoBackNow() {
+		return this.chrono.chronoBackNow()
+	}
+
+	dropChronoBack() {
+		return this.chrono.dropChronoBack()
+	}
+
+	checkChronoList() {
+		return this.chrono.checkChronoList()
+	}
+
+	closeChronoList() {
+		return this.chrono.closeChronoList()
+	}
+
+	chronoListPointer(inside) {
+		return this.chrono.chronoListPointer(inside)
+	}
+
 	emitSelection() {
 		this.checkMenu()
+		// job 532: the start card goes with another selection, its object's removal or lock
+		this.checkStartCard()
 		this.selectionReports++
 		this.ui.onSelection?.(this.selectionInfo())
 		// job 191: the tag panel works on the selection
@@ -9245,6 +9700,9 @@ export class BoardSession {
 	 * Job 139: sortable = the loose notes of the selection "Sort by color"
 	 * moves, frameSortable = the notes in the one selected frame (both
 	 * actions.sortableNotes; 0 while the session cannot write).
+	 * Job 559: unlockFrame = unlockFrameIds of the one selected frame (what
+	 * "Unlock all in this frame" of "…" unlocks; 0 for anything else, and
+	 * unless mayUnlockMany).
 	 * Job 144: kinds = [{kind, count}] of "Filter selection" over the whole
 	 * selection, locked items too (model/groups.js filterKinds; [] while it
 	 * is not filterable or the session cannot write).
@@ -9307,6 +9765,8 @@ export class BoardSession {
 			boardColors: this.model ? boardColors(modelItems(this.model)) : [],
 			sortable: 0,
 			frameSortable: 0,
+			// job 559: what "Unlock all in this frame" of "…" would unlock (the one selected frame, moderators)
+			unlockFrame: 0,
 			kinds: [],
 			// job 230: the tags of the selected notes with their counts (the chip's "Narrow selection")
 			tags: [],
@@ -9324,14 +9784,10 @@ export class BoardSession {
 			lockedOffer: this.lockedOfferIds().length,
 			// job 195: the one selected mind map and its focused node (the bar's sections mm-node and mm-layout)
 			mindmap: this.selectedMindmap(all),
-			// job 291: the one selected timeline (the bar's section timeline)
-			// job 509: the one selected chronology (the bar's section chrono), the one selected event or period of one (its dates)
-			chrono: all.length === 1 && isChrono(all[0])
-				? { id: all[0].id, ...all[0].data.ch, locked: isLocked(all[0]) } : null,
-			chItem: all.length === 1 && isChShape(all[0]) && isChrono(this.model.get(all[0].parent ?? ''))
-				? { id: all[0].id, kind: all[0].data.kind, at: all[0].data.at ?? null, from: all[0].data.from ?? null, to: all[0].data.to ?? null,
-					locked: isLocked(all[0]) || isLocked(this.model.get(all[0].parent)) } : null,
-			timeline: all.length === 1 && isTimeline(all[0]) ? { id: all[0].id, start: all[0].data.tl.start, unit: all[0].data.tl.unit, locked: isLocked(all[0]) } : null,
+			// job 509, job 530: the one selected chronology (the bar's section chrono), the one selected event or period of one (sessionChrono.js)
+			...this.chrono.chronoInfo(all),
+			// job 291, job 526, job 524: the one selected timeline, the one selected bar or milestone of a project plan (sessionPlan.js)
+			...this.plan.planInfo(all),
 			// job 211: only labels below their shapes (the bar has no text alignment for them)
 			labelled: items.length > 0 && items.every((it) => it.t === 'shape' && hasLabel(fieldValue(it, 'data.kind'))),
 			// job 365: the hand-picked side of their labels, 'auto' when none is pinned, null when they differ
@@ -9360,6 +9816,8 @@ export class BoardSession {
 			out.swappable = actions.swappableIds(this.model, items.map((it) => it.id)).length
 			if (all.length === 1 && all[0].t === 'frame') {
 				out.frameSortable = actions.sortableNotes(this.model, [], { frame: all[0].id }).length
+				// job 559: "Unlock all in this frame" under "…" (0 unless mayUnlockMany, like the right-click menu)
+				out.unlockFrame = this.unlockFrameIds(all[0].id).length
 			}
 		}
 		for (const it of items) {
@@ -9681,6 +10139,7 @@ export class BoardSession {
 		if (this.destroyed) {
 			return
 		}
+		this.chronoList.close()
 		// job 139: typed names first, while the session can still commit them
 		this.endSortLabels()
 		this.destroyed = true

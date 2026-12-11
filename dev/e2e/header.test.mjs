@@ -53,6 +53,15 @@ test('E93: what it measures', () => {
 	assert.match(src, /badge\.h >= 44 - TOL/, 'round 3: the guest\'s title target')
 	assert.match(src, /rename\.h >= 44 - TOL && !!icon && icon\.w >= 44 - TOL/, 'round 3: the owner\'s two targets')
 	assert.match(src, /near\(isl\.x \+ isl\.w, gb\.x \+ gb\.w - 8\)/)
+	assert.match(src, /near\(two\.h, 32, 1\) && two\.w >= 190 && two\.inside && near\(two\.island, 52\) && two\.over <= 0/, 'job 613: two lines, the island as high as before (job 621: at least 190 px wide)')
+	// job 621: the phone's bar without list button and magnifier; both are entries of "More" and work from there
+	assert.match(src, /near\(wide\.h, 16, 1\) && wide\.w >= 190/, 'the title of job 613 fits on one line now')
+	assert.match(src, /hooks\[0\] === 'outline' && hooks\[1\] === 'search' && hooks\[2\] === 'submenu:export'/)
+	assert.match(src, /\[data-knorke-view\], \$\{LEFT\} \[data-knorke-action=search\]`\)\.count\(\)\) === 0/)
+	assert.match(src, /ownTitle\.w >= 100/, 'the owner\'s title has room')
+	assert.match(src, /near\(one\.h, 16, 1\) && near\(one\.island, 52\)/, 'job 613: a short title on one line')
+	assert.match(src, /Knorke Ellipsis/, 'job 613: the family of the title\'s "…"')
+	assert.match(src, /setViewportSize\(\{ width: 360, height: 844 \}\)/, 'job 613: one long word at 360 px')
 	assert.doesNotMatch(src, /page\.evaluate\([^)]*setTimeout|waitForFunction|waitForTimeout/, 'waits only from Node with until()')
 })
 

@@ -71,120 +71,28 @@ import {
 	COL_GROUP_SIZE, LANE_PAD, LANE_TITLE_SIZE, colBands, colGroupH, colRuns, colTop, hasLanes, laneBands, laneGroupW, laneHeadW, laneRuns,
 	isTimeline, nameFontSize, nameLine,
 } from '../../model/lanes.js'
-import { TL_UNIT_W, axisLabels } from '../../model/timeline.js'
+import { TL_UNIT_W, axisLabels, isZ1 } from '../../model/timeline.js'
+import { addAxisLabel, buildPlanFrame, buildTodayFlag, todayFlag } from './planFrame.js'
+import { flatAt } from './planParts.js'
 import { axisOf } from '../../model/timelineFrame.js'
 import { fieldValue } from '../../model/registry.js'
 import {
 	FONT_FAMILY, FRAME_RADIUS, FRAME_STROKE_WIDTH, FRAME_TAB_PAD, FRAME_TITLE_BAND, FRAME_TITLE_COLOR, FRAME_TITLE_SIZE,
 	FRAME_SELECTED_TAB_MIX, FRAME_TITLE_WEIGHT, LANE_COL_LINE_OPACITY, SELECTION_GAP_PX, frameStroke, frameTabFill, frameTabText, frameTabWidth, mixColor,
-	TL_GRID_OPACITY, TL_TODAY, laneTones, shownColor, CH_FUTURE_OPACITY, CH_LINE, CH_TODAY,
+	TL_GRID_OPACITY, TL_TODAY, laneTones, shownColor,
 } from '../../model/tokens.js'
 
 /** (job 291) Font size and padding of a timeline's axis labels. */
 const TL_LABEL_SIZE = 13
 const TL_LABEL_PAD = 6
 import { SHAPE_BASE, makeGroup, place, positive, str } from './common.js'
-import { CH_DEC_W, chLabel, chronoTexts, localToday, refX, ticks, xOf, yearsText } from '../../model/chrono.js'
 import { isChrono } from '../../model/chronoFrame.js'
+import { CARD_STEP } from '../../model/chronoZoom.js'
+import { applyChronoZoom, buildChrono } from './chronoLine.js'
+import { TITLE_MIN_SCREEN_PX, dateLanguage, readable, shownAt, zoomLevel } from '../../model/timeFormat.js'
 
-/** (Job 509) About the width of a character of a chronology's labels (12 px). */
-const CH_CHAR_W = 7
-
-/**
- * (Job 509) The line of a chronology at half its height (CH_LINE, 2 screen
- * px) with its ticks and their labels below it (even: the date of the unit,
- * logarithmic: "{n} years ago" and the reference at the right end) and the
- * line of today (CH_TODAY) over the frame's height where it lies on the line.
- * (Job 513) A logarithmic line with a future area (data.ch.fw): the area
- * right of the reference tinted (CH_LINE at CH_FUTURE_OPACITY) with
- * "Future" at its top, the reference at its left edge, its ticks "in {n}
- * years".
- *
- * @param {object} ctx builder context
- * @param {object} item the chronology
- * @param {number} w width
- * @param {number} H height
- * @param {string} [today] the local date of today
- * @return {object} the group
- */
-export function buildChrono(ctx, item, w, H, today = localToday()) {
-	const group = makeGroup(ctx)
-	const ch = item.data.ch
-	const y = H / 2
-	const tk = ticks(ch, w, today)
-	const tx0 = chronoTexts()
-	const rx = refX(ch, w)
-	if (rx < w) {
-		group.add(new ctx.Rect({
-			...SHAPE_BASE,
-			x: Math.max(0, rx), y: 0, width: positive(w - Math.max(0, rx)), height: positive(H),
-			fill: CH_LINE, opacity: CH_FUTURE_OPACITY,
-		}))
-		group.add(new ctx.Text({
-			...SHAPE_BASE,
-			x: Math.max(0, rx) + 8, y: 8, width: positive(w - Math.max(0, rx) - 16), height: 18,
-			text: tx0.future, fontSize: 12, fontStyle: 'bold', fontFamily: FONT_FAMILY, fill: CH_LINE, wrap: 'none', ellipsis: true,
-		}))
-	}
-	group.add(new ctx.Shape({
-		...SHAPE_BASE,
-		stroke: CH_LINE,
-		strokeWidth: 2,
-		strokeScaleEnabled: false,
-		sceneFunc: (c, shape) => {
-			c.beginPath()
-			c.moveTo(0, y)
-			c.lineTo(w, y)
-			for (const k of tk) {
-				c.moveTo(k.x, y - 6)
-				c.lineTo(k.x, y + 6)
-			}
-			c.strokeShape(shape)
-		},
-	}))
-	const label = (x, text, align, width) => group.add(new ctx.Text({
-		...SHAPE_BASE,
-		x, y: y + 8, width: positive(width), height: 18,
-		text, fontSize: 12, fontFamily: FONT_FAMILY, fill: CH_LINE, align, wrap: 'none', ellipsis: true,
-	}))
-	// the labels stay inside the line: the first one starts at 0, the last one ends at w; on a logarithmic
-	// line none runs into the reference at its right end, rx (about CH_CHAR_W per character); right of it
-	// (job 513) the labels of the years ahead, none running into the reference or the next one
-	const ref = ch.scale === 'log' ? chLabel(ch.ref ?? today) : ''
-	const end = ref === '' ? w : rx - ref.length * CH_CHAR_W - 8
-	let ahead = rx + 8
-	for (const k of tk) {
-		const text = k.k === undefined
-			? chLabel(k.date)
-			: k.future
-				? (k.k === 0 ? tx0.ahead1 : tx0.aheads.replace('{n}', yearsText(Math.pow(10, k.k))))
-				: (k.k === 0 ? tx0.year1 : tx0.years.replace('{n}', yearsText(Math.pow(10, k.k))))
-		const tw = Math.min(w, text.length * CH_CHAR_W + 4)
-		const left = Math.max(0, Math.min(w - tw, k.x - tw / 2))
-		if (k.future) {
-			if (left < ahead) continue
-			ahead = left + tw + 8
-		} else if (ref !== '' && left + tw > end) continue
-		label(left, text, 'center', tw)
-	}
-	if (ref !== '') label(Math.max(0, rx - 164), ref, 'right', Math.min(160, Math.max(0, rx)))
-	const tx = xOf(ch, today, w, today)
-	if (Number.isFinite(tx) && tx >= 0 && tx <= w) {
-		group.add(new ctx.Shape({
-			...SHAPE_BASE,
-			stroke: CH_TODAY,
-			strokeWidth: 2,
-			strokeScaleEnabled: false,
-			sceneFunc: (c, shape) => {
-				c.beginPath()
-				c.moveTo(tx, 0)
-				c.lineTo(tx, H)
-				c.strokeShape(shape)
-			},
-		}))
-	}
-	return group
-}
+// (job 601) the line of a chronology lives in chronoLine.js; coarse.js and the tests read these from here
+export { CH_LINE_W, LEGEND_SIZE, applyChronoZoom, buildChrono } from './chronoLine.js'
 
 /**
  * (Job 243) Width of a title in one line of the title font: the renderer's
@@ -307,10 +215,65 @@ export function tabOf(s) {
 function applyTab(entry) {
 	const st = entry.tab
 	const t = tabOf(st)
-	st.tabW = t.tabW
+	// (job 523) a timeline's or chronology's title from TITLE_MIN_SCREEN_PX on
+	const shown = titleShownAt(entry.timed, entry.lod)
+	// (job 598) its tab goes with the title (no empty tab); the open title editor keeps its tab
+	st.tabW = shown || st.editing ? t.tabW : 0
 	st.tabFill = t.tabFill
-	entry.parts.text.setAttrs({ width: positive(t.textW), fill: t.textFill, visible: !st.editing && t.tabW > 0 && t.textW > 0 })
+	entry.parts.text.setAttrs({ width: positive(t.textW), fill: t.textFill, visible: shown && !st.editing && t.tabW > 0 && t.textW > 0 })
 }
+
+/**
+ * (Job 598) Whether a frame draws its title, and so its tab, at a level: always, but a timeline's
+ * or chronology's only while the title is at least TITLE_MIN_SCREEN_PX on the screen (job 523).
+ *
+ * @param {boolean} timed the frame is a timeline or a chronology
+ * @param {number} level the node's level: 0, 1 or a zoomLevel (timeFormat.js)
+ * @return {boolean}
+ */
+export function titleShownAt(timed, level) {
+	return !timed || shownAt(level, FRAME_TITLE_SIZE, TITLE_MIN_SCREEN_PX)
+}
+
+/**
+ * (Job 598) Whether a frame item shows its title tab at a camera scale outside LOD 2: the level
+ * the renderer gives its node (frame.levelOf) decides, so drawing and hit agree at the threshold.
+ *
+ * @param {object} item frame WireItem
+ * @param {0|1} lod renderer level of detail
+ * @param {number} scale camera scale
+ * @return {boolean}
+ */
+export function titleTabShown(item, lod, scale) {
+	const timed = isTimeline(item) || isChrono(item)
+	return titleShownAt(timed, timed ? frame.levelOf(item, lod, scale) : lod)
+}
+
+/** (Job 523) The smallest text of a timeline (its axis) and of a chronology (its labels). */
+const TIMED_MIN_SIZE = 12
+
+/**
+ * (Job 523, zoom rule) The texts of a timeline or chronology at the entry's level: each label of
+ * the axis or line and each row's name only while readable (timeFormat.js shownAt); a row's name
+ * also hides while its editor is open.
+ *
+ * @param {object} entry node entry
+ */
+function applySmall(entry) {
+	if (!entry.timed) return
+	for (const t of entry.parts.small) t.visible(shownAt(entry.lod, t.getAttr ? t.getAttr('fontSize') : t.attrs.fontSize))
+	const hidden = entry.textHidden
+	for (const [key, t] of entry.parts.laneTitles ?? []) {
+		t.visible(hidden !== key.split(':')[0] && shownAt(entry.lod, t.getAttr ? t.getAttr('fontSize') : t.attrs.fontSize))
+	}
+	// (job 524) a plan: its rows tinted when only surfaces are drawn, the flag of today while readable
+	const flat = flatAt(entry.lod)
+	for (const r of entry.parts.tints ?? []) r.visible(flat)
+	entry.parts.flag?.visible(!flat && shownAt(entry.lod, FLAG_TEXT_SIZE))
+}
+
+/** (Job 524) The size of the flag of today's text. */
+const FLAG_TEXT_SIZE = 12
 
 /**
  * (Job 243) The sceneFunc of a frame's body: the outline filled with the
@@ -343,10 +306,15 @@ export function drawFrame(c, shape, st) {
  * @param {number} H height
  * @param {boolean|string} textHidden the key of the lane (job 208: or column) whose editor is open
  * @param {{tabW: number}} st the frame's tab (job 243: the group is clipped to the outline)
- * @return {{group: object, titles: Map<string, object>}} the lanes' nodes
+ * @return {{group: object, titles: Map<string, object>, axis: Array<object>}} the lanes' nodes; (job 523) axis: the labels of a timeline's axis
  */
 function buildLanes(ctx, item, w, H, textHidden, st) {
 	const group = new ctx.Group({ listening: false, clipFunc: (c) => traceFrame(c, w, H, st.tabW) })
+	// (job 524) a project plan of the Z1 grid
+	if (isTimeline(item) && isZ1(item.data.tl)) {
+		const p = buildPlanFrame(ctx, group, item, w, H, textHidden)
+		return { group, titles: p.titles, axis: p.small, tints: p.tints }
+	}
 	const bands = laneBands(item, H)
 	const hw = laneHeadW(item, w)
 	// (job 208) the columns and their head row
@@ -395,7 +363,7 @@ function buildLanes(ctx, item, w, H, textHidden, st) {
 			}
 		})
 	}
-	if (timed) buildAxis(ctx, group, item, w, H, hw, top, tone)
+	const axis = timed ? buildAxis(ctx, group, item, w, H, hw, top, tone) : []
 	const titles = new Map()
 	const name = (key, attrs, fill) => {
 		const t = new ctx.Text({
@@ -457,7 +425,7 @@ function buildLanes(ctx, item, w, H, textHidden, st) {
 			wrap: 'none',
 		}, tone.group))
 	}
-	return { group, titles }
+	return { group, titles, axis }
 }
 
 /**
@@ -478,6 +446,7 @@ function buildLanes(ctx, item, w, H, textHidden, st) {
  * @param {object} tone laneTones of its fill
  */
 function buildAxis(ctx, group, item, w, H, hw, top, tone) {
+	const small = []
 	const ax = axisOf(item, { x: 0, y: 0, w, h: H })
 	const n = Math.ceil(ax.units)
 	const line = (stroke, width, opacity, xs) => group.add(new ctx.Shape({
@@ -499,14 +468,20 @@ function buildAxis(ctx, group, item, w, H, hw, top, tone) {
 	for (let i = 1; i < n; i++) xs.push(hw + i * TL_UNIT_W)
 	if (xs.length > 0) line(tone.line, 1, TL_GRID_OPACITY, xs)
 	const color = frameTabText(tone.head)
-	const label = (x, y, width, height, text, size, bold) => group.add(new ctx.Text({
-		...SHAPE_BASE,
-		x, y, width: positive(width), height: positive(height),
-		text, fontSize: size, fontFamily: FONT_FAMILY, fontStyle: bold ? 'bold' : 'normal', fill: color,
-		padding: TL_LABEL_PAD, wrap: 'none', ellipsis: true, verticalAlign: 'middle',
-	}))
+	const label = (x, y, width, height, text, size, bold) => {
+		addAxisLabel(ctx, group, small, {
+			...SHAPE_BASE,
+			x, y, width: positive(width), height: positive(height),
+			text, fontSize: size, fontFamily: FONT_FAMILY, fontStyle: bold ? 'bold' : 'normal', fill: color,
+			padding: TL_LABEL_PAD, wrap: 'none', ellipsis: true, verticalAlign: 'middle',
+		}, ground)
+	}
+	// (job 607) the line of today under the labels; a label it would run through lies on a ground in the head tone
+	const ground = { today: ax.today, fill: tone.head, min: hw, max: w }
+	if (ax.today !== null) line(TL_TODAY, 2, 1, [ax.today])
 	const half = top / 2
-	const labels = axisLabels(item.data.tl, n)
+	// (job 524) in the language of the dates
+	const labels = axisLabels(item.data.tl, n, dateLanguage())
 	let next = n
 	const until = labels.map(() => n)
 	for (let k = labels.length - 1; k >= 0; k--) {
@@ -521,7 +496,7 @@ function buildAxis(ctx, group, item, w, H, hw, top, tone) {
 		if (l.high !== null) label(x, 0, Math.min(w - x, (until[l.i] - l.i) * TL_UNIT_W), half, l.high, TL_LABEL_SIZE, true)
 		label(x, half, room, half, l.low, TL_LABEL_SIZE, false)
 	}
-	if (ax.today !== null) line(TL_TODAY, 2, 1, [ax.today])
+	return small
 }
 
 export const frame = {
@@ -576,16 +551,34 @@ export const frame = {
 			root.add(l.group)
 			parts.lanes = l.group
 			parts.laneTitles = l.titles
+			parts.small = l.axis
+			parts.tints = l.tints ?? []
 		}
 		// (job 509) a chronology: its line
 		const chrono = isChrono(item)
 		if (chrono) {
-			parts.chrono = buildChrono(ctx, item, abs.w, abs.h)
+			parts.small = []
+			// (job 528) its view (chronoView.js, the renderer's abs.plan) and the parts the zoom shows or hides
+			parts.chronoOut = {}
+			const cv = abs?.plan?.kind === 'chrono' ? abs.plan : null
+			parts.chrono = buildChrono(ctx, item, abs.w, abs.h, undefined, parts.small, cv, parts.chronoOut)
 			root.add(parts.chrono)
 		}
 		root.add(title)
-		const entry = { root, parts, lod, transforms: null, textHidden, lanes, chrono, tab: st }
+		// (job 524) the flag of today of a plan, above its top edge (outside the clip)
+		if (isTimeline(item)) {
+			const f = todayFlag(item, abs.w, H, tabOf(st).tabW)
+			if (f) {
+				parts.flag = buildTodayFlag(ctx, f)
+				root.add(parts.flag)
+			}
+		}
+		const entry = { root, parts, lod, transforms: null, textHidden, lanes, chrono, tab: st, timed: chrono || isTimeline(item) }
+		// (job 545) a chronology's labels of the years above the stems of its events
+		if (chrono && parts.chronoOut.labels) entry.labels = parts.chronoOut.labels
 		applyTab(entry)
+		applySmall(entry)
+		applyChronoZoom(entry)
 		place(entry, abs)
 		return entry
 	},
@@ -604,6 +597,10 @@ export const frame = {
 		}
 		// (job 199) a frame with lanes, or one that gains or loses them, is built anew
 		if ((entry.lanes || hasLanes(item) || entry.chrono || isChrono(item)) && (fields.has('geom') || fields.has('data') || fields.has('text') || fields.has('style'))) {
+			return true
+		}
+		// (job 528) a chronology whose children changed (its view: brackets, points, counts)
+		if ((entry.chrono || isChrono(item)) && fields.has('view')) {
 			return true
 		}
 		const { body, text } = entry.parts
@@ -628,7 +625,7 @@ export const frame = {
 	},
 
 	/**
-	 * The title stays at every level of detail.
+	 * The title stays at every level of detail; (job 523) a timeline's or chronology's texts follow the zoom rule.
 	 *
 	 * @param {object} ctx builder context
 	 * @param {object} entry node entry
@@ -638,6 +635,41 @@ export const frame = {
 	 */
 	setLod(ctx, entry, item, abs, lod) {
 		entry.lod = lod
+		// (job 523) a timeline's or chronology's texts follow the zoom rule
+		if (entry.timed) {
+			applyTab(entry)
+			applySmall(entry)
+			// (job 528) a chronology's marks, legend and counts
+			applyChronoZoom(entry)
+		}
+	},
+
+	/**
+	 * (Job 523) A timeline or chronology follows the zoom rule: its level depends on the scale.
+	 *
+	 * @param {object} item WireItem
+	 * @return {boolean}
+	 */
+	scaleSensitiveFor(item) {
+		return isTimeline(item) || isChrono(item)
+	},
+
+	/**
+	 * (Job 523) The level of a frame: the LOD; a timeline's or chronology's 0 while all its text is
+	 * readable at LOD 0, else its zoom level (timeFormat.js zoomLevel).
+	 *
+	 * @param {object} item WireItem
+	 * @param {0|1} lod renderer level of detail
+	 * @param {number} scale camera scale
+	 * @return {number}
+	 */
+	levelOf(item, lod, scale) {
+		if (!isTimeline(item) && !isChrono(item)) return lod
+		// (job 524) a Z1 plan's smallest text: the ISO week (11)
+		const min = isTimeline(item) && isZ1(item.data.tl) ? 11 : TIMED_MIN_SIZE
+		// (job 551) a chronology's zoom steps: level 0 only from CARD_STEP on
+		if (isChrono(item) && scale < CARD_STEP) return zoomLevel(scale)
+		return lod === 0 && readable(min, scale) ? 0 : zoomLevel(scale)
 	},
 
 	/**
@@ -666,7 +698,8 @@ export const frame = {
 		entry.tab.editing = hidden === true
 		applyTab(entry)
 		// (job 199) the name of the lane (job 208: or column) whose editor is open
-		// (job 225) a group's names carry their run after the key
-		for (const [key, t] of entry.parts.laneTitles ?? []) t.visible(hidden !== key.split(':')[0])
+		// (job 225) a group's names carry their run after the key; (job 523) a timeline's at its level
+		if (entry.timed) applySmall(entry)
+		else for (const [key, t] of entry.parts.laneTitles ?? []) t.visible(hidden !== key.split(':')[0])
 	},
 }

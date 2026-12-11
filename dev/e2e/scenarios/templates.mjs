@@ -21,7 +21,10 @@
  *       the topmost element there: neither the top bar nor the context bar
  *       covers a title); the tiles are gone and the canvas has the focus;
  *       Ctrl+Z empties the board and the tiles are back;
- *   (b) bob (mode view) has neither the tiles nor the menu entry
+ *   (b) (job 614) bob (mode view) sees the note [data-knorke-empty=board]
+ *       "This board is still empty" in the middle of the canvas while the
+ *       board is empty (alice has none), a press on it reaches the canvas;
+ *       it goes with the first items and is back after the undo; bob has neither the tiles nor the menu entry
  *       insert-template in "⋯", but sees the inserted items by sync (and
  *       sees them go with the undo);
  *   (c) the context menu of the empty canvas lists insert-template right
@@ -58,6 +61,8 @@ const START = '[data-knorke=start-templates]'
 const DIALOG = '[data-knorke-dialog=templates]'
 const TILE = '[data-knorke-template]'
 const MENU = '[data-knorke-menu=context]'
+/** (job 614) The note of an empty board for those who only view. */
+const NOTE = '[data-knorke-empty=board]'
 /** The title band above a frame in world units (src/model/tokens.js FRAME_TITLE_BAND). */
 export const TITLE_BAND = 40
 export const KEYS = Object.freeze(['retro', 'swot', 'kanban', 'brainstorm'])
@@ -112,6 +117,16 @@ const tileShapes = (page) => page.locator(`${DIALOG} ${TILE}`).evaluateAll((els)
 /** Every tile fills its cell: at least 200 px (minmax(200px, 1fr)), all equally wide, inside the view. */
 const tilesFill = (l) => l.length === 4 && l.every((x) => x.width >= 200 && x.inView && Math.abs(x.width - l[0].width) <= 1)
 
+/** (job 614) The middle of the empty board's note (client px) and its offset from the middle of the canvas. */
+const noteSpot = (page) => page.evaluate(([sel, canvas]) => {
+	const n = document.querySelector(sel)?.getBoundingClientRect()
+	const c = document.querySelector(canvas)?.getBoundingClientRect()
+	if (!n || !c) return null
+	const x = n.left + n.width / 2
+	const y = n.top + n.height / 2
+	return { x: Math.round(x), y: Math.round(y), dx: x - (c.left + c.width / 2), dy: y - (c.top + c.height / 2) }
+}, [NOTE, CANVAS]).catch(() => null)
+
 /** Frames and notes of the page's items: {frames: [{id, title, x, y, w, h}], notes: [{id, parent, text}]}. */
 async function layout(page) {
 	const m = await itemMap(page)
@@ -158,6 +173,14 @@ export const E69 = {
 			t.check(st.every((x) => x.button && x.inView && x.h >= 44), '[C] (a) native Knöpfe, ≥ 44 px hoch, im sichtbaren Bereich', st)
 			const corner = await layerCorner(pa)
 			t.check(!!corner && await canvasAt(pa, corner), '[C] (a) neben den Kacheln erreicht ein Druck die Leinwand (die Ebene lässt durch)', corner)
+			// job 614: who only views reads that the board is empty; mode edit has the tiles instead
+			t.check(await until(() => visible(pb, NOTE), { timeout: 5000 }), '[C] (b) bob sieht auf dem leeren Board den Hinweis [data-knorke-empty=board] (Job 614)')
+			t.check((await pb.locator(NOTE).first().innerText().catch(() => '')).trim() === 'This board is still empty', '[C] (b) der Hinweis heißt „This board is still empty“')
+			const note = await noteSpot(pb)
+			t.check(!!note && Math.abs(note.dx) <= 2 && Math.abs(note.dy) <= 2, '[C] (b) der Hinweis steht in der Mitte der Zeichenfläche (± 2 px)', note)
+			t.check(!!note && await canvasAt(pb, note), '[C] (b) ein Druck auf den Hinweis erreicht die Leinwand (er nimmt keinen Zeiger)', note)
+			t.check((await count(pb, START)) === 0, '[C] (b) bob hat neben dem Hinweis keine Startkacheln')
+			t.check((await count(pa, NOTE)) === 0, '[C] (a) alice (edit) hat die Kacheln, keinen Hinweis (Job 614)')
 			await pa.locator(`${START} [data-knorke-template=kanban]`).first().click()
 			const ok = await until(async () => framesWithNotes(await layout(pa), ['To do', 'Doing', 'Done']), { timeout: 5000 })
 			const la = await layout(pa)
@@ -186,6 +209,7 @@ export const E69 = {
 
 			t.step('(b) bob (view): keine Startkacheln, kein Menüeintrag, die Vorlage per Sync')
 			t.check(await until(async () => framesWithNotes(await layout(pb), ['To do', 'Doing', 'Done']), { timeout: 8000 }), '[C] (b) bob sieht die 3 Frames mit je einer Notiz und einem Block per Sync', await layout(pb))
+			t.check(await until(async () => (await count(pb, NOTE)) === 0, { timeout: 3000 }), '[C] (b) mit den ersten Objekten ist bobs Hinweis weg (Job 614)')
 			const boardMenu = pb.locator('[data-knorke-menu=board]').first()
 			t.must(await boardMenu.isVisible().catch(() => false), '[D] (b) Vorbedingung: bob hat „⋯“ [data-knorke-menu=board]')
 			await boardMenu.locator('button[aria-haspopup]').first().click()
@@ -199,7 +223,7 @@ export const E69 = {
 			t.check(await until(async () => (await itemMap(pa)).size === 0, { timeout: 5000 }), '[C] (a) Strg+Z leert das Board', (await layout(pa)).size)
 			t.check(await until(() => visible(pa, START), { timeout: 5000 }), '[C] (a) die Startkacheln sind wieder da')
 			t.check(await until(async () => (await itemMap(pb)).size === 0, { timeout: 8000 }), '[C] (b) bob sieht das Board wieder leer')
-			await sleep(500)
+			t.check(await until(() => visible(pb, NOTE), { timeout: 5000 }), '[C] (b) bobs Hinweis ist auf dem wieder leeren Board zurück (Job 614)')
 			t.check((await count(pb, START)) === 0, '[C] (b) bob hat auf dem leeren Board keine Startkacheln')
 
 			t.step('(c) Kontextmenü der leeren Fläche → „Insert template…“, Esc ohne Objekt')

@@ -154,6 +154,19 @@ import { FRAME_TITLE_BAND } from '../model/tokens.js'
 import { csvFileName, csvSeparator, tableCsv } from '../model/table.js'
 import { selectionFrame } from '../model/transform.js'
 import { PDF_PAGE_KEYS, exportBounds, exportFileName, exportIds, exportLayout, exportPlan } from '../scene/exportImage.js'
+
+/**
+ * (Job 588) What an image or vector export takes: the selection, the whole
+ * board (null), or the items named (an array of ids: the project plan or
+ * chronology of the menu of views, with what lies in it).
+ *
+ * @param {object} h the session's hooks (selection)
+ * @param {'board'|'selection'|string[]} scope what goes into the file
+ * @return {Iterable<string>|null} the ids for exportIds
+ */
+function scopeIds(h, scope) {
+	return scope === 'selection' ? h.selection() : Array.isArray(scope) ? scope.filter((x) => typeof x === 'string') : null
+}
 import { n, t } from '../util/l10n.js'
 import { loadPart } from '../util/parts.js'
 import { keys } from '../util/storage.js'
@@ -234,7 +247,7 @@ export class SessionFiles {
 	}
 
 	/**
-	 * (Job 178) "Save as image (PNG)": the whole board or the selection as a
+	 * (Job 178) "Save as image (PNG)": the whole board or the selection ((job 588) or the items named, see scopeIds) as a
 	 * PNG (see the file comment). Never an op, never an undo step.
 	 *
 	 * @param {'board'|'selection'} scope what goes into the image
@@ -246,7 +259,7 @@ export class SessionFiles {
 		if (h.exporting() || !m || !h.scene()) {
 			return false
 		}
-		const ids = exportIds(m, scope === 'selection' ? h.selection() : null)
+		const ids = exportIds(m, scopeIds(h, scope))
 		if (ids.length === 0) {
 			h.info(t('knorke', 'There is nothing on the board to save.'), { hook: 'export-empty' })
 			return false
@@ -307,7 +320,7 @@ export class SessionFiles {
 		if (format === 'pdf' && paper === page) {
 			h.storage().setItem('local', keys.pdfPage(), paper)
 		}
-		const ids = exportIds(m, scope === 'selection' ? h.selection() : null)
+		const ids = exportIds(m, scopeIds(h, scope))
 		if (ids.length === 0) {
 			h.info(t('knorke', 'There is nothing on the board to save.'), { hook: 'export-empty' })
 			return false
@@ -371,7 +384,7 @@ export class SessionFiles {
 		if (h.exporting() || !m || !h.scene()) {
 			return false
 		}
-		if (exportIds(m, scope === 'selection' ? h.selection() : null).length === 0) {
+		if (exportIds(m, scopeIds(h, scope)).length === 0) {
 			h.info(t('knorke', 'There is nothing on the board to save.'), { hook: 'export-empty' })
 			return false
 		}

@@ -45,7 +45,7 @@
  * (data-knorke-cell=<col>.<row>, path data.cells.<col>.<row>, bold in the
  * header row); its text intents carry `cell`. Tab and Shift+Tab end it like
  * a click beside it and report move 1 / −1 to onClose (the scene opens the
- * next or previous cell); Enter breaks the line.
+ * next or previous cell); Enter breaks the line (job 522: Shift+Enter).
  *
  * Cells (job 174), only without a notice (with one, keys and paste act as
  * before, so rescued text is never lost): an arrow key without Shift,
@@ -72,6 +72,11 @@
  * 'child' (the scene asks the session for the new node and its editor);
  * Shift+Enter breaks the line, Shift+Tab ends it like Esc; under a notice
  * Enter and Tab only end it.
+ *
+ * Job 522: Enter in a cell (without Shift, Ctrl/⌘ or Alt, no notice) ends it
+ * like Tab and reports move 'enter' (the scene opens the cell below, or the
+ * session a new last row); Shift+Enter breaks the line. In a lane's (or a
+ * column's) name, Enter reports add 'next' and Tab move 1 (Shift+Tab −1).
  *
  * Lanes (job 199): the kind lane edits the name of one lane of a frame
  * (data-knorke-lane=<key>, path data.lanes.<key>.t) over the lane's head;
@@ -202,8 +207,9 @@ export class TextEditor {
 	 * @param {string|null} [o.cell] (job 173) the cell of a table (kind cell)
 	 * @param {boolean} [o.bold] (job 173) bold text (the header row of a table)
 	 * @param {string|null} [o.placeholder] (job 198) the textarea's placeholder (a card of an org chart)
+	 * @param {boolean} [o.selectAll] (job 540) the whole text selected, else the caret at its end
 	 */
-	open({ id, path, kind, value, before, maxLength, notice = null, cell = null, bold = false, placeholder = null }) {
+	open({ id, path, kind, value, before, maxLength, notice = null, cell = null, bold = false, placeholder = null, selectAll = false }) {
 		this.#id = id
 		this.#path = path
 		this.#kind = EDITOR_KINDS.includes(kind) ? kind : 'note'
@@ -258,7 +264,7 @@ export class TextEditor {
 		this.setNotice(notice)
 		try {
 			ta.focus({ preventScroll: true })
-			ta.setSelectionRange(ta.value.length, ta.value.length)
+			ta.setSelectionRange(selectAll ? 0 : ta.value.length, ta.value.length)
 		} catch {
 			// focus can fail in a detached or hidden document
 		}
@@ -369,7 +375,7 @@ export class TextEditor {
 	 * The final intent is emitted while the editor still counts as open for
 	 * the item (isActive); a re-entrant finish() from inside it does nothing.
 	 *
-	 * @param {{next?:('right'|null), byKey?:boolean, move?:(1|-1|'left'|'right'|'up'|'down'|null),
+	 * @param {{next?:('right'|null), byKey?:boolean, move?:(1|-1|'left'|'right'|'up'|'down'|'enter'|null), add?:(string|null),
 	 *   paste?:(string[][]|null)}} [o] next: series entry (Tab in a note, the final intent always goes out then);
 	 *   byKey: ended by a key (focus back to the canvas); move: (job 173) Tab (1) or Shift+Tab (−1) in a cell,
 	 *   (job 174) an arrow key at the edge of the text; paste: (job 174) the grid pasted into a cell; both
@@ -515,6 +521,16 @@ export class TextEditor {
 			// job 279: Ctrl/⌘+B bold, Ctrl/⌘+I italic (never the browser's own)
 			e.preventDefault()
 			this.format(e.key.toLowerCase() === 'b' ? 'bold' : 'italic')
+		} else if (this.#kind === 'lane' && this.#notice === null && !mod && !e.altKey && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
+			// job 522: Enter the next lane (column) after this one, Tab / Shift+Tab the name of the next / previous one
+			// (the scene decides; a timeline's row or a group's name only ends)
+			e.preventDefault()
+			this.finish(e.key === 'Enter' ? { byKey: true, add: 'next' } : { byKey: true, move: e.shiftKey ? -1 : 1 })
+		} else if (this.#kind === 'cell' && this.#notice === null && e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+			// job 522: Enter ends like Tab and goes to the cell below (in the last row a new row);
+			// Shift+Enter breaks the line
+			e.preventDefault()
+			this.finish({ byKey: true, move: 'enter' })
 		} else if (e.key === 'Escape' || (e.key === 'Enter' && (mod || (oneLine && (!e.shiftKey || this.#kind === 'padTitle' || this.#kind === 'lane'))))) {
 			e.preventDefault()
 			this.finish({ byKey: true })

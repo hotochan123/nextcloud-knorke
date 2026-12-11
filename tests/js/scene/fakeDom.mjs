@@ -53,6 +53,9 @@ export class FakeElement extends FakeNode {
 				return want
 			},
 			contains: (c) => classes.has(c),
+			// (job 540) the toasts add and remove classes
+			add: (...cs) => { for (const c of cs) classes.add(c) },
+			remove: (...cs) => { for (const c of cs) classes.delete(c) },
 		}
 	}
 

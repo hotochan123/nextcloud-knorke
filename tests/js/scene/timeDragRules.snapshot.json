@@ -1,0 +1,1013 @@
+{
+	"a: a bar dropped on the end zone": [
+		{
+			"step": "bar dragged past the end",
+			"timeBadge": "End of plan · Feb 8–26, 2027",
+			"planZones": {
+				"sides": [
+					"end"
+				],
+				"hot": null,
+				"n": 0
+			},
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setTimeBadge",
+					{
+						"text": "Feb 8–26, 2027",
+						"x": 796,
+						"top": 180,
+						"bottom": 228
+					}
+				],
+				[
+					"setPlanZones",
+					{
+						"scale": 1,
+						"zones": [
+							{
+								"side": "end",
+								"x": 928,
+								"y": 164,
+								"w": 64,
+								"h": 240,
+								"hot": false,
+								"label": "Add 1 week"
+							}
+						]
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "End of plan · Feb 8–26, 2027",
+						"x": 796,
+						"top": 180,
+						"bottom": 228
+					}
+				]
+			]
+		},
+		{
+			"step": "pointer on the end zone",
+			"timeBadge": "Release: plan +1 week",
+			"planZones": {
+				"sides": [
+					"end"
+				],
+				"hot": "end",
+				"n": 1
+			},
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setPlanZones",
+					{
+						"scale": 1,
+						"zones": [
+							{
+								"side": "end",
+								"x": 928,
+								"y": 164,
+								"w": 64,
+								"h": 240,
+								"hot": true,
+								"label": "Add 1 week"
+							}
+						]
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "Release: plan +1 week",
+						"x": 796,
+						"top": 252,
+						"bottom": 300
+					}
+				]
+			]
+		},
+		{
+			"step": "released on the zone",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setPlanZones",
+					null
+				],
+				[
+					"setTimeBadge",
+					null
+				]
+			],
+			"intents": [
+				{
+					"type": "planZone",
+					"id": "01JA00000000000000000000B1",
+					"plan": "01JA00000000000000000000F1",
+					"side": "end",
+					"kind": "tlBar",
+					"box": {
+						"x": 756,
+						"y": 252,
+						"w": 240,
+						"h": 48
+					},
+					"days": false,
+					"origin": {
+						"x": 576,
+						"y": 80,
+						"parent": "01JA00000000000000000000F1"
+					}
+				}
+			],
+			"bar": [
+				676,
+				252,
+				240,
+				48
+			]
+		}
+	],
+	"b: a bar dragged into a taken row": [
+		{
+			"step": "B over A in row 1",
+			"timeBadge": "Plan · lane 2 · Jan 18 – Feb 5, 2027",
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setTimeBadge",
+					{
+						"text": "Jan 18 – Feb 5, 2027",
+						"x": 556,
+						"top": 260,
+						"bottom": 308
+					}
+				],
+				[
+					"setTablePreview",
+					"01JA00000000000000000000F1",
+					{
+						"heights": {
+							"l00000001": 136
+						}
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "Plan · lane 2 · Jan 18 – Feb 5, 2027",
+						"x": 556,
+						"top": 180,
+						"bottom": 228
+					}
+				]
+			],
+			"a": [
+				356,
+				180,
+				240,
+				48
+			],
+			"b": [
+				436,
+				180,
+				240,
+				48
+			]
+		},
+		{
+			"step": "the same place again",
+			"timeBadge": "Plan · lane 2 · Jan 18 – Feb 5, 2027",
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": []
+		},
+		{
+			"step": "back in row 2",
+			"timeBadge": "Jan 18 – Feb 5, 2027",
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setTablePreview",
+					"01JA00000000000000000000F1",
+					null
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "Jan 18 – Feb 5, 2027",
+						"x": 556,
+						"top": 252,
+						"bottom": 300
+					}
+				]
+			],
+			"a": [
+				356,
+				180,
+				240,
+				48
+			],
+			"b": [
+				436,
+				252,
+				240,
+				48
+			]
+		},
+		{
+			"step": "released in row 1",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setTablePreview",
+					"01JA00000000000000000000F1",
+					{
+						"heights": {
+							"l00000001": 136
+						}
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "Plan · lane 2 · Jan 18 – Feb 5, 2027",
+						"x": 556,
+						"top": 180,
+						"bottom": 228
+					}
+				],
+				[
+					"setTablePreview",
+					"01JA00000000000000000000F1",
+					null
+				],
+				[
+					"setTimeBadge",
+					null
+				]
+			],
+			"intents": [
+				{
+					"type": "move",
+					"ids": [
+						"01JA00000000000000000000B2"
+					],
+					"dx": 0,
+					"dy": -80,
+					"origin": {}
+				}
+			]
+		}
+	],
+	"c: an event dragged onto \"Extend line\"": [
+		{
+			"step": "stopped at the end of the line",
+			"timeBadge": "End of line · Dec 31, 1989",
+			"planZones": null,
+			"chronoZone": {
+				"chrono": "01KN6BB0000000000000000001",
+				"hot": false,
+				"n": 1,
+				"rect": {
+					"x": 1648,
+					"y": 300,
+					"w": 64,
+					"h": 412
+				}
+			},
+			"chronoStop": "1989-12-31",
+			"calls": [
+				[
+					"setTimeBadge",
+					{
+						"text": "Dec 22, 1989",
+						"x": 999.095,
+						"top": 498,
+						"bottom": 684
+					}
+				],
+				[
+					"setPlanZones",
+					{
+						"scale": 1,
+						"zones": [
+							{
+								"side": "end",
+								"x": 1648,
+								"y": 300,
+								"w": 64,
+								"h": 412,
+								"hot": false,
+								"label": "Extend line"
+							}
+						]
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "End of line · Dec 31, 1989",
+						"x": 1022.320806451613,
+						"top": 498,
+						"bottom": 684
+					}
+				]
+			],
+			"event": [
+				465.4158064516129,
+				498,
+				1113.81,
+				186
+			]
+		},
+		{
+			"step": "pointer on \"Extend line\"",
+			"timeBadge": "Release: line +1 month",
+			"planZones": null,
+			"chronoZone": {
+				"chrono": "01KN6BB0000000000000000001",
+				"hot": true,
+				"n": 1,
+				"rect": {
+					"x": 1648,
+					"y": 300,
+					"w": 64,
+					"h": 412
+				}
+			},
+			"chronoStop": "1989-12-31",
+			"calls": [
+				[
+					"setPlanZones",
+					{
+						"scale": 1,
+						"zones": [
+							{
+								"side": "end",
+								"x": 1648,
+								"y": 300,
+								"w": 64,
+								"h": 412,
+								"hot": true,
+								"label": "Extend line"
+							}
+						]
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "Release: line +1 month",
+						"x": 1022.320806451613,
+						"top": 498,
+						"bottom": 684
+					}
+				]
+			]
+		},
+		{
+			"step": "released on the zone",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setPlanZones",
+					null
+				],
+				[
+					"setTimeBadge",
+					null
+				]
+			],
+			"intents": [
+				{
+					"type": "chronoZone",
+					"id": "event",
+					"chrono": "01KN6BB0000000000000000001",
+					"origin": {
+						"x": 342.19,
+						"y": 198,
+						"parent": "01KN6BB0000000000000000001"
+					}
+				}
+			]
+		}
+	],
+	"d: two bars and a note stop at the edges": [
+		{
+			"step": "far right",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"a": [
+				596,
+				180,
+				240,
+				48
+			],
+			"b": [
+				676,
+				260,
+				240,
+				48
+			],
+			"n": [
+				340,
+				500,
+				100,
+				100
+			]
+		},
+		{
+			"step": "far left",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"a": [
+				276,
+				180,
+				240,
+				48
+			],
+			"b": [
+				356,
+				260,
+				240,
+				48
+			],
+			"n": [
+				20,
+				500,
+				100,
+				100
+			]
+		},
+		{
+			"step": "far below",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"a": [
+				356,
+				276,
+				240,
+				48
+			],
+			"b": [
+				436,
+				356,
+				240,
+				48
+			],
+			"n": [
+				100,
+				596,
+				100,
+				100
+			]
+		},
+		{
+			"step": "released",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"intents": [
+				{
+					"type": "move",
+					"ids": [
+						"01JA00000000000000000000B1",
+						"01JA00000000000000000000B2",
+						"01JA00000000000000000000N1"
+					],
+					"dx": 0,
+					"dy": 96,
+					"origin": {}
+				}
+			]
+		}
+	],
+	"e: two events and a note stop at the end of the line": [
+		{
+			"step": "before",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"e1": [
+				442.19,
+				498,
+				1113.81,
+				186
+			],
+			"e2": [
+				329.33000000000004,
+				356,
+				682.67,
+				142
+			],
+			"n": [
+				100,
+				60,
+				100,
+				100
+			]
+		},
+		{
+			"step": "far right and below",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"e1": [
+				465.4158064516129,
+				498,
+				1113.81,
+				186
+			],
+			"e2": [
+				352.55580645161297,
+				356,
+				682.67,
+				142
+			],
+			"n": [
+				794,
+				210,
+				100,
+				100
+			]
+		},
+		{
+			"step": "to the left",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"e1": [
+				246.19,
+				498,
+				1113.81,
+				186
+			],
+			"e2": [
+				133.33,
+				356,
+				682.67,
+				142
+			],
+			"n": [
+				-96,
+				60,
+				100,
+				100
+			]
+		},
+		{
+			"step": "released",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [],
+			"moves": 1
+		}
+	],
+	"f: Esc while the end zone is hot": [
+		{
+			"step": "bar dragged past the end",
+			"timeBadge": "End of plan · Feb 8–26, 2027",
+			"planZones": {
+				"sides": [
+					"end"
+				],
+				"hot": null,
+				"n": 0
+			},
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setTimeBadge",
+					{
+						"text": "Feb 8–26, 2027",
+						"x": 796,
+						"top": 180,
+						"bottom": 228
+					}
+				],
+				[
+					"setPlanZones",
+					{
+						"scale": 1,
+						"zones": [
+							{
+								"side": "end",
+								"x": 928,
+								"y": 164,
+								"w": 64,
+								"h": 240,
+								"hot": false,
+								"label": "Add 1 week"
+							}
+						]
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "End of plan · Feb 8–26, 2027",
+						"x": 796,
+						"top": 180,
+						"bottom": 228
+					}
+				]
+			]
+		},
+		{
+			"step": "pointer on the end zone",
+			"timeBadge": "Release: plan +1 week",
+			"planZones": {
+				"sides": [
+					"end"
+				],
+				"hot": "end",
+				"n": 1
+			},
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setPlanZones",
+					{
+						"scale": 1,
+						"zones": [
+							{
+								"side": "end",
+								"x": 928,
+								"y": 164,
+								"w": 64,
+								"h": 240,
+								"hot": true,
+								"label": "Add 1 week"
+							}
+						]
+					}
+				],
+				[
+					"setTimeBadge",
+					{
+						"text": "Release: plan +1 week",
+						"x": 796,
+						"top": 252,
+						"bottom": 300
+					}
+				]
+			]
+		},
+		{
+			"step": "Esc",
+			"timeBadge": null,
+			"planZones": null,
+			"chronoZone": null,
+			"chronoStop": null,
+			"calls": [
+				[
+					"setPlanZones",
+					null
+				],
+				[
+					"setTimeBadge",
+					null
+				]
+			],
+			"intents": [],
+			"bar": [
+				676,
+				180,
+				240,
+				48
+			]
+		}
+	],
+	"g: Tab through a plan": [
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000B1"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000B2"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000M1"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000M1"
+			]
+		},
+		{
+			"key": "Shift+Tab",
+			"selection": [
+				"01JA00000000000000000000B2"
+			]
+		},
+		{
+			"key": "Shift+Tab",
+			"selection": [
+				"01JA00000000000000000000B1"
+			]
+		},
+		{
+			"key": "Shift+Tab",
+			"selection": [
+				"01JA00000000000000000000F1"
+			]
+		},
+		{
+			"key": "Shift+Tab",
+			"selection": [
+				"01JA00000000000000000000M1"
+			]
+		}
+	],
+	"h: Tab through a chronology": [
+		{
+			"key": "Tab",
+			"selection": [
+				"Erste Montagsdemo"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Genscher in Prag"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"40 Jahre DDR"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Leipzig: 70 000"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Leipzig: 120 000"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Egon Krenz Generalsekretär"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Honecker tritt zurück"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Alexanderplatz"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Regierung tritt zurück"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Politbüro tritt zurück"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Mauerfall"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Kohl in Berlin"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Modrow Ministerpräsident"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Zehn-Punkte-Programm"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Führungsanspruch gestrichen"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Runder Tisch"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Brandenburger Tor"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"Brandenburger Tor"
+			]
+		},
+		{
+			"key": "Shift+Tab",
+			"selection": [
+				"Brandenburger Tor"
+			]
+		},
+		{
+			"key": "Shift+Tab",
+			"selection": [
+				"Runder Tisch"
+			]
+		}
+	],
+	"j: Tab from a locked plan goes on as usual": [
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000B1"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000M1"
+			]
+		},
+		{
+			"key": "Tab",
+			"selection": [
+				"01JA00000000000000000000N1"
+			]
+		}
+	],
+	"i: stats().chronos": [
+		{
+			"id": "chronology",
+			"unit": "month",
+			"scale": "even",
+			"start": "1989-09-01",
+			"ref": null,
+			"lineY": 498,
+			"today": null,
+			"events": 16,
+			"periods": 1,
+			"fw": 0,
+			"refX": 1536,
+			"lineEnd": 368,
+			"anchors": [
+				{
+					"id": "item2",
+					"x": 156,
+					"y": 495
+				},
+				{
+					"id": "item3",
+					"x": 225.33333333333331,
+					"y": 501
+				},
+				{
+					"id": "item4",
+					"x": 243.48387096774195,
+					"y": 495
+				},
+				{
+					"id": "item5",
+					"x": 248.65,
+					"y": 501
+				},
+				{
+					"id": "item6",
+					"x": 266.71000000000004,
+					"y": 501
+				},
+				{
+					"id": "item7",
+					"x": 271.8709677419355,
+					"y": 484
+				},
+				{
+					"id": "item8",
+					"x": 316,
+					"y": 512
+				},
+				{
+					"id": "item9",
+					"x": 324,
+					"y": 484
+				},
+				{
+					"id": "item10",
+					"x": 326.66999999999996,
+					"y": 512
+				},
+				{
+					"id": "item11",
+					"x": 329.33333333333337,
+					"y": 484
+				},
+				{
+					"id": "item12",
+					"x": 332,
+					"y": 512
+				},
+				{
+					"id": "item13",
+					"x": 340,
+					"y": 512
+				},
+				{
+					"id": "item14",
+					"x": 380,
+					"y": 484
+				},
+				{
+					"id": "item15",
+					"x": 388,
+					"y": 512
+				},
+				{
+					"id": "item16",
+					"x": 403.48387096774195,
+					"y": 495
+				},
+				{
+					"id": "item17",
+					"x": 442.19354838709677,
+					"y": 501
+				}
+			],
+			"lenses": []
+		}
+	]
+}

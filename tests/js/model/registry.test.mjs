@@ -71,7 +71,7 @@ describe('registry v2 against registry-golden.json', () => {
 
 	test('enums equal the golden (= PHP constants)', () => {
 		assert.deepStrictEqual(ENUMS, golden.enums)
-		assert.deepEqual(Object.keys(ENUMS), ['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds', 'labelSides', 'chSides'])
+		assert.deepEqual(Object.keys(ENUMS), ['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds', 'labelSides', 'chSides', 'chEvKinds', 'chDisplays', 'chIcons'])
 	})
 
 	test('checkField: every golden value gives exactly {ok, norm}', () => {

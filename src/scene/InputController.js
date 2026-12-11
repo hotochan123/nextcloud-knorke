@@ -432,6 +432,12 @@
  * lane or column (host.beginHeadDrag, moveHeadDrag, endHeadDrag(true) at the
  * release, false at Esc, cancel and a second finger) instead of the frame.
  *
+ * Spot buttons (job 522): a "⋮" of a table's row or column, a lane or a
+ * frame's column dragged beyond the threshold (a finger or a pen: beyond
+ * TAP_SLOP_PX) moves it like a lane's head (host.beginHeadDrag with {row},
+ * {tcol}, {lane} or {col}; a table's release gives {type: 'tableMove', id,
+ * axis, key, to}); a mind map node's "⋮" does not drag.
+ *
  * Note pads (job 188, model/pad.js): the note tool with its option type
  * 'pad' (host.toolOptions('sticky')) creates {type: 'create', t: 'pad', at}
  * at a click or tap. With the select tool in mode edit a press of the main
@@ -486,6 +492,7 @@ import { expandGroups, groupOf, isOneGroup } from '../model/groups.js'
 import { hasLanes } from '../model/lanes.js'
 import { timelineAt } from '../model/timelineFrame.js'
 import { chronoAt } from '../model/chronoFrame.js'
+import { isChShape } from '../model/chrono.js'
 import { isTlShape } from '../model/timeline.js'
 import { isLocked } from '../model/locks.js'
 import { fieldValue, isBindable, textPathOf, typeInfo } from '../model/registry.js'
@@ -494,6 +501,7 @@ import { TOOLS } from '../model/tools.js'
 import { mindTree } from '../model/mindmap.js'
 import { FRAME_EDGE_HIT_PX, NUDGE, NUDGE_BIG, REACT_BAND, SELECTION_GAP_PX } from '../model/tokens.js'
 import { LONG_PRESS_MS, TAP_SLOP_PX, isRightPress } from './GestureController.js'
+import { isSpotHandle, spotOf } from './nodes/plusButton.js'
 
 /** Movement (screen px) that turns a press into a drag, a marquee or a transform. */
 export const DRAG_THRESHOLD_PX = 3
@@ -524,8 +532,14 @@ const MM_PLUS = Object.freeze({
 const MM_ARROWS = Object.freeze({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' })
 /** (job 173) The "+" handles of a table and the axis a click on them appends to. */
 const TABLE_AXES = Object.freeze({ 'table-col': 'col', 'table-row': 'row' })
+/** (job 522) the head a dragged "⋮" moves (host.beginHeadDrag), by its kind */
+const SPOT_HEADS = Object.freeze({
+	row: (key) => ({ row: key }), col: (key) => ({ tcol: key }), lane: (key) => ({ lane: key }), column: (key) => ({ col: key }),
+})
 /** (job 199) The "+" of a frame with lanes: a new lane at its end. */
 const LANE_ADD = 'lane-add'
+// (design round 6) the same "+" of a timeline, labelled "+ Row"
+const ROW_ADD = 'row-add'
 /** (job 208) the "+" of a frame with columns: a new column at its end */
 const COL_ADD = 'col-add'
 const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file', 'image'])
@@ -795,14 +809,36 @@ export class InputController {
 	 */
 	#takenAt(sp) {
 		const h = this.#h
-		if (h.handleAt(sp, true) !== null) return true
+		// (job 533, A7) once a pen was seen (job 562) the finger no longer edits a project plan or chronology: the
+		// handles of its bars, milestones, events and periods are no claim (it pans; its tap selects, tap())
+		if (h.handleAt(sp, true) !== null) return !this.#timeOnly(h.selection.values())
 		// (job 173) a finger on a column border of the selected table drags it
 		if ((h.tableBorderAt?.(sp, true) ?? null) !== null) return true
 		const w = h.toWorld(sp)
+		// (job 530 round 2) "‹ earlier" or "later ›" of the selected chronology: (job 533) a finger's tap is a step
+		// (tap()), its drag pans (no claim, also where the frame's edge lies within its reach)
+		if ((h.chronoEndAt?.(w, true) ?? null) !== null) return false
 		// (job 209) at LOD 2 a finger on a connector line is no claim: it pans (its tap selects, tap())
 		const hit = this.#hit(w, HIT_TOL_TOUCH_PX, true, false)
+		// (job 533) nor are a bar, milestone, event or period themselves
+		if (hit !== null && this.#timeOnly([hit])) return false
 		// (job 188) a finger on the pile of a pad belongs to it, locked too
 		return hit !== null && (!isLocked(h.model.get(hit)) || this.#onStack(hit, w))
+	}
+
+	/**
+	 * @param {string[]} ids items
+	 * @return {boolean} (job 533) there are some, and each is a bar or milestone of a plan or an event or period
+	 *   of a chronology: things only the pen, the mouse and the keys change; (job 562) only once a pen was seen,
+	 *   before that (a phone, a tablet without pen) the finger drags them like the mouse (the rule of job 273)
+	 */
+	#timeOnly(ids) {
+		if (!this.#penSeen) return false
+		const m = this.#h.model
+		return ids.length > 0 && ids.every((id) => {
+			const it = m.get(id)
+			return isTlShape(it) || isChShape(it)
+		})
 	}
 
 	/**
@@ -840,8 +876,15 @@ export class InputController {
 		const w = h.toWorld(at)
 		// (job 291) in an empty row of the one selected timeline: its menu there (bars, milestones), no marquee
 		const sel = h.selection
-		const tl = sel.size === 1 ? timelineAt(h.model, w.x, w.y) : null
-		if (tl !== null && sel.has(tl)) {
+		const at0 = timelineAt(h.model, w.x, w.y)
+		// (job 588) a locked plan needs no selection first (a finger's tap does not select it): it becomes the
+		// selection, its menu shows its table and exports
+		const tl = at0 !== null && ((sel.size === 1 && sel.has(at0)) || isLocked(h.model.get(at0))) ? at0 : null
+		if (tl !== null) {
+			if (!sel.has(tl) || sel.size !== 1) {
+				sel.set([tl])
+				h.selectionChanged()
+			}
 			// the hold itself is the gesture (menuReady would refuse the pending finger): rule 7 directly
 			h.intent(this.#menuIntent(tl, [at.x, at.y], w))
 			// the finger lifts over the menu: no compatibility click on its entries
@@ -875,6 +918,8 @@ export class InputController {
 		const at = { x: sp.x, y: sp.y }
 		const w = h.toWorld(at)
 		if (this.#takenAt(at) || !this.#inFrame(w, HIT_TOL_TOUCH_PX)) return false
+		// (job 533) once a pen was seen (job 562) a finger never drags bars, milestones, events or periods: it pans
+		if (this.#timeOnly(h.selection.values())) return false
 		if (!h.beginDrag(h.selection.values(), null)) return false
 		this.#press = { pid: pointerId, touch: true, coarse: true, sp: at, w, last: w, moved: true, mode: 'drag' }
 		h.lockedOffer(null)
@@ -922,8 +967,41 @@ export class InputController {
 		h.lockedOffer(null)
 		const sp = h.local(e)
 		if (h.handleAt(sp, true) !== null) return
+		// (job 530 round 2) a tap the GestureController kept on "‹ earlier" or "later ›": one step
+		const chEnd = h.chronoEndAt?.(h.toWorld(sp), true) ?? null
+		if (chEnd !== null) {
+			h.intent({ type: 'chExtend', id: chEnd.id, side: chEnd.side, k: 1 })
+			this.#touchCreated = true
+			return
+		}
+		// (job 526, round 2) a finger on "+ Row" or the unit button of a plan (hit within 44 screen px)
+		const ctl = h.planControlAt?.(h.toWorld(sp), true) ?? null
+		// (round 3) an item under the finger (beside the control, within its 44 px) wins
+		const over = ctl !== null ? this.#hit(h.toWorld(sp), HIT_TOL_TOUCH_PX) : null
+		if (ctl !== null && (over === null || over === ctl.id)) {
+			this.#planControl(ctl, sp)
+			this.#touchCreated = true
+			return
+		}
 		const hit = this.#hit(h.toWorld(sp), HIT_TOL_TOUCH_PX)
 		if (hit !== null) this.#click(hit, e.shiftKey === true)
+	}
+
+	/**
+	 * (Job 526) A click or tap on a control of a plan: "+ Row" adds a row at its
+	 * end, the unit button selects the plan alone and opens its list of units there.
+	 *
+	 * @param {{id: string, part: 'foot'|'chip'}} ctl the control
+	 * @param {{x: number, y: number}} sp container point
+	 */
+	#planControl(ctl, sp) {
+		const h = this.#h
+		if (ctl.part === 'foot') {
+			h.intent({ type: 'laneAdd', id: ctl.id })
+		} else {
+			if (h.selection.set([ctl.id])) h.selectionChanged()
+			h.intent({ type: 'spotMenu', id: ctl.id, kind: 'tl-unit', key: ctl.id, at: [sp.x, sp.y] })
+		}
 	}
 
 	/**
@@ -969,6 +1047,14 @@ export class InputController {
 		} else if (p.mode === 'head') {
 			// (job 208) a dragged lane or column lands like at a release
 			this.#h.endHeadDrag(true)
+		} else if (p.mode === 'plan-draw') {
+			// (job 526) a bar being drawn is made like at a release; (job 533) a pen's tap makes none
+			this.#h.endPlanDraw?.(!(p.pen && !p.moved))
+		} else if (p.mode === 'ch-draw') {
+			// (job 530) nothing made on a chronology
+			this.#h.endChronoDraw?.(false)
+		} else if (p.mode === 'ch-end') {
+			this.#h.endChronoEnd?.(false)
 		}
 	}
 
@@ -1007,6 +1093,15 @@ export class InputController {
 			} else if (p.mode === 'head') {
 				// (job 208) the lane or column stays where it was
 				this.#h.endHeadDrag(false)
+			} else if (p.mode === 'plan-draw') {
+				// (job 526) no bar
+				this.#h.endPlanDraw?.(false)
+			} else if (p.mode === 'ch-draw') {
+				// (job 530) no event, no period
+				this.#h.endChronoDraw?.(false)
+			} else if (p.mode === 'ch-end') {
+				// (job 530) the end stays
+				this.#h.endChronoEnd?.(false)
 			}
 		}
 		if (this.#hang !== null) {
@@ -1103,7 +1198,11 @@ export class InputController {
 	 */
 	#modelHit(w, tol, s, hollow, lines) {
 		const model = this.#h.model
-		const opts = { edgeWorld: FRAME_EDGE_HIT_PX / s }
+		// (job 551) below the card step an event of a chronology hits by its label (drawn above the items), its
+		// hidden card never (SceneModel.hitTest scale)
+		const label = this.#h.chronoLabelAt?.(w, s, 0) ?? null
+		if (label !== null && model.get(label)) return label
+		const opts = { edgeWorld: FRAME_EDGE_HIT_PX / s, scale: s }
 		if (!this.#h.coarse?.()) {
 			// (job 177) with hollow the text zone of a shape without fill still hits it
 			const textRect = this.#h.shapeTextRect
@@ -1173,6 +1272,13 @@ export class InputController {
 		return lx >= -t && ly >= -t && lx <= f.w + t && ly <= f.h + t
 	}
 
+	/** (job 273) a pen was seen on the canvas; (job 533) the scene takes the pen's sizes once */
+	#seePen() {
+		if (this.#penSeen) return
+		this.#penSeen = true
+		this.#h.penSeen?.()
+	}
+
 	#capture(e) {
 		try {
 			this.#el.setPointerCapture?.(e.pointerId)
@@ -1189,7 +1295,7 @@ export class InputController {
 		// context menu rule 3: a contextmenu after this pointerdown is this pointer's
 		this.#menuDown = typeof e.pointerType === 'string' ? e.pointerType : ''
 		// (job 273) from the first pen press on, the pen tool leaves fingers to the pan
-		if (e.pointerType === 'pen') this.#penSeen = true
+		if (e.pointerType === 'pen') this.#seePen()
 		// (job 156) a right press on the canvas (job 168: of the mouse or the pen): its contextmenu opens
 		// nothing, its click opens the menu at the release (rightClick); an overlay control keeps the browser's menu
 		const right = isRightPress(e) && !h.isInteractiveTarget(e)
@@ -1261,18 +1367,62 @@ export class InputController {
 			return
 		}
 		if (tool !== 'select') return
+		if (!base.touch && !ended && (h.offersOpen?.() ?? false)) {
+			// (job 533, A7) a button the pen was offered: taken at the release; any other press ends the offers,
+			// and in the period mode of a chronology a press on its line ends the period there
+			const offer = h.offerAt(w)
+			if (offer !== null) {
+				this.#press = { ...base, mode: 'offer', offer, slop: TAP_SLOP_PX }
+				this.#capture(e)
+				return
+			}
+			const period = h.chronoPeriodMode() !== null && h.chronoPeriodEnd(w)
+			h.dropOffers()
+			if (period) {
+				this.#press = { ...base, mode: 'none' }
+				this.#capture(e)
+				return
+			}
+		}
+		// (job 526) the milestone mode of a plan: a press in its rows sets the milestone; elsewhere it ends the mode
+		if (!base.touch && !ended && (h.msMode?.() ?? null) !== null) {
+			if (h.msPlace(w)) {
+				this.#press = { ...base, mode: 'none' }
+				this.#capture(e)
+				return
+			}
+		}
 		const coarseTip = e.pointerType === 'touch' || e.pointerType === 'pen'
 		// (job 291) a bar or milestone is flat: a finger or pen inside its box takes the item, not its handles
 		const handle = ended || (coarseTip && this.#inTlShape(w)) ? null : h.handleAt(sp, coarseTip)
 		if (handle !== null) {
 			this.#press = { ...base, mode: 'handle', handle }
 			if (Object.prototype.hasOwnProperty.call(PLUS_SIDES, handle) || Object.prototype.hasOwnProperty.call(TABLE_AXES, handle) ||
-				Object.prototype.hasOwnProperty.call(MM_PLUS, handle) || handle === LANE_ADD || handle === COL_ADD) {
+				Object.prototype.hasOwnProperty.call(MM_PLUS, handle) || handle === LANE_ADD || handle === ROW_ADD || handle === COL_ADD || isSpotHandle(handle)) {
 				// (job 136) released without a drag: a neighbour of this item (job 173: a column or row of the
 				// table); a finger drags only beyond TAP_SLOP_PX
 				this.#press.item = h.plusItem()
-				if (base.touch) this.#press.slop = TAP_SLOP_PX
+				// (job 522) a pen's "⋮" too: a shaky tap opens its menu, only a drag moves its row, column or lane
+				if (base.touch || (coarseTip && isSpotHandle(handle))) this.#press.slop = TAP_SLOP_PX
 			}
+			this.#capture(e)
+			return
+		}
+		// (job 526) "+ Row" below a plan, the unit button at its axis head: a click; (round 2) a finger or pen
+		// hits within 44 screen px (a finger claimed on the plan comes here, one on empty canvas through tap())
+		const ctl = ended ? null : (h.planControlAt?.(w, base.coarse) ?? null)
+		// (round 3) an item under the pointer (beside the control, within a finger's 44 px) wins
+		const over = ctl !== null ? this.#hit(w, base.touch ? HIT_TOL_TOUCH_PX : HIT_TOL_MOUSE_PX, true, !base.touch) : null
+		if (ctl !== null && (over === null || over === ctl.id)) {
+			this.#press = { ...base, mode: 'plan-ctl', ctl }
+			this.#capture(e)
+			return
+		}
+		// (job 530) the ends "earlier" and "later" of the selected chronology: a click a step, a drag whole steps
+		const chEnd = ended ? null : (h.chronoEndAt?.(w, base.coarse) ?? null)
+		if (chEnd !== null && h.beginChronoEnd(chEnd, w)) {
+			this.#press = { ...base, mode: 'ch-end' }
+			if (base.touch) this.#press.slop = TAP_SLOP_PX
 			this.#capture(e)
 			return
 		}
@@ -1289,6 +1439,23 @@ export class InputController {
 		// (job 209) a finger's press skips connectors at LOD 2, like its claim (#takenAt)
 		const hit = this.#hit(w, tol, true, !base.touch)
 		const locked = hit !== null && isLocked(h.model.get(hit))
+		// (job 533, A7) the pen too: its drag draws like the mouse, its tap (within TAP_SLOP_PX) offers buttons
+		const pen = e.pointerType === 'pen'
+		const tip = e.pointerType === 'mouse' || pen
+		if (!ended && !e.shiftKey && tip && (hit === null || isChShape(h.model.get(hit))) && h.beginChronoDraw?.(w, e.altKey === true, pen)) {
+			// (job 530, F11) a mouse on the line of a chronology: a click an event, a drag along it a period (Shift: the marquee)
+			this.#press = { ...base, mode: 'ch-draw', pen }
+			if (pen) this.#press.slop = TAP_SLOP_PX
+			this.#capture(e)
+			return
+		}
+		if (hit === null && !ended && !e.shiftKey && tip && h.beginPlanDraw?.(w, e.altKey === true)) {
+			// (job 526, F12) a mouse on an empty spot in a row of a plan draws a bar (Shift: the marquee)
+			this.#press = { ...base, mode: 'plan-draw', pen }
+			if (pen) this.#press.slop = TAP_SLOP_PX
+			this.#capture(e)
+			return
+		}
 		if (this.#onStack(hit, w)) {
 			// (job 188) the pile of a pad, locked too: a drag beyond the threshold takes a note off it; the
 			// selection stays (before the selection frame and the lock rule)
@@ -1506,7 +1673,7 @@ export class InputController {
 	#onMove = (e) => {
 		const h = this.#h
 		const p = this.#press
-		if (e.pointerType === 'pen') this.#penSeen = true
+		if (e.pointerType === 'pen') this.#seePen()
 		if (!p || e.pointerId !== p.pid) {
 			if (e.pointerType !== 'touch' && !h.isInteractiveTarget(e)) {
 				const sp = h.local(e)
@@ -1557,7 +1724,17 @@ export class InputController {
 		const cmods = { ctrl: e.ctrlKey || e.metaKey, coarse: p.coarse }
 		switch (p.mode) {
 		case 'handle':
-			if (CONNECT_HANDLES.has(p.handle)) {
+			if (isSpotHandle(p.handle)) {
+				// (job 522) the "⋮" of a row, column or lane dragged: it moves, like a lane's head (a node's does nothing)
+				const sp = spotOf(p.handle)
+				const head = SPOT_HEADS[sp.kind]?.(sp.key) ?? null
+				if (typeof p.item === 'string' && head !== null && h.beginHeadDrag(p.item, head, p.w)) {
+					p.mode = 'head'
+					h.moveHeadDrag(w)
+				} else {
+					p.mode = 'none'
+				}
+			} else if (CONNECT_HANDLES.has(p.handle)) {
 				if (h.beginConnectHandle(p.handle, p.w)) {
 					p.mode = 'connect'
 					h.moveConnect(w, cmods)
@@ -1634,6 +1811,26 @@ export class InputController {
 			// (job 195) a fold dot moved away: nothing
 			p.mode = 'none'
 			break
+		case 'plan-ctl':
+			// (job 526) a control of a plan moved away: nothing
+			p.mode = 'none'
+			break
+		case 'offer':
+			// (job 533) an offered button moved away: nothing, the offers stay
+			p.mode = 'none'
+			break
+		case 'plan-draw':
+			// (job 526) the bar from the press to the pointer
+			h.movePlanDraw(w, e.altKey === true)
+			break
+		case 'ch-draw':
+			// (job 530) the period from the press to the pointer
+			h.moveChronoDraw(w, e.altKey === true)
+			break
+		case 'ch-end':
+			// (job 530) an end of a chronology in whole steps
+			h.moveChronoEnd(w)
+			break
 		case 'transform':
 			h.moveTransform(w, { shift: e.shiftKey, alt: e.altKey, ctrl: cmods.ctrl })
 			break
@@ -1647,13 +1844,13 @@ export class InputController {
 			// (job 163) from the selection frame the whole selection, without a lead
 			if (h.beginDrag(h.selection.values(), p.mode === 'pending' ? p.hit : null)) {
 				p.mode = 'drag'
-				h.moveDrag(w.x - p.w.x, w.y - p.w.y, { ctrl: cmods.ctrl })
+				h.moveDrag(w.x - p.w.x, w.y - p.w.y, { ctrl: cmods.ctrl, alt: e.altKey === true, at: w })
 			} else {
 				p.mode = 'none'
 			}
 			break
 		case 'drag':
-			h.moveDrag(w.x - p.w.x, w.y - p.w.y, { ctrl: cmods.ctrl })
+			h.moveDrag(w.x - p.w.x, w.y - p.w.y, { ctrl: cmods.ctrl, alt: e.altKey === true, at: w })
 			break
 		case 'marquee-pending':
 			p.mode = 'marquee'
@@ -1706,6 +1903,32 @@ export class InputController {
 		}
 		this.#h.setHoverStack?.(stack)
 		this.#h.setHoverNode?.(node?.id ?? null, node?.key ?? null)
+		// (job 526) a mouse over a plan: its controls, the ghost of a bar on an empty spot, the milestone of the mode
+		if (this.#h.planHover) {
+			const on = type === 'mouse' && this.#h.tool() === 'select' && !this.#h.viewOnly()
+			const w = this.#h.toWorld(sp)
+			const ctl = on && name === null ? (this.#h.planControlAt?.(w) ?? null) : null
+			this.#h.planControlHover(ctl)
+			if ((this.#h.msMode?.() ?? null) !== null) {
+				this.#h.msMove(on ? w : null)
+			} else {
+				this.#h.planHover(on && name === null && !border && ctl === null && this.#hit(w, HIT_TOL_MOUSE_PX) === null ? w : null)
+			}
+		}
+		// (job 533) the period mode: a hovering pen or mouse shows the period up to it
+		if ((this.#h.chronoPeriodMode?.() ?? null) !== null) {
+			const on = (type === 'mouse' || type === 'pen') && this.#h.tool() === 'select' && !this.#h.viewOnly()
+			this.#h.chronoPeriodMove(on ? this.#h.toWorld(sp) : null)
+		}
+		// (job 530) a mouse over a chronology: its ends, the "+" on its line
+		if (this.#h.chronoHover) {
+			const on = type === 'mouse' && this.#h.tool() === 'select' && !this.#h.viewOnly()
+			const w = this.#h.toWorld(sp)
+			const end = on && name === null ? (this.#h.chronoEndAt?.(w) ?? null) : null
+			this.#h.chronoEndHover(end)
+			const hit = on && name === null && !border && end === null ? this.#hit(w, HIT_TOL_MOUSE_PX) : undefined
+			this.#h.chronoHover(hit !== undefined && (hit === null || isChShape(this.#h.model.get(hit))) ? w : null)
+		}
 	}
 
 	/**
@@ -1773,6 +1996,38 @@ export class InputController {
 			// (job 195) the dragged node lands at its target
 			h.endNodeDrag(true)
 			break
+		case 'plan-draw':
+			// (job 526) the bar drawn (a click: one unit), its editor opens; (job 533) a pen's tap: "Bar here"
+			if (p.pen && !p.moved) {
+				h.endPlanDraw(false)
+				h.penOffer(p.w)
+			} else {
+				h.endPlanDraw(true)
+			}
+			break
+		case 'ch-draw':
+			// (job 530) an event (a click) or a period (a drag), its editor opens; (job 533) a pen's tap: the offer
+			if (p.pen && !p.moved) {
+				h.endChronoDraw(false)
+				h.penOffer(p.w)
+			} else {
+				h.endChronoDraw(true)
+			}
+			break
+		case 'offer':
+			// (job 533) an offered button tapped: the bar, the event, or the period mode
+			h.takeOffer(p.offer)
+			break
+		case 'ch-end':
+			// (job 530) the end moved (a click: one step)
+			h.endChronoEnd(true)
+			this.#touchCreated = p.coarse
+			break
+		case 'plan-ctl':
+			// (job 526) "+ Row" or the unit button of a plan; (round 2) a finger or pen lifts over the list: no compatibility click
+			this.#planControl(p.ctl, p.sp)
+			this.#touchCreated = p.coarse
+			break
 		case 'head':
 			// (job 208) the dragged lane or column lands where its bar is
 			h.endHeadDrag(true)
@@ -1808,6 +2063,13 @@ export class InputController {
 			this.#touchCreated = p.coarse
 			break
 		case 'handle':
+			if (typeof p.item === 'string' && isSpotHandle(p.handle)) {
+				// (job 520) the "⋮" of a spot: its menu at the button, the selection stays
+				const sp = spotOf(p.handle)
+				const at = h.handlePoint?.(p.handle) ?? null
+				if (at !== null) h.intent({ type: 'spotMenu', id: p.item, kind: sp.kind, key: sp.key, at: [at.x, at.y] })
+				break
+			}
 			if (Object.prototype.hasOwnProperty.call(MM_PLUS, p.handle)) {
 				// (job 195) the "+" of the focused node: a child or a sibling, its editor opens
 				const f = h.mmFocus?.() ?? null
@@ -1815,7 +2077,7 @@ export class InputController {
 				this.#touchCreated = p.coarse
 				break
 			}
-			if (typeof p.item === 'string' && p.handle === LANE_ADD) {
+			if (typeof p.item === 'string' && (p.handle === LANE_ADD || p.handle === ROW_ADD)) {
 				// (job 199) the "+" of a frame with lanes: a new lane at its end
 				h.intent({ type: 'laneAdd', id: p.item })
 				this.#touchCreated = p.coarse
@@ -2015,6 +2277,12 @@ export class InputController {
 			}
 			this.#h.setHoverStack?.(false)
 			this.#h.setHoverNode?.(null, null)
+			// (job 526) no ghost, no hovered control of a plan
+			this.#h.planHover?.(null)
+			this.#h.planControlHover?.(null)
+			// (job 530) no "+" on a line, no hovered end
+			this.#h.chronoHover?.(null)
+			this.#h.chronoEndHover?.(null)
 		}
 	}
 
@@ -2338,6 +2606,20 @@ export class InputController {
 			if (!mod && editable && Object.prototype.hasOwnProperty.call(ARROWS, key) && h.canvasFocused(e)) this.#neighbourKey(e)
 			return
 		}
+		if (key === 'Escape' && (h.offersOpen?.() ?? false) && !this.busy) {
+			// (job 533) Esc ends the pen's offers and the period mode first
+			h.dropOffers()
+			return
+		}
+		if (key === 'Escape' && !this.busy && (h.chronoBackEsc?.() ?? false)) {
+			// (job 552) "Back to overview" after a jump from a chronology's list: the camera of before, the selection stays
+			return
+		}
+		if (key === 'Escape' && (h.msMode?.() ?? null) !== null) {
+			// (job 526) Esc ends the milestone mode of a plan first
+			h.msEnd()
+			return
+		}
 		if (key === 'Escape') {
 			if (h.tool() === 'laser') {
 				// (job 171) Esc ends a running stroke and goes back to select; the selection stays
@@ -2404,6 +2686,10 @@ export class InputController {
 		}
 		// (job 195) the keys at the focus of a mind map
 		if (!this.busy && (h.mmFocus?.() ?? null) !== null && this.#mindmapKey(e, h.mmFocus(), editable)) return
+		// (job 526) the keys of a project plan
+		if (editable && !this.busy && this.#planKey(e, key, lower)) return
+		// (job 530) the keys of a chronology
+		if (editable && !this.busy && this.#chronoKey(e, key, lower)) return
 		if (key === 'Delete' || key === 'Backspace') {
 			e.preventDefault()
 			const ids = h.selection.values()
@@ -2458,12 +2744,107 @@ export class InputController {
 			if (!e.repeat && !this.busy) h.toggleCursors()
 			return
 		}
+		if (lower === 'z' && !e.shiftKey) {
+			// (job 532) the gallery of diagrams, opened at the project plan; only where the board may be edited
+			if (editable && !e.repeat && !this.busy) {
+				e.preventDefault()
+				h.showInsert?.('plan')
+			}
+			return
+		}
 		if (!e.shiftKey && Object.prototype.hasOwnProperty.call(TOOLS_BY_KEY, lower) && !this.busy) {
 			const tool = TOOLS_BY_KEY[lower]
 			if (editable || tool === 'select' || tool === 'hand') {
 				h.setToolFromScene(tool)
 			}
 		}
+	}
+
+	/**
+	 * (Job 526) The keys of a project plan whose plan or one bar or milestone is
+	 * the whole selection: B a bar, M the milestone mode (Enter in it: the
+	 * milestone at the spot of the keys), ← → (with Shift) on a bar or
+	 * milestone its step (intent tlStep), Tab and Shift+Tab the next or
+	 * previous bar or milestone of the plan.
+	 * (Job 585) B and M are used up, without doing anything, on every other
+	 * selection that lies in a plan (host planKeysHeld).
+	 *
+	 * @param {KeyboardEvent} e keydown
+	 * @param {string} key e.key
+	 * @param {string} lower its lower case
+	 * @return {boolean} the key was used
+	 */
+	#planKey(e, key, lower) {
+		const h = this.#h
+		const pl = h.planOfSelection?.() ?? null
+		if ((h.msMode?.() ?? null) !== null && key === 'Enter') {
+			e.preventDefault()
+			h.msEnter(pl?.child ?? null)
+			return true
+		}
+		if (pl === null) {
+			// (job 585) the selection lies in a plan, but B and M cannot work there (a locked plan,
+			// several bars, a bar with a note): they do nothing, never the table or mind map tool
+			if ((lower === 'b' || lower === 'm') && !e.shiftKey && (h.planKeysHeld?.() ?? false)) {
+				e.preventDefault()
+				return true
+			}
+			return false
+		}
+		if (lower === 'b' && !e.shiftKey) {
+			e.preventDefault()
+			if (!e.repeat) h.intent({ type: 'tlAdd', id: pl.plan, kind: 'tlBar', hint: pl.child })
+			return true
+		}
+		if (lower === 'm' && !e.shiftKey) {
+			e.preventDefault()
+			if (!e.repeat) h.msStart(pl.plan)
+			return true
+		}
+		if ((key === 'ArrowLeft' || key === 'ArrowRight') && pl.child !== null) {
+			e.preventDefault()
+			h.intent({ type: 'tlStep', id: pl.child, dir: key === 'ArrowLeft' ? -1 : 1, shift: e.shiftKey })
+			return true
+		}
+		if (key === 'Tab' && h.planTab(e.shiftKey ? -1 : 1)) {
+			e.preventDefault()
+			return true
+		}
+		return false
+	}
+
+	/**
+	 * (Job 530) The keys of a chronology whose line or one event or period is
+	 * the whole selection: E an event, R a period at the spot of the keys
+	 * (intent chAdd), ← → (with Shift) on an event or period its step (intent
+	 * chStep; job 583: on a logarithmic line too), Tab and Shift+Tab the next or previous child
+	 * by date.
+	 *
+	 * @param {KeyboardEvent} e keydown
+	 * @param {string} key e.key
+	 * @param {string} lower its lower case
+	 * @return {boolean} the key was used
+	 */
+	#chronoKey(e, key, lower) {
+		const h = this.#h
+		const c = h.chronoOfSelection?.() ?? null
+		if (c === null) return false
+		if ((lower === 'e' || lower === 'r') && !e.shiftKey) {
+			e.preventDefault()
+			if (!e.repeat) h.intent({ type: 'chAdd', id: c.chrono, kind: lower === 'e' ? 'chEvent' : 'chPeriod', hint: c.child })
+			return true
+		}
+		// (job 583) on every scale, a logarithmic line too
+		if ((key === 'ArrowLeft' || key === 'ArrowRight') && c.child !== null) {
+			e.preventDefault()
+			h.intent({ type: 'chStep', id: c.child, dir: key === 'ArrowLeft' ? -1 : 1, shift: e.shiftKey })
+			return true
+		}
+		if (key === 'Tab' && h.chronoTab(e.shiftKey ? -1 : 1)) {
+			e.preventDefault()
+			return true
+		}
+		return false
 	}
 
 	/**

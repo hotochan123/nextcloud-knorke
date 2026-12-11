@@ -6,9 +6,12 @@
  * (Job 262, design round 4 R4) The "+" buttons of tables (table-col,
  * table-row), frames with lanes (lane-add, col-add) and mind maps (mm-*): a
  * STRUCT_PLUS_PX circle in the selection colour with a white ring and a
- * white plus; "+ Lane" is a pill of the same height with its word instead of
+ * white plus; "+ Lane" (a timeline's row-add: "+ Row") is a pill of the same height with its word instead of
  * the plus. Sizes in screen px; the renderer draws them in the uiGroup
  * (world units), so drawStructPlus takes the world size of one screen px.
+ * (Job 520) The "⋮" buttons of a spot (spot-row:<key>, spot-col:<key>,
+ * spot-lane:<key>, spot-column:<key>, spot-node:<key>) are the same circle
+ * with three white dots instead of the plus; a click opens that spot's menu.
  */
 import { boldLineWidth } from '../../model/text.js'
 import {
@@ -16,12 +19,47 @@ import {
 } from '../../model/tokens.js'
 import { t } from '../../util/l10n.js'
 
+/** (Job 520) Radius of a dot of a "⋮" button and the distance between two dots, screen px. */
+export const STRUCT_DOT_R = 2
+export const STRUCT_DOT_GAP = 6
+/** (Job 520) Room (screen px) a row, column or lane needs beyond a "⋮" button to get one; also its inset in a column head. */
+export const SPOT_ROOM_PX = 4
+
 /**
  * @param {unknown} name handle name
  * @return {boolean} a "+" button of a table, a frame with lanes or a mind map
  */
 export function isStructPlus(name) {
-	return typeof name === 'string' && (name.startsWith('table-') || name.startsWith('mm-') || name === 'lane-add' || name === 'col-add')
+	return typeof name === 'string' && (name.startsWith('table-') || isSpotHandle(name) || name.startsWith('mm-') || name === 'lane-add' || name === 'row-add' || name === 'col-add')
+}
+
+/** (Job 520) A "⋮" handle's name: spot-<kind>:<key>. */
+const SPOT_RE = /^spot-(row|col|lane|column|node):([0-9a-z]{1,32})$/
+
+/**
+ * @param {unknown} name handle name
+ * @return {boolean} (job 520) a "⋮" button of a spot
+ */
+export function isSpotHandle(name) {
+	return typeof name === 'string' && SPOT_RE.test(name)
+}
+
+/**
+ * @param {unknown} name handle name
+ * @return {{kind: string, key: string}|null} (job 520) the spot of a "⋮" button, null for any other name
+ */
+export function spotOf(name) {
+	const m = typeof name === 'string' ? SPOT_RE.exec(name) : null
+	return m ? { kind: m[1], key: m[2] } : null
+}
+
+/**
+ * @param {string} kind row, col, lane, column or node
+ * @param {string} key the key of the row, column, lane or node
+ * @return {string} (job 520) the name of its "⋮" button
+ */
+export function spotHandle(kind, key) {
+	return 'spot-' + kind + ':' + key
 }
 
 /**
@@ -29,6 +67,7 @@ export function isStructPlus(name) {
  * @return {string} the word of the button ('' for a round "+")
  */
 export function structPlusLabel(name) {
+	if (name === 'row-add') return t('knorke', '+ Row')
 	return name === 'lane-add' ? t('knorke', '+ Lane') : ''
 }
 
@@ -64,11 +103,12 @@ export function onStructPlus(name, dx, dy) {
 /**
  * Paints a "+" button into the box (0, 0, w, h) of a Konva shape: the pill or
  * circle filled with fill and ringed in ring (HANDLE_STROKE_PX), then the
- * white plus or the word.
+ * white plus or the word; (job 520) with dots three white dots one above
+ * the other (⋮) instead of the plus.
  *
  * @param {object} c Konva context
- * @param {{w: number, h: number, px: number, fill: string, ring: string, label: string}} b world box, world
- *   units per screen px, colours and word
+ * @param {{w: number, h: number, px: number, fill: string, ring: string, label: string, dots?: boolean}} b world
+ *   box, world units per screen px, colours and word
  */
 export function drawStructPlus(c, b) {
 	const r = Math.min(b.w, b.h) / 2
@@ -90,6 +130,16 @@ export function drawStructPlus(c, b) {
 		c.setAttr('textAlign', 'center')
 		c.setAttr('textBaseline', 'middle')
 		c.fillText(b.label, b.w / 2, b.h / 2)
+		return
+	}
+	if (b.dots === true) {
+		// job 520: ⋮, dots of STRUCT_DOT_R screen px, STRUCT_DOT_GAP apart (centre to centre)
+		c.setAttr('fillStyle', b.ring)
+		for (const k of [-1, 0, 1]) {
+			c.beginPath()
+			c.arc(b.w / 2, b.h / 2 + k * STRUCT_DOT_GAP * b.px, STRUCT_DOT_R * b.px, 0, Math.PI * 2)
+			c.fill()
+		}
 		return
 	}
 	const half = (STRUCT_PLUS_BAR_PX / 2) * b.px

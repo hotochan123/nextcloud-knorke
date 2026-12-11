@@ -226,3 +226,16 @@ test('job 180 CSS: the tiles at least 44 px high, native button resets, they fil
 	}
 	assert.match(css, /--knorke-touch: 44px;/)
 })
+
+test('job 614 board view: an empty board says so outside mode edit; the note takes no pointer and hides under the outline', () => {
+	const view = read('src/views/BoardView.vue')
+	assert.match(view, /const emptyNote = computed\(\(\) => ready\.value && boardEmpty\.value === true && uiMode\.value !== 'edit' && !props\.historyState\)/)
+	assert.match(view, /<p v-if="emptyNote" class="knorke-emptynote" data-knorke-empty="board">\s+\{\{ t\('knorke', 'This board is still empty'\) \}\}\s+<\/p>/)
+	// never together with the start tiles: those need canInsert (mode edit)
+	assert.match(view, /const canInsert = computed\(\(\) => ready\.value && uiMode\.value === 'edit' && !frozen\.value\)/)
+	const css = read('src/styles/knorke.css')
+	const rule = css.match(/\n\.knorke-emptynote \{([^}]+)\}/)?.[1] ?? ''
+	assert.match(rule, /pointer-events: none;/)
+	assert.match(rule, /top: 50%;\s+left: 50%;\s+transform: translate\(-50%, -50%\);/)
+	assert.match(css, /\.knorke-board--outline \.knorke-emptynote \{\s+display: none !important;/)
+})

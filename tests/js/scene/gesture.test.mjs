@@ -989,6 +989,36 @@ describe('hold, then drag: the hold timer of a pending first finger (R38, SPEC-M
 		assert.equal(v.g.pending, true)
 	})
 
+	test('job 588: in view-only mode the hold asks longPressView instead: true claims the finger (no pan, no tap), false leaves it pending', () => {
+		const asked = []
+		let answer = true
+		const s = holdSetup(true, { viewOnly: () => true, longPressView: (id, p) => { asked.push([id, p]); return answer } })
+		const { el, g, log } = s
+		el.fire('pointerdown', touch(1, 100, 100))
+		assert.equal(holds(s.timers).length, 1)
+		expire(s)
+		assert.deepEqual(asked, [[1, { x: 100, y: 100 }]])
+		assert.deepEqual(s.asked, [], 'longPress is never asked in view-only mode')
+		assert.equal(g.isClaimed(1), true)
+		el.fire('pointermove', touch(1, 60, 100))
+		el.fire('pointerup', touch(1, 60, 100))
+		assert.deepEqual(log, [], 'no pan, no tap')
+		answer = false
+		el.fire('pointerdown', touch(2, 100, 100))
+		expire(s)
+		assert.equal(asked.length, 2)
+		assert.equal(g.pending, true)
+		el.fire('pointermove', touch(2, 60, 100))
+		el.fire('pointerup', touch(2, 60, 100))
+		assert.deepEqual(kinds(log), ['start', 'frame', 'end'], 'not taken: it pans as before')
+		// outside view-only mode longPressView is never asked
+		const e = holdSetup(false, { longPressView: () => { asked.push('edit'); return true } })
+		e.el.fire('pointerdown', touch(1, 100, 100))
+		expire(e)
+		assert.equal(e.asked.length, 1)
+		assert.ok(!asked.includes('edit'))
+	})
+
 	test('a claimed finger (item, handle, create tool) opens no hold timer', () => {
 		const s = holdSetup(true, { claimTouch: () => true })
 		s.el.fire('pointerdown', touch(1, 100, 100))

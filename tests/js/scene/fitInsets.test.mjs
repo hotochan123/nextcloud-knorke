@@ -137,6 +137,9 @@ describe('AK4 Shift+1 and Shift+2 use the insets of the callback viewInsets', ()
 		let asked = 0
 		h = setupScene([note(A, { x: 0, y: 0 }), note(B, { x: 2600, y: 1500 })], { viewInsets: () => { asked++; return ins } })
 		h.focusCanvas()
+		// (job 567) the first frame after the mount measures the bars once for the names of periods
+		h.frame()
+		asked = 0
 		h.key('!', { shiftKey: true, code: 'Digit1' })
 		h.frame()
 		assert.equal(asked, 1)

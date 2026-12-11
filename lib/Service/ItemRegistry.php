@@ -108,7 +108,14 @@ final class ItemRegistry {
                 // job 367: the slide of that label along its side
                 'data.labelShift' => ['int', -20000, 20000],
                 // job 509: the dates of an event (at) and a period (from, to), the side of an event's card
-                'data.at' => ['chdate'], 'data.from' => ['chdate'], 'data.to' => ['chdate'], 'data.side' => ['enum', Chrono::SIDES]],
+                'data.at' => ['chdate'], 'data.from' => ['chdate'], 'data.to' => ['chdate'], 'data.side' => ['enum', Chrono::SIDES],
+                // job 524: a bar's progress (per cent), a milestone's line across all rows of its plan
+                'data.progress' => ['int', 0, 100], 'data.allRows' => ['enum', self::HEADERS],
+                // job 528: an event's kind, category and picture shape (height per width in thousandths), a period's look
+                'data.evKind' => ['enum', Chrono::EV_KINDS], 'data.cat' => ['text', 16], 'data.imgR' => ['int', 200, 5000],
+                'data.display' => ['enum', Chrono::DISPLAYS],
+                // job 530: an event's symbol and its source
+                'data.icon' => ['enum', Chrono::ICONS], 'data.src' => ['text', 300]],
         ],
         'text' => [
             'layer' => 'content', 'container' => false, 'childOf' => ['frame'], 'rotatable' => true,

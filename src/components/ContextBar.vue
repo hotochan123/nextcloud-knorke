@@ -232,7 +232,7 @@
 								close-after-click
 								:class="{ 'knorke-more--danger': name === 'delete', 'knorke-more--blocked': !!blockedHint(name) }"
 								:title="moreTitle(name)"
-								:description="blockedHint(name) ?? undefined"
+								:description="blockedHint(name) ?? menuSub(name) ?? undefined"
 								:data-knorke-action="name"
 								@click="(e) => runMore(name, e)">
 								<template #icon>
@@ -476,16 +476,17 @@
 							</template>
 						</NcButton>
 					</div>
-					<div v-else-if="panel === 'timeline'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Timeline')">
-						<input type="date"
+					<div v-else-if="panel === 'timeline'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Project plan')">
+						<input :key="'t' + tlStart"
+							type="text"
 							class="knorke-contextbar__date"
 							data-knorke-tl-start
-							min="1900-01-01"
-							max="2199-12-31"
-							:value="tlStart"
-							:aria-label="t('knorke', 'Start date')"
-							:title="t('knorke', 'Start date')"
-							@change="(e) => $emit('timeline', 'start', e.target.value, e)">
+							:value="tlShow(tlStart)"
+							:aria-label="t('knorke', 'Starting')"
+							:title="t('knorke', 'Starting')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@input="chClear"
+							@change="tlEnter">
 						<NcButton v-for="u in sections.timeline.units"
 							:key="u"
 							variant="tertiary"
@@ -497,16 +498,55 @@
 							@click="(e) => $emit('timeline', 'unit', u, e)">
 							{{ tlUnitLabel(u) }}
 						</NcButton>
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Bar')"
+							:title="t('knorke', 'Bar')"
+							data-knorke-action="tl-add-bar"
+							@click="(e) => $emit('timeline', 'bar', null, e)">
+							{{ t('knorke', 'Bar') }}
+						</NcButton>
+						<NcButton variant="tertiary"
+							:pressed="selection.timeline?.msMode === true"
+							:aria-label="t('knorke', 'Milestone')"
+							:title="t('knorke', 'Milestone')"
+							data-knorke-action="tl-add-milestone"
+							@click="(e) => $emit('timeline', 'milestone', null, e)">
+							{{ t('knorke', 'Milestone') }}
+						</NcButton>
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Table')"
+							:title="t('knorke', 'Table')"
+							data-knorke-action="tl-table"
+							@click="(e) => $emit('timeline', 'table', null, e)">
+							{{ t('knorke', 'Table') }}
+						</NcButton>
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Export')"
+							:title="t('knorke', 'Export')"
+							aria-haspopup="menu"
+							data-knorke-action="tl-export"
+							@click="(e) => $emit('timeline', 'export', null, e)">
+							{{ t('knorke', 'Export') }}
+						</NcButton>
+						<!-- job 561: a plan of the old grid moves to the new one -->
+						<NcButton v-if="selection.timeline?.old === true"
+							variant="tertiary"
+							:aria-label="t('knorke', 'Switch to the new grid')"
+							:title="t('knorke', 'Switch to the new grid')"
+							data-knorke-action="tl-regrid"
+							@click="(e) => $emit('timeline', 'grid', null, e)">
+							{{ t('knorke', 'Switch to the new grid') }}
+						</NcButton>
 					</div>
 					<div v-else-if="panel === 'chrono'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Chronology')">
-						<template v-if="chScale === 'even'">
+						<template v-if="chScale !== 'log'">
 							<input :key="'s' + chStart"
 								type="text"
 								class="knorke-contextbar__date"
 								data-knorke-ch-start
 								:value="chShow(chStart)"
-								:aria-label="t('knorke', 'Start date')"
-								:title="t('knorke', 'Start date')"
+								:aria-label="t('knorke', 'From')"
+								:title="t('knorke', 'From')"
 								@keydown.enter.prevent="(e) => e.target.blur()"
 								@input="chClear"
 								@change="(e) => chEnter('start', e)">
@@ -522,6 +562,26 @@
 								@click="(e) => $emit('chrono', 'unit', u, e)">
 								{{ tlUnitLabel(u) }}
 							</NcButton>
+							<input v-if="selection.chrono?.end"
+								:key="'t' + selection.chrono.end"
+								type="text"
+								class="knorke-contextbar__date"
+								data-knorke-ch-end
+								:value="chShow(selection.chrono.end)"
+								:aria-label="t('knorke', 'To')"
+								:title="t('knorke', 'To')"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="(e) => chEnter('end', e)">
+							<!-- job 570: a line lengthened by hand ends by its content again -->
+							<NcButton v-if="selection.chrono?.fit"
+								variant="tertiary"
+								:aria-label="t('knorke', 'Fit to content')"
+								:title="t('knorke', 'Fit to content')"
+								data-knorke-action="ch-fit"
+								@click="(e) => $emit('ch-edit', 'fit', null, null, e)">
+								{{ t('knorke', 'Fit to content') }}
+							</NcButton>
 						</template>
 						<input v-else
 							:key="'r' + chRef"
@@ -530,11 +590,196 @@
 							data-knorke-ch-ref
 							:value="chRef === '' ? '' : chShow(chRef)"
 							:placeholder="t('knorke', 'Today')"
-							:aria-label="t('knorke', 'Right end')"
-							:title="t('knorke', 'Right end')"
+							:aria-label="t('knorke', 'To (right end)')"
+							:title="t('knorke', 'To (right end)')"
 							@keydown.enter.prevent="(e) => e.target.blur()"
 							@input="chClear"
 							@change="(e) => chEnter('ref', e)">
+						<!-- job 549: the scale, Even · With magnifier · Logarithmic -->
+						<div class="knorke-contextbar__scale" role="group" :aria-label="t('knorke', 'Scale')" data-knorke-ch-scales>
+							<NcButton v-for="sc in CH_SCALE_CHIPS"
+								:key="sc.value"
+								variant="tertiary"
+								:pressed="chScale === sc.value"
+								:aria-label="sc.title"
+								:title="sc.title"
+								data-knorke-action="ch-scale"
+								:data-knorke-value="sc.value"
+								@click="(e) => $emit('ch-edit', 'scale', sc.value, null, e)">
+								{{ sc.label }}
+							</NcButton>
+						</div>
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Event')"
+							:title="t('knorke', 'Event') + ' (E)'"
+							data-knorke-action="ch-add-event"
+							@click="(e) => $emit('ch-edit', 'event', null, null, e)">
+							{{ t('knorke', 'Event') }}
+						</NcButton>
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Period')"
+							:title="t('knorke', 'Period') + ' (R)'"
+							data-knorke-action="ch-add-period"
+							@click="(e) => $emit('ch-edit', 'period', null, null, e)">
+							{{ t('knorke', 'Period') }}
+						</NcButton>
+						<NcButton v-for="v in ['lanes', 'vertical']"
+							:key="v"
+							variant="tertiary"
+							:aria-label="v === 'lanes' ? t('knorke', 'Lanes') : t('knorke', 'Vertical')"
+							:title="v === 'lanes' ? t('knorke', 'Lanes') : t('knorke', 'Vertical')"
+							:data-knorke-action="'ch-' + v"
+							@click="(e) => $emit('chrono', 'view', v, e)">
+							{{ v === 'lanes' ? t('knorke', 'Lanes') : t('knorke', 'Vertical') }}
+						</NcButton>
+						<!-- job 590: the chronology's export list, as the plan's (a pen has no right-click menu) -->
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Export')"
+							:title="t('knorke', 'Export')"
+							aria-haspopup="menu"
+							data-knorke-action="ch-export"
+							@click="(e) => $emit('chrono', 'export', null, e)">
+							{{ t('knorke', 'Export') }}
+						</NcButton>
+					</div>
+					<div v-else-if="panel === 'ch-cats'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Categories')">
+						<span v-for="c in sections.chCats.cats" :key="c.id + c.name + c.color" class="knorke-contextbar__field" data-knorke-ch-cat-row :data-knorke-value="c.id">
+							<input type="text"
+								class="knorke-contextbar__date"
+								maxlength="60"
+								data-knorke-ch-cat-name
+								:value="c.name"
+								:aria-label="t('knorke', 'Category name')"
+								:title="t('knorke', 'Category name')"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@change="(e) => $emit('ch-edit', 'cat-name', c.id, e.target.value, null)">
+							<select class="knorke-contextbar__date"
+								data-knorke-ch-cat-color
+								:value="c.color"
+								:aria-label="t('knorke', 'Category colour')"
+								:title="t('knorke', 'Category colour')"
+								@change="(e) => $emit('ch-edit', 'cat-color', c.id, e.target.value, null)">
+								<option v-for="k in sections.chCats.colors" :key="k" :value="k">{{ chColorName(k) }}</option>
+							</select>
+							<NcButton variant="tertiary"
+								:aria-label="t('knorke', 'Delete category')"
+								:title="t('knorke', 'Delete category')"
+								data-knorke-action="ch-cat-delete"
+								@click="(e) => $emit('ch-edit', 'cat-delete', c.id, null, e)">
+								<template #icon>
+									<NcIconSvgWrapper :path="icons.trash" :size="20" />
+								</template>
+							</NcButton>
+						</span>
+						<input v-if="sections.chCats.cats.length < 12"
+							:key="'n' + sections.chCats.cats.length"
+							type="text"
+							class="knorke-contextbar__date"
+							maxlength="60"
+							data-knorke-ch-cat-add
+							:placeholder="t('knorke', 'New category')"
+							:aria-label="t('knorke', 'New category')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@change="(e) => e.target.value.trim() !== '' && $emit('ch-edit', 'cat-add', e.target.value, null, null)">
+					</div>
+					<div v-else-if="panel === 'ch-event'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Event')">
+						<NcButton v-for="k in sections.chEvent.kinds"
+							:key="k"
+							variant="tertiary"
+							:pressed="selection.chItem?.evKind === k"
+							:aria-label="chKindLabel(k)"
+							:title="chKindLabel(k)"
+							data-knorke-action="ch-kind"
+							:data-knorke-value="k"
+							@click="(e) => $emit('ch-edit', 'kind', k, null, e)">
+							{{ chKindLabel(k) }}
+						</NcButton>
+						<select :key="'c' + (selection.chItem?.cat ?? '')"
+							class="knorke-contextbar__date"
+							data-knorke-ch-cat
+							:value="selection.chItem?.cat ?? ''"
+							:aria-label="t('knorke', 'Category')"
+							:title="t('knorke', 'Category')"
+							@change="chCatPick">
+							<option value="">
+								{{ t('knorke', 'No category') }}
+							</option>
+							<option v-for="c in sections.chEvent.cats" :key="c.id" :value="c.id">
+								{{ c.name }}
+							</option>
+							<option v-if="sections.chEvent.cats.length < 12" value="+">
+								{{ t('knorke', 'New category…') }}
+							</option>
+						</select>
+						<input v-if="chNewCat"
+							type="text"
+							class="knorke-contextbar__date"
+							maxlength="60"
+							data-knorke-ch-cat-new
+							:placeholder="t('knorke', 'Category name')"
+							:aria-label="t('knorke', 'Category name')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@change="chCatNew">
+						<select :key="'i' + (selection.chItem?.icon ?? '')"
+							class="knorke-contextbar__date"
+							data-knorke-ch-icon
+							:value="selection.chItem?.icon ?? 'circle'"
+							:aria-label="t('knorke', 'Symbol')"
+							:title="t('knorke', 'Symbol')"
+							@change="(e) => $emit('ch-edit', 'icon', e.target.value, null, null)">
+							<option v-for="i in sections.chEvent.icons" :key="i" :value="i">
+								{{ chIconLabel(i) }}
+							</option>
+						</select>
+						<NcButton v-if="sections.chEvent.files"
+							variant="tertiary"
+							:aria-label="t('knorke', 'From Files')"
+							:title="t('knorke', 'From Files')"
+							data-knorke-action="ch-files"
+							@click="(e) => $emit('ch-edit', 'files', null, null, e)">
+							{{ t('knorke', 'From Files') }}
+						</NcButton>
+						<NcButton variant="tertiary"
+							:aria-label="t('knorke', 'Upload')"
+							:title="t('knorke', 'Upload')"
+							data-knorke-action="ch-upload"
+							@click="(e) => e.currentTarget?.closest('[role=group]')?.querySelector('[data-knorke-ch-upload]')?.click()">
+							{{ t('knorke', 'Upload') }}
+						</NcButton>
+						<input type="file"
+							accept="image/png,image/jpeg"
+							class="hidden-visually"
+							tabindex="-1"
+							aria-hidden="true"
+							data-knorke-ch-upload
+							@change="chUploaded">
+						<NcButton v-if="selection.chItem?.img"
+							variant="tertiary"
+							:aria-label="t('knorke', 'Remove picture')"
+							:title="t('knorke', 'Remove picture')"
+							data-knorke-action="ch-img-remove"
+							@click="(e) => $emit('ch-edit', 'img-remove', null, null, e)">
+							{{ t('knorke', 'Remove picture') }}
+						</NcButton>
+						<input :key="'s' + (selection.chItem?.src ?? '')"
+							type="text"
+							class="knorke-contextbar__date"
+							maxlength="300"
+							data-knorke-ch-src
+							:value="selection.chItem?.src ?? ''"
+							:placeholder="t('knorke', 'Link or source')"
+							:aria-label="t('knorke', 'Link or source')"
+							:title="t('knorke', 'Link or source')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@change="(e) => $emit('ch-edit', 'src', e.target.value, null, null)">
+						<NcButton v-if="selection.chItem?.link"
+							variant="tertiary"
+							:aria-label="t('knorke', 'Open link')"
+							:title="t('knorke', 'Open link')"
+							data-knorke-action="ch-open-link"
+							@click="(e) => $emit('open-link', selection.chItem.link, e)">
+							{{ t('knorke', 'Open link') }}
+						</NcButton>
 					</div>
 					<div v-else-if="panel === 'ch-dates'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Date')">
 						<input v-for="f in sections.chDates.fields"
@@ -548,13 +793,48 @@
 							@keydown.enter.prevent="(e) => e.target.blur()"
 							@input="chClear"
 							@change="(e) => chEnter(f, e)">
-						<NcButton v-if="selection.chItem?.kind === 'chEvent'"
+						<NcButton v-if="selection.chItem?.kind === 'chEvent' && !alwaysAbove(selection.chItem.evKind)"
 							variant="tertiary"
 							:aria-label="t('knorke', 'Move card to other side')"
 							:title="t('knorke', 'Move card to other side')"
 							data-knorke-action="ch-flip"
 							@click="(e) => $emit('ch-flip', e)">
 							{{ t('knorke', 'Move card to other side') }}
+						</NcButton>
+					</div>
+					<div v-else-if="panel === 'tl-bar'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Dates')">
+						<span v-for="f in sections.tlBar.fields" :key="f + tlBarValue(f)" class="knorke-contextbar__field">
+							<input type="text"
+								:class="f === 'start' || f === 'end' ? 'knorke-contextbar__date' : 'knorke-contextbar__num'"
+								:inputmode="f === 'start' || f === 'end' ? undefined : 'numeric'"
+								v-bind="{ ['data-knorke-tl-' + f]: '' }"
+								:value="tlBarValue(f)"
+								:aria-label="planFieldLabel(f)"
+								:title="planFieldLabel(f)"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="(e) => tlFieldEnter(f, e)">
+							<span v-if="f === 'duration' || f === 'progress'" class="knorke-contextbar__unit">{{ f === 'progress' ? '%' : planUnitPlural(selection.tlBar?.unit) }}</span>
+						</span>
+					</div>
+					<div v-else-if="panel === 'tl-ms'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Milestone')">
+						<input :key="'d' + (selection.tlMs?.date ?? '')"
+							type="text"
+							class="knorke-contextbar__date"
+							data-knorke-tl-date
+							:value="tlShow(selection.tlMs?.date ?? '')"
+							:aria-label="t('knorke', 'Date')"
+							:title="t('knorke', 'Date')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@input="chClear"
+							@change="(e) => tlFieldEnter('date', e)">
+						<NcButton variant="tertiary"
+							:pressed="sections.tlMs.allRows"
+							:aria-label="t('knorke', 'Across all rows')"
+							:title="t('knorke', 'Across all rows')"
+							data-knorke-action="tl-all-rows"
+							@click="(e) => $emit('tl-all-rows', e)">
+							{{ t('knorke', 'Across all rows') }}
 						</NcButton>
 					</div>
 					<div v-else-if="panel === 'kind'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Shape')">
@@ -933,7 +1213,7 @@
  * the bar stands at the selection (prop at = the scene's onSelectionBox,
  * rules in components/barPlace.js), absolutely positioned in the top stack
  * (still its last child: tab order and live region unchanged), with
- * [data-knorke-place=above|below|pinned|hidden]. It is measured (its size
+ * [data-knorke-place=above|below|beside|pinned|hidden]. It is measured (its size
  * and that of the open panel, a ResizeObserver) before it shows: until then
  * and while the scene has no box it is 'hidden' (visibility: hidden, the
  * open panel stays open and comes back with it). Hidden with the focus
@@ -952,8 +1232,9 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { ALIGN_EDGES, DISTRIBUTE_AXES } from '../board/actions.js'
 import { changeHint } from '../board/aiChangeBase.js'
+import { alwaysAbove } from '../model/chronoFrame.js'
 import { ENUMS } from '../model/registry.js'
-import { n, t } from '../util/l10n.js'
+import { language, n, t } from '../util/l10n.js'
 import { withShortcut } from '../util/shortcuts.js'
 import ArrangePopover from './ArrangePopover.vue'
 import { placeBar, placePanel } from './barPlace.js'
@@ -961,12 +1242,15 @@ import ColorPicker from './ColorPicker.vue'
 import ShapePreview from './ShapePreview.vue'
 import {
 	FORMAT_ITEMS, BOARD_COLORS_MAX, NOTE_SIZES, OPACITIES, SELECTION_FIELDS, barGroups, canNarrow, colorTabs, contextSections, dotOf, filterLabel, flowOf, isCurrent,
-	lockBadgeText, menuBlocked, menuLabel, menuShortcut, moreGroups, narrowEntries, parseHex,
+	lockBadgeText, menuBlocked, menuLabel, menuShortcut, menuSub, moreGroups, narrowEntries, parseHex,
 } from './contextbar.js'
 import { icons, OPTION_ICONS } from './icons.js'
-import { chLabel, parseChDate } from '../model/chrono.js'
+import { chInput, parseChDate } from '../model/chrono.js'
+import { checkPlanField } from '../model/planFields.js'
+import { PALETTE } from '../model/tokens.js'
+import { inputDay } from '../model/timeFormat.js'
 import { CANVAS_SELECTOR, closeOnCanvasEscape, closeOnCanvasPress, toggleForEscape } from './panelDismiss.js'
-import { alignLabel, capLabel, labelSideLabel, dashLabel, distributeLabel, itemAlignLabel, mindLayoutLabel, nodeShapeLabel, routeLabel, shapeKindLabel, tlUnitLabel, valignLabel } from './labels.js'
+import { alignLabel, capLabel, chFieldLabel, labelSideLabel, dashLabel, distributeLabel, itemAlignLabel, mindLayoutLabel, nodeShapeLabel, paletteName, planFieldLabel, planFieldNotice, planUnitPlural, routeLabel, shapeKindLabel, tlUnitLabel, valignLabel } from './labels.js'
 
 const props = defineProps({
 	selection: { type: Object, required: true },
@@ -978,7 +1262,7 @@ const props = defineProps({
 	apple: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['style', 'label-side', 'mindmap', 'timeline', 'chrono', 'ch-date', 'ch-flip', 'kind', 'arrange', 'align', 'distribute', 'tidy', 'sort-colors', 'sort-frame', 'copy', 'cut', 'duplicate', 'reorder', 'delete', 'connect', 'label', 'rename', 'group', 'ungroup', 'frame-around', 'lock', 'unlock', 'filter', 'filter-tag', 'swap-direction', 'flow', 'react', 'comment', 'tags', 'select-locked', 'away', 'ai-summarise', 'ai-cluster', 'ai-change', 'check', 'process-text', 'format', 'open-link'])
+const emit = defineEmits(['style', 'label-side', 'mindmap', 'timeline', 'chrono', 'ch-date', 'ch-flip', 'ch-edit', 'tl-all-rows', 'tl-field', 'kind', 'arrange', 'align', 'distribute', 'tidy', 'sort-colors', 'sort-frame', 'copy', 'cut', 'duplicate', 'reorder', 'delete', 'connect', 'label', 'rename', 'group', 'ungroup', 'frame-around', 'detach', 'lock', 'unlock', 'unlock-frame', 'filter', 'filter-tag', 'swap-direction', 'flow', 'react', 'comment', 'tags', 'select-locked', 'away', 'ai-summarise', 'ai-cluster', 'ai-change', 'check', 'process-text', 'format', 'open-link'])
 
 const panel = ref(null)
 const panelId = 'knorke-contextbar-panel'
@@ -1126,17 +1410,83 @@ const tlUnit = computed(() => props.selection.timeline?.unit ?? null)
 const chStart = computed(() => props.selection.chrono?.start ?? '')
 const chUnit = computed(() => props.selection.chrono?.unit ?? null)
 const chScale = computed(() => props.selection.chrono?.scale ?? 'even')
+// (job 549) the scale buttons of a chronology, in their order
+const CH_SCALE_CHIPS = Object.freeze([
+	{ value: 'even', label: t('knorke', 'Even'), title: t('knorke', 'Even spacing') },
+	{ value: 'lens', label: t('knorke', 'With magnifier'), title: t('knorke', 'Spacing with magnifier') },
+	{ value: 'log', label: t('knorke', 'Logarithmic'), title: t('knorke', 'Logarithmic spacing') },
+])
 const chRef = computed(() => props.selection.chrono?.ref ?? '')
 const chBC = computed(() => chStart.value.startsWith('-'))
 /**
- * (Job 509) A date as it is typed back: a full date and a year as stored, a year before Christ as shown.
+ * (Job 509) A date as it is typed back (design round 6: chrono.js chInput, in German "9.11.1989").
  *
  * @param {string} s a chdate
  * @return {string}
  */
-const chShow = (s) => (typeof s === 'string' && s.startsWith('-') ? chLabel(s) : (s ?? ''))
+const chShow = (s) => chInput(s ?? '', language())
 /**
- * (Job 509) A typed date (parseChDate) of the line (start, ref) or of the event or period (at, from, to);
+ * (Job 523) The start of a timeline as its field shows it (timeFormat.js inputDay: "30. Nov. 2026").
+ *
+ * @param {string} s "YYYY-MM-DD"
+ * @return {string}
+ */
+const tlShow = (s) => inputDay(s ?? '', language())
+/**
+ * (Job 523) A typed start of a timeline (planFields.js checkPlanField: a full date of 1900–2199, ISO or as
+ * shown); an invalid one: the field says so (aria-invalid) and nothing is sent.
+ *
+ * @param {Event} e the change
+ */
+function tlEnter(e) {
+	const el = e.target
+	const { ok, iso: v } = checkPlanField('start', el.value)
+	el.setAttribute('aria-invalid', ok ? 'false' : 'true')
+	if (!ok) {
+		el.setAttribute('title', planFieldNotice('start'))
+		el.focus()
+		return
+	}
+	emit('timeline', 'start', v, e)
+}
+/**
+ * (Job 526) What a field of a bar's "Dates" shows: start and end as typed
+ * back, the duration in units of the plan, the progress ('' for none).
+ *
+ * @param {string} f start, end, duration or progress
+ * @return {string}
+ */
+function tlBarValue(f) {
+	const b = props.selection.tlBar
+	if (!b) return ''
+	if (f === 'start' || f === 'end') return tlShow(b[f])
+	if (f === 'duration') return String(b.units)
+	return b.progress === null || b.progress === undefined ? '' : String(b.progress)
+}
+/**
+ * (Job 526) A typed field of a bar (start, end: a date; duration: a whole number ≥ 1; progress: 0–100 or
+ * empty) or a milestone (date); an invalid one: the field says so (aria-invalid) and nothing is sent.
+ *
+ * @param {string} f what
+ * @param {Event} e the change
+ */
+function tlFieldEnter(f, e) {
+	const el = e.target
+	const { ok, value: v } = checkPlanField(f, el.value)
+	el.setAttribute('aria-invalid', ok ? 'false' : 'true')
+	if (!ok) {
+		el.setAttribute('title', planFieldNotice(f))
+		el.focus()
+		return
+	}
+	emit('tl-field', f, v, e)
+	// (round 2) a value the session refused (a day outside the plan's axis) gives way to the shown one; an
+	// accepted one comes back through the selection, whose new value renders the field anew (its key)
+	el.value = f === 'date' ? tlShow(props.selection.tlMs?.date ?? '') : tlBarValue(f)
+}
+/**
+ * (Job 509) A typed date (parseChDate) of the line (start, ref, job 530: end, its "To") or of the event or
+ * period (at, from, to);
  * an invalid one: the field says so (aria-invalid) and nothing is sent.
  *
  * @param {string} field what
@@ -1154,7 +1504,94 @@ function chEnter(field, e) {
 		return
 	}
 	if (field === 'start' || field === 'ref') emit('chrono', field, v, e)
-	else emit('ch-date', field, v, e)
+	else if (field === 'end') {
+		emit('ch-edit', 'to', v, null, null)
+		// (job 530 round 1) an end the session refused (before the last event or period) gives way to the shown one;
+		// an accepted one comes back through the selection, whose new end renders the field anew (its key)
+		el.value = chShow(props.selection.chrono?.end ?? '')
+	} else emit('ch-date', field, v, e)
+}
+/** (Job 530) The field for the name of a new category of the event is open. */
+const chNewCat = ref(false)
+watch(() => props.selection.chItem?.id ?? null, () => {
+	chNewCat.value = false
+})
+/**
+ * (Job 530) The category picked for the event: "New category…" opens the field for its name.
+ *
+ * @param {Event} e the change
+ */
+function chCatPick(e) {
+	const v = e.target.value
+	if (v === '+') {
+		chNewCat.value = true
+		const row = e.target.closest('[role=group]')
+		nextTick(() => row?.querySelector('[data-knorke-ch-cat-new]')?.focus())
+		return
+	}
+	chNewCat.value = false
+	emit('ch-edit', 'cat', v, null, null)
+}
+/**
+ * (Job 530) The name of a new category typed: it is made and set on the event.
+ *
+ * @param {Event} e the change
+ */
+function chCatNew(e) {
+	const v = e.target.value.trim()
+	if (v === '') return
+	chNewCat.value = false
+	emit('ch-edit', 'cat-new', v, null, null)
+}
+/**
+ * (Job 530) A file chosen with "Upload": the event's picture.
+ *
+ * @param {Event} e the change
+ */
+function chUploaded(e) {
+	const f = e.target.files?.[0] ?? null
+	e.target.value = ''
+	if (f) emit('ch-edit', 'upload', f, null, null)
+}
+/**
+ * @param {string} k an event's kind
+ * @return {string} (job 530) its name
+ */
+function chKindLabel(k) {
+	switch (k) {
+	case 'point': return t('knorke', 'Dot')
+	case 'image': return t('knorke', 'Picture card')
+	case 'big': return t('knorke', 'Key event')
+	default: return t('knorke', 'Card')
+	}
+}
+/**
+ * @param {string} i a symbol (chronoEdit.js CH_ICONS)
+ * @return {string} (job 530) its name
+ */
+function chIconLabel(i) {
+	switch (i) {
+	case 'star': return t('knorke', 'Star')
+	case 'flag': return t('knorke', 'Flag')
+	case 'warning': return t('knorke', 'Warning')
+	case 'info': return t('knorke', 'Info')
+	case 'lightbulb': return t('knorke', 'Idea')
+	case 'heart': return t('knorke', 'Heart')
+	case 'users': return t('knorke', 'People')
+	case 'house': return t('knorke', 'Home')
+	case 'map-pin': return t('knorke', 'Place')
+	case 'calendar-blank': return t('knorke', 'Calendar')
+	case 'check-circle': return t('knorke', 'Done')
+	default: return t('knorke', 'Circle')
+	}
+}
+/**
+ * @param {string} k a palette key
+ * @return {string} (job 530) its name
+ */
+function chColorName(k) {
+	const e = PALETTE.find((p) => p.key === k)
+	return (e ? paletteName(e.light) : null) ?? k
 }
 /**
  * (Job 509) Typing again ends the red edge of an invalid date.
@@ -1164,11 +1601,6 @@ function chEnter(field, e) {
 function chClear(e) {
 	if (e.target.getAttribute('aria-invalid') === 'true') e.target.setAttribute('aria-invalid', 'false')
 }
-/**
- * @param {string} f at, from or to
- * @return {string} the label of a date field
- */
-const chFieldLabel = (f) => (f === 'at' ? t('knorke', 'Date') : f === 'from' ? t('knorke', 'Start date') : t('knorke', 'End date'))
 const mmColor = computed(() => parseHex(props.selection.mindmap?.node?.color ?? ''))
 const mmShape = computed(() => props.selection.mindmap?.node?.shape ?? null)
 const textColorKey = computed(() => (sections.value.textColor?.path === 'style.color' ? 'color' : 'textColor'))
@@ -1194,10 +1626,17 @@ const TOGGLES = computed(() => ({
 	'mm-node': { panel: 'mm-node', hook: 'data-knorke-section', label: t('knorke', 'Branch'), icon: icons.branch },
 	'mm-layout': { panel: 'mm-layout', hook: 'data-knorke-section', label: t('knorke', 'Layout'), icon: icons.mmTree },
 	// job 291: the axis of a timeline
-	timeline: { panel: 'timeline', hook: 'data-knorke-section', label: t('knorke', 'Timeline'), icon: icons.timeline },
+	timeline: { panel: 'timeline', hook: 'data-knorke-section', label: t('knorke', 'Project plan'), icon: icons.timeline },
 	// job 509: the line of a chronology, the dates of its event or period
 	chrono: { panel: 'chrono', hook: 'data-knorke-section', label: t('knorke', 'Chronology'), icon: icons.chrono },
 	'ch-dates': { panel: 'ch-dates', hook: 'data-knorke-section', label: t('knorke', 'Date'), icon: icons.chrono },
+	// job 530: an event's kind, category, symbol, picture and source; the categories of a chronology
+	'ch-event': { panel: 'ch-event', hook: 'data-knorke-section', label: t('knorke', 'Event'), icon: icons.image },
+	'ch-cats': { panel: 'ch-cats', hook: 'data-knorke-section', label: t('knorke', 'Categories'), icon: icons.tag },
+	// job 524: a milestone of a project plan
+	'tl-ms': { panel: 'tl-ms', hook: 'data-knorke-section', label: t('knorke', 'Milestone'), icon: icons.timeline },
+	// job 526: the dates of a bar of a project plan
+	'tl-bar': { panel: 'tl-bar', hook: 'data-knorke-section', label: t('knorke', 'Dates'), icon: icons.timeline },
 }))
 /**
  * (Job 230) The element the open panel follows in the DOM: its toggle (one
@@ -1206,7 +1645,7 @@ const TOGGLES = computed(() => ({
  */
 const PANEL_AT = Object.freeze({
 	color: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',
-	timeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates',
+	timeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates', 'ch-event': 'ch-event', 'ch-cats': 'ch-cats', 'tl-ms': 'tl-ms', 'tl-bar': 'tl-bar',
 	align: 'align', filter: 'chip', arrange: 'more',
 })
 /** (Job 230) The icons of the entries of "…". */
@@ -1223,8 +1662,12 @@ const MORE_ICONS = Object.freeze({
 	group: icons.groupItems,
 	ungroup: icons.ungroup,
 	'frame-around': icons.frame,
+	// job 542: design round 6b "arrow-u-up-right"
+	detach: icons.redo,
 	lock: icons.lock,
 	unlock: icons.unlock,
+	// job 559
+	'unlock-frame': icons.unlock,
 	delete: icons.trash,
 })
 const panelLabel = computed(() => {
@@ -1234,9 +1677,13 @@ const panelLabel = computed(() => {
 	case 'header': return t('knorke', 'Header')
 	case 'mm-node': return t('knorke', 'Branch')
 	case 'mm-layout': return t('knorke', 'Layout')
-	case 'timeline': return t('knorke', 'Timeline')
+	case 'timeline': return t('knorke', 'Project plan')
 	case 'chrono': return t('knorke', 'Chronology')
 	case 'ch-dates': return t('knorke', 'Date')
+	case 'ch-event': return t('knorke', 'Event')
+	case 'ch-cats': return t('knorke', 'Categories')
+	case 'tl-ms': return t('knorke', 'Milestone')
+	case 'tl-bar': return t('knorke', 'Dates')
 	case 'route': return t('knorke', 'Route')
 	case 'caps': return t('knorke', 'Tips')
 	case 'arrange': return t('knorke', 'Arrange')
@@ -1253,7 +1700,7 @@ watch(() => (props.selection.ids ?? []).join(','), () => {
 watch(sections, (s) => {
 	const open = panel.value
 	if ((open === 'color' && colorTabs(s).length === 0)
-		|| (open === 'kind' && !s.kind) || (open === 'header' && !s.header) || (open === 'mm-node' && !s.mmNode) || (open === 'mm-layout' && !s.mmLayout) || (open === 'timeline' && !s.timeline) || (open === 'chrono' && !s.chrono) || (open === 'ch-dates' && !s.chDates)
+		|| (open === 'kind' && !s.kind) || (open === 'header' && !s.header) || (open === 'mm-node' && !s.mmNode) || (open === 'mm-layout' && !s.mmLayout) || (open === 'timeline' && !s.timeline) || (open === 'chrono' && !s.chrono) || (open === 'ch-dates' && !s.chDates) || (open === 'ch-event' && !s.chEvent) || (open === 'ch-cats' && !s.chCats) || (open === 'tl-ms' && !s.tlMs) || (open === 'tl-bar' && !s.tlBar)
 		|| (open === 'arrange' && !s.arrange)
 		|| (open === 'route' && !s.route)
 		|| (open === 'caps' && !s.startCap && !s.endCap) || (open === 'align' && !s.itemAlign)) {

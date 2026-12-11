@@ -36,6 +36,9 @@
  * Job 195 adds the keys at a focused mind map node: Tab (mm-child), Enter
  * (mm-sibling), the arrows (mm-arrows), F2 (mm-edit), Delete (mm-delete)
  * and Shift+Enter in its editor (mm-break). Job 271 adds Ctrl/⌘+F (search).
+ * Job 610 adds the keys of a project plan (plan-*) and of a chronology (chrono-*):
+ * B, M, Enter, E, R, Tab and Shift+Tab, and the two arrows ← → as one hint
+ * ←→ with two aria shortcuts (ArrowLeft ArrowRight, each with the modifiers).
  */
 import { TOOLS } from '../model/tools.js'
 import { t } from './l10n.js'
@@ -43,7 +46,7 @@ import { t } from './l10n.js'
 /**
  * name → keys: mod (Ctrl, ⌘ on Apple), alt (job 145), shift, key (a single
  * character, or Delete, Enter, Escape, Tab, F10; job 145: Arrows for the four
- * arrow keys, Space, and Shift, Mod, Alt held alone) and, where it differs
+ * arrow keys, Space, and Shift, Mod, Alt held alone; job 610: ArrowsH for ← →) and, where it differs
  * from the visible key, its aria name (the minus key).
  */
 const KEYS = Object.freeze({
@@ -96,8 +99,25 @@ const KEYS = Object.freeze({
 	'mm-edit': { key: 'F2' },
 	'mm-delete': { key: 'Delete' },
 	'mm-break': { shift: true, key: 'Enter' },
+	// job 610: a selected project plan, or one of its bars or milestones
+	'plan-bar': { key: 'B' },
+	'plan-milestone': { key: 'M' },
+	'plan-place': { key: 'Enter' },
+	'plan-step': { key: 'ArrowsH' },
+	'plan-step-end': { shift: true, key: 'ArrowsH' },
+	'plan-next': { key: 'Tab' },
+	'plan-previous': { shift: true, key: 'Tab' },
+	// job 610: a selected chronology, or one of its events or periods
+	'chrono-event': { key: 'E' },
+	'chrono-period': { key: 'R' },
+	'chrono-step': { key: 'ArrowsH' },
+	'chrono-step-end': { shift: true, key: 'ArrowsH' },
+	'chrono-next': { key: 'Tab' },
+	'chrono-previous': { shift: true, key: 'Tab' },
 	// job 271: search on the board
 	search: { mod: true, key: 'F' },
+	// job 532: the gallery of diagrams ("Insert")
+	insert: { key: 'Z' },
 	'hold-space': { key: 'Space' },
 	'hold-shift': { key: 'Shift' },
 	'hold-mod': { key: 'Mod' },
@@ -106,6 +126,9 @@ const KEYS = Object.freeze({
 
 /** The WAI-ARIA names of the four arrow keys, in the order of the hint ←↑→↓. */
 const ARROW_KEYS = Object.freeze(['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'])
+
+/** (Job 610) The two of the hint ←→. */
+const ARROW_KEYS_H = Object.freeze(['ArrowLeft', 'ArrowRight'])
 
 /** Every name the formatter knows: the table above, then the tool ids of TOOLS. */
 export const SHORTCUT_NAMES = Object.freeze([...Object.keys(KEYS), ...TOOLS.map((x) => x.id)])
@@ -133,6 +156,7 @@ function keyHint(key, apple) {
 	case 'Enter': return apple ? '↩' : 'Enter'
 	case 'Escape': return 'Esc'
 	case 'Arrows': return '←↑→↓'
+	case 'ArrowsH': return '←→'
 	case 'Space': return t('knorke', 'Space')
 	case 'Shift': return apple ? '⇧' : t('knorke', 'Shift')
 	case 'Mod': return apple ? '⌘' : t('knorke', 'Ctrl')
@@ -175,7 +199,7 @@ export function shortcut(name, apple) {
 		? (k.mod ? '⌘' : '') + (k.alt ? '⌥' : '') + (k.shift ? '⇧' : '') + key
 		: [k.mod ? t('knorke', 'Ctrl') : null, k.alt ? 'Alt' : null, k.shift ? t('knorke', 'Shift') : null, key].filter((x) => x !== null).join('+')
 	const mods = [k.mod ? (apple ? 'Meta' : 'Control') : null, k.alt ? 'Alt' : null, k.shift ? 'Shift' : null].filter((x) => x !== null)
-	const keys = k.key === 'Arrows' ? ARROW_KEYS : [keyAria(k, apple)]
+	const keys = k.key === 'Arrows' ? ARROW_KEYS : k.key === 'ArrowsH' ? ARROW_KEYS_H : [keyAria(k, apple)]
 	const aria = keys.map((x) => [...mods, x].join('+')).join(' ')
 	return { hint, aria }
 }

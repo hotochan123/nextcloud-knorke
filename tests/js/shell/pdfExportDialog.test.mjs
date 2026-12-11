@@ -67,7 +67,7 @@ test('job 207 the board view: ui.onExportPdf opens the dialog, Save runs exportV
 	// job 217: the dialog is part of the lazy vector part: it opens once loaded; failing, the canvas gets the focus
 	assert.match(view, /const PdfExportDialog = partComponent\('pdfDialog'\)/)
 	const open = view.match(/async function openPdfDialog\(x\) \{[\s\S]*?\n\}/)?.[0] ?? ''
-	assert.match(open, /if \(!x \|\| \(x\.scope !== 'board' && x\.scope !== 'selection'\)\) \{\s+pdfExport\.value = null\s+return\s+\}/)
+	assert.match(open, /if \(!x \|\| \(x\.scope !== 'board' && x\.scope !== 'selection' && !Array\.isArray\(x\.scope\)\)\) \{\s+pdfExport\.value = null\s+return\s+\}/)
 	assert.match(open, /if \(await loadPart\('pdfDialog'\)\) \{\s+pdfExport\.value = x\s+\} else \{\s+nextTick\(\(\) => focusCanvasHost\(\)\)/)
 	assert.match(view, /function savePdf\(page\) \{[\s\S]*?pdfExport\.value = null[\s\S]*?focusCanvasHost\(\)[\s\S]*?session\.value\?\.exportVector\(x\.scope, 'pdf', \{ page \}\)/)
 	assert.match(view, /function closePdfExport\(\) \{\s+pdfExport\.value = null\s+nextTick\(\(\) => focusCanvasHost\(\)\)/)

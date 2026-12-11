@@ -67,12 +67,13 @@ import { restoreCalls, SWITCHING, CREATING } from '../lib/switches.mjs'
  * cap was 112; with factory job 271 (E99, one board) a full run needs 113,
  * so the cap was 120; factory job 274 (E100, one board) makes it 114, still
  * within it; with factory job 360 (E106, one board) a full run needs 121,
- * so the cap is 128; factory job 361 (E107, one board) makes it 122, still
- * within it
+ * so the cap was 128; factory job 361 (E107, one board) makes it 122, still
+ * within it; with factory job 530 (E114, one board) a full run needs 129, so
+ * the cap is 136
  * (dev/e2e/stage2.test.mjs pins it,
  * ENTWICKLUNG §5.2 describes it).
  */
-export const MAX_BOARDS_PER_RUN = 128
+export const MAX_BOARDS_PER_RUN = 136
 
 export class World {
 	constructor(browser) {

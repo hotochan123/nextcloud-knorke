@@ -64,7 +64,8 @@ import { isFlatNote } from '../model/flatNote.js'
 import { snapResize } from '../model/snap.js'
 import { mapBoxes, resizeFrame, rotateFrame, rotationOffset, selectionFrame } from '../model/transform.js'
 import { TRANSFORM_LIVE_MAX } from '../model/tokens.js'
-import { isTlShape, snapEdges } from '../model/timeline.js'
+import { TL_UNIT_W, isTlShape, snapEdges } from '../model/timeline.js'
+import { lineAtOrBefore, snapDayEdges } from '../model/planEdit.js'
 import { timelineAt } from '../model/timelineFrame.js'
 import { isChrono, snapEdges as chronoEdges } from '../model/chronoFrame.js'
 import { topLevel } from './Selection.js'
@@ -131,6 +132,26 @@ function sameBox(a, b) {
 function axisX0(model, a) {
 	const id = timelineAt(model, a.x + a.w / 2, a.y + a.h / 2)
 	return id === null ? null : model.abs(id).x + laneHeadW(model.get(id), model.abs(id).w)
+}
+
+/**
+ * @param {object} model SceneModel
+ * @param {{x:number, y:number, w:number, h:number}} a an item's absolute box
+ * @return {number|null} (job 539) the right end of the axis of the timeline whose rows hold its centre, null for none
+ */
+function axisEnd(model, a) {
+	const id = timelineAt(model, a.x + a.w / 2, a.y + a.h / 2)
+	return id === null ? null : model.abs(id).x + model.abs(id).w
+}
+
+/**
+ * @param {object} model SceneModel
+ * @param {{x:number, y:number, w:number, h:number}} a an item's absolute box
+ * @return {object|null} (job 526) the data.tl of the timeline whose rows hold its centre, null for none
+ */
+function axisTl(model, a) {
+	const id = timelineAt(model, a.x + a.w / 2, a.y + a.h / 2)
+	return id === null ? null : model.get(id).data.tl
 }
 
 export class TransformController {
@@ -229,6 +250,10 @@ export class TransformController {
 				item: hasLanes(it) ? { ...it } : null,
 				// (job 291) a bar over the rows of a timeline: the x0 of its axis (its edges snap to the units)
 				tl: !multi && it.data?.kind === 'tlBar' && isTlShape(it) && !a.r ? axisX0(m, a) : null,
+				// (job 526) and that axis' data.tl (Alt snaps its edges to days)
+				tlData: !multi && it.data?.kind === 'tlBar' && isTlShape(it) && !a.r ? axisTl(m, a) : null,
+				// (job 539) and the end of that axis (its edges stay between the plan's start and end)
+				tlEnd: !multi && it.data?.kind === 'tlBar' && isTlShape(it) && !a.r ? axisEnd(m, a) : null,
 				// (job 509) a chronology keeps its height; a period of one snaps its ends to dates
 				chrono: !multi && isChrono(it),
 				chItem: !multi && it.data?.kind === 'chPeriod' && !a.r ? it : null,
@@ -328,7 +353,8 @@ export class TransformController {
 				min = kMin * Math.min(f0.w, f0.h)
 				max = kMax * Math.max(f0.w, f0.h)
 			}
-			const opts = { keepRatio, centered: !!alt, min, max }
+			// (job 526) a bar of a plan: Alt snaps its edges to days, it never resizes about its centre
+			const opts = { keepRatio, centered: !!alt && one.tl === null, min, max }
 			// (job 199) a frame with lanes: the lane that changes keeps LANE_MIN_H, the head room beside it
 			if (one.lanes) {
 				opts.minW = Math.max(LANE_FRAME_MIN_W, minColFrameW(one.item, LEFT_ANCHORS.has(s.anchor) ? 'left' : 'right'))
@@ -342,8 +368,21 @@ export class TransformController {
 				const left = LEFT_ANCHORS.has(s.anchor)
 				const right = RIGHT_ANCHORS.has(s.anchor)
 				if (left || right) {
-					const e = snapEdges(f1, { left: left || (!!alt && right), right: right || (!!alt && left) }, one.tl)
-					f1 = { ...f1, x: e.x, w: e.w }
+					const e = alt && one.tlData !== null
+						? snapDayEdges(one.tlData, f1, { left, right }, one.tl)
+						: snapEdges(f1, { left, right }, one.tl)
+					// (job 539) its edges stay between the plan's start and its end (on the last line before it)
+					if (one.tlEnd !== null) {
+						const days = alt && one.tlData !== null
+						const l = left ? Math.max(one.tl, e.x) : e.x
+						const r = right ? Math.min(lineAtOrBefore(one.tlData, one.tl, one.tlEnd, days), e.x + e.w) : e.x + e.w
+						if (r - l >= Math.min(e.w, days ? 1 : TL_UNIT_W) - 0.01) {
+							e.x = l
+							e.w = r - l
+						}
+					}
+					// (job 526) its side handles change only its dates: height and y stay
+					f1 = s.anchor === 'l' || s.anchor === 'r' ? { ...f1, x: e.x, w: e.w, y: f0.y, h: f0.h } : { ...f1, x: e.x, w: e.w }
 					guides = guides.filter((g) => g.axis !== 'x')
 				}
 			}

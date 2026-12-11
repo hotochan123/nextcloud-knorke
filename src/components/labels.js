@@ -18,7 +18,8 @@
  * frameKindLabel what the frame tool creates.
  */
 import { CONNECTOR_STROKE, LIGHT, PALETTE, STRONG_COLORED, TABLE_HEADER_FILL, nearestColor, shownColor } from '../model/tokens.js'
-import { t } from '../util/l10n.js'
+import { inputDay } from '../model/timeFormat.js'
+import { language, t } from '../util/l10n.js'
 
 /**
  * @param {string} kind shape kind
@@ -129,7 +130,7 @@ export function frameKindLabel(kind) {
 	case 'frame': return t('knorke', 'Frame')
 	case 'lanes': return t('knorke', 'Swimlanes')
 	// job 291
-	case 'timeline': return t('knorke', 'Timeline')
+	case 'timeline': return t('knorke', 'Project plan')
 	// job 509
 	case 'chrono': return t('knorke', 'Chronology')
 	default: return String(kind)
@@ -383,8 +384,72 @@ export function tlUnitLabel(unit) {
 	case 'day': return t('knorke', 'Day')
 	case 'week': return t('knorke', 'Week')
 	case 'month': return t('knorke', 'Month')
+	// job 524: a project plan's unit
+	case 'quarter': return t('knorke', 'Quarter')
 	// job 509: a chronology's unit
 	case 'year': return t('knorke', 'Year')
 	default: return String(unit)
 	}
+}
+
+/**
+ * (Job 592) The date fields of a selected event or period of a chronology.
+ * A period's are "Start" and "End", apart from the line's "From" and "To".
+ * Those two words exist as buttons already ("Start" a timer, "End" a
+ * session: verbs in other languages), and Nextcloud's l10n has no context,
+ * so the source texts carry a note in brackets that is cut off where no
+ * translation replaced it.
+ *
+ * @param {string} f at, from or to
+ * @return {string} label
+ */
+export function chFieldLabel(f) {
+	if (f === 'at') return t('knorke', 'Date')
+	return (f === 'from' ? t('knorke', 'Start (of a period)') : t('knorke', 'End (of a period)')).replace(/ \([^)]*\)$/, '')
+}
+
+/**
+ * (Job 602) The name of a typed field of a project plan, one for the context
+ * bar and the table view (the check of its value: model/planFields.js).
+ *
+ * @param {string} field start, end, duration, progress or date (a milestone's)
+ * @return {string} label
+ */
+export function planFieldLabel(field) {
+	switch (field) {
+	case 'start': return t('knorke', 'Start date')
+	case 'end': return t('knorke', 'End date')
+	case 'duration': return t('knorke', 'Duration')
+	case 'progress': return t('knorke', 'Progress')
+	default: return t('knorke', 'Date')
+	}
+}
+
+/**
+ * (Job 602) The unit of a bar's duration, plural.
+ *
+ * @param {string} unit day, week, month or quarter
+ * @return {string} label
+ */
+export function planUnitPlural(unit) {
+	switch (unit) {
+	case 'day': return t('knorke', 'days')
+	case 'month': return t('knorke', 'months')
+	case 'quarter': return t('knorke', 'quarters')
+	default: return t('knorke', 'weeks')
+	}
+}
+
+/**
+ * (Job 602) What a field of a project plan says about a value
+ * model/planFields.js checkPlanField refused; a date with an example as the
+ * field shows one (timeFormat.js inputDay) and as it is typed.
+ *
+ * @param {string} field start, end, duration, progress or date
+ * @return {string} the notice
+ */
+export function planFieldNotice(field) {
+	if (field === 'duration') return t('knorke', 'Type a whole number from 1.')
+	if (field === 'progress') return t('knorke', 'Type a whole number from 0 to 100.')
+	return t('knorke', 'Not a date. Type e.g. {example}.', { example: inputDay('2026-11-30', language()) + ', 30.11.2026' })
 }

@@ -59,6 +59,16 @@ export const ANCHOR_GRID = 10000
 export const POINT_GRID = 100
 /** Length of the straight stub an elbow route leaves a box with (§6.2). */
 export const ELBOW_STUB = 20
+/** (Job 591) Stub of an elbow route that leaves to the right of a box with a label beside it (option `beside`). */
+export const LABEL_STUB = 5
+/** (Job 591) The shortest stub into the end when the label beside the start reaches up to it. */
+const LABEL_END_MIN = 3
+/** (Job 619) Further rounds of elbowPlan for a route with `labels`. */
+const LABEL_PASSES = 4
+/** (Job 619) Most boxes (items and labels) of a search that keeps out of labels. */
+const LABEL_MAX = 16
+/** (Job 619) How much longer than the route without them a route may get to keep out of labels. */
+export const LABEL_DETOUR = 160
 /** Limit of |x|, |y| of a free end (server NUM_ABS_MAX). */
 const NUM_ABS_MAX = 1e7
 /** A docking point further inside its axis-aligned box than this lengthens the stub. */
@@ -538,6 +548,14 @@ function stubLengths(a, b, stub) {
 }
 
 /**
+ * @param {unknown} r a value
+ * @return {boolean} a rectangle [x0, y0, x1, y1] of finite numbers
+ */
+function isRect(r) {
+	return Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)
+}
+
+/**
  * @param {number[]} r obstacle [x0, y0, x1, y1]
  * @param {{x:number, y:number}} p point
  * @return {boolean} p strictly inside
@@ -617,7 +635,8 @@ function addOnce(out, v) {
  *
  * @param {ResolvedEnd} a resolved start
  * @param {ResolvedEnd} b resolved end
- * @param {{stub?: number, obstacles?: (Obstacles|null)}} [opts] stub length, other items
+ * @param {{stub?: number, obstacles?: (Obstacles|null), beside?: (Rect|null)}} [opts] stub length, other items,
+ *   (job 591) the label right of the start box (baseRoute)
  * @return {number[]} flat absolute points from a to b (orthogonal, simplified)
  */
 export function elbowRoute(a, b, opts = {}) {
@@ -631,12 +650,35 @@ export function elbowRoute(a, b, opts = {}) {
  * @param {ResolvedEnd} a resolved start
  * @param {ResolvedEnd} b resolved end
  * @param {number} stub stub length
- * @return {{full:number[], s0:{x:number,y:number}, s1:{x:number,y:number}, boxA:(Rect|null), boxB:(Rect|null), blockers:Rect[]}}
+ * @param {Rect|null} [beside] (job 591) the label right of the start box: the route keeps out of it; a start
+ *   that leaves to the right has a stub of at most LABEL_STUB (the route turns before the label), an end
+ *   entered from the left a stub that ends right of the label (at least LABEL_END_MIN)
+ * @param {Rect|null} [besideEnd] (job 619) the label right of the end box: an end entered from the right has a
+ *   stub of at most LABEL_STUB
+ * @param {Rect[]} [labels] (job 619) the other labels: an end on the left side of its box has a stub that
+ *   ends right of the nearest label level with it (at least LABEL_END_MIN)
+ * @return {{full:number[], s0:{x:number,y:number}, s1:{x:number,y:number}, boxA:(Rect|null), boxB:(Rect|null), blockers:Rect[], beside:(Rect|null)}}
  *   full: a, s0, …, s1, b; boxA/boxB: axis-aligned end boxes; blockers: the
- *   end boxes widened by stub/2 that contain no stub point
+ *   end boxes widened by stub/2 that contain no stub point (and `beside`)
  */
-function baseRoute(a, b, stub) {
-	const [la, lb] = stubLengths(a, b, stub)
+function baseRoute(a, b, stub, beside = null, besideEnd = null, labels = []) {
+	let [la, lb] = stubLengths(a, b, stub)
+	const short = beside !== null && a.nx > 0 && la > LABEL_STUB
+	if (short) la = LABEL_STUB
+	const shortEnd = besideEnd !== null && b.nx > 0 && lb > LABEL_STUB
+	if (shortEnd) lb = LABEL_STUB
+	if (beside !== null && b.nx < 0 && beside[2] <= b.x && beside[2] > b.x - lb) lb = Math.max(LABEL_END_MIN, b.x - beside[2])
+	// (job 619) a label that ends just left of an end on the left side of its box: the stub stops right of it
+	const before = (p, l) => {
+		let out = l
+		if (!(p.nx < 0)) return out
+		for (const r of labels) {
+			if (r[2] <= p.x && r[2] > p.x - l && r[1] < p.y && r[3] > p.y) out = Math.min(out, Math.max(LABEL_END_MIN, p.x - r[2]))
+		}
+		return out
+	}
+	la = before(a, la)
+	lb = before(b, lb)
 	const s0 = stubOf(a, la)
 	const s1 = stubOf(b, lb)
 	const boxA = isMap(a.box) ? aabbOf(a.box) : null
@@ -645,10 +687,13 @@ function baseRoute(a, b, stub) {
 	const obstacles = []
 	for (const bx of [boxA, boxB]) {
 		if (!bx) continue
-		const o = [bx[0] - m, bx[1] - m, bx[2] + m, bx[3] + m]
+		// the start box under a short stub stays a blocker: widened by half that stub
+		const w = short && bx === boxA ? la / 2 : shortEnd && bx === boxB ? lb / 2 : m
+		const o = [bx[0] - w, bx[1] - w, bx[2] + w, bx[3] + w]
 		if (inside(o, s0) || inside(o, s1)) continue
 		if (!obstacles.some((x) => x[0] === o[0] && x[1] === o[1] && x[2] === o[2] && x[3] === o[3])) obstacles.push(o)
 	}
+	if (beside !== null && !inside(beside, s0) && !inside(beside, s1)) obstacles.push(beside)
 	const xs = []
 	const ys = []
 	addOnce(xs, (s0.x + s1.x) / 2)
@@ -667,6 +712,12 @@ function baseRoute(a, b, stub) {
 		if (boxB[2] < boxA[0]) addOnce(xs, (boxB[2] + boxA[0]) / 2)
 		if (boxA[3] < boxB[1]) addOnce(ys, (boxA[3] + boxB[1]) / 2)
 		if (boxB[3] < boxA[1]) addOnce(ys, (boxB[3] + boxA[1]) / 2)
+	}
+	if (beside !== null) {
+		// under the label first, then over it, then right of it
+		addOnce(ys, beside[3])
+		addOnce(ys, beside[1])
+		addOnce(xs, beside[2])
 	}
 	const cands = [[]]
 	cands.push([xs[0], s0.y, xs[0], s1.y], [s0.x, ys[0], s1.x, ys[0]])
@@ -708,7 +759,7 @@ function baseRoute(a, b, stub) {
 	}
 	const pick = bestFree ?? best
 	const full = pick ? pick.full : [a.x, a.y, s0.x, s0.y, s1.x, s0.y, s1.x, s1.y, b.x, b.y]
-	return { full, s0, s1, boxA, boxB, blockers: obstacles }
+	return { full, s0, s1, boxA, boxB, blockers: obstacles, beside }
 }
 
 /**
@@ -726,19 +777,41 @@ function baseRoute(a, b, stub) {
  *
  * @param {ResolvedEnd} a resolved start
  * @param {ResolvedEnd} b resolved end
- * @param {{stub?: number, obstacles?: (Obstacles|null)}} [opts] stub length, other items
- * @return {{points:number[], watch:(Rect|null)}} simplified points; watch:
+ * (Job 619) With `labels` (texts, each a rectangle already widened by its
+ * clearance) the route keeps out of those too: the labels an inner segment
+ * crosses join the blockers as they are (no widening; the route may run
+ * along their edges), with up to LABEL_PASSES further rounds and at most
+ * LABEL_MAX boxes. A label that contains a stub point never counts. A route
+ * that got more than LABEL_DETOUR longer than the one without the labels
+ * gives way to that one (it runs through a label then). `reach` is the bounds of every route
+ * tried: a label that does not touch it cannot change the route.
+ *
+ * @param {ResolvedEnd} a resolved start
+ * @param {ResolvedEnd} b resolved end
+ * @param {{stub?: number, obstacles?: (Obstacles|null), beside?: (Rect|null), besideEnd?: (Rect|null), labels?: (Rect[]|null)}} [opts]
+ *   stub length, other items, (job 591) the label right of the start box (baseRoute), (job 619) the label right
+ *   of the end box and every label to keep out of
+ * @return {{points:number[], watch:(Rect|null), reach:(Rect|null)}} simplified points; watch:
  *   null without obstacles, else the bounds of every rectangle the route
- *   asked the query about (an item outside it cannot change the route)
+ *   asked the query about (an item outside it cannot change the route); reach: null without labels
  */
-export function elbowPlan(a, b, { stub = ELBOW_STUB, obstacles = null } = {}) {
-	const base = baseRoute(a, b, stub)
-	if (obstacles === null || obstacles === undefined) {
-		return { points: simplify(base.full), watch: null }
+export function elbowPlan(a, b, { stub = ELBOW_STUB, obstacles = null, beside = null, besideEnd = null, labels = null } = {}) {
+	const own = isRect(beside) ? beside : null
+	const ownEnd = isRect(besideEnd) ? besideEnd : null
+	const same = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2] && p[3] === q[3]
+	const all = []
+	for (const r of [...(Array.isArray(labels) ? labels : []), ...(ownEnd ? [ownEnd] : [])]) {
+		if (isRect(r) && !(own && same(r, own)) && !all.some((q) => same(q, r))) all.push(r)
+	}
+	const base = baseRoute(a, b, stub, own, ownEnd, all)
+	const texts = all.filter((r) => !inside(r, base.s0) && !inside(r, base.s1))
+	const none = obstacles === null || obstacles === undefined
+	if (none && texts.length === 0) {
+		return { points: simplify(base.full), watch: null, reach: all.length > 0 ? boundsOfPoints(base.full) : null }
 	}
 	const m = stub / 2
 	const watch = [Infinity, Infinity, -Infinity, -Infinity]
-	const ask = (x0, y0, x1, y1) => {
+	const ask = none ? () => [] : (x0, y0, x1, y1) => {
 		watch[0] = Math.min(watch[0], x0)
 		watch[1] = Math.min(watch[1], y0)
 		watch[2] = Math.max(watch[2], x1)
@@ -748,19 +821,66 @@ export function elbowPlan(a, b, { stub = ELBOW_STUB, obstacles = null } = {}) {
 			: obstacles.filter((r) => Array.isArray(r) && r[0] <= x1 && r[2] >= x0 && r[1] <= y1 && r[3] >= y0)
 		return Array.isArray(got) ? got.filter((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) : []
 	}
-	let full = base.full
-	const chosen = new Map()
-	for (let pass = 0; pass < PASS_MAX; pass++) {
-		const fresh = crossedItems(full, ask, base, m, chosen)
-		if (fresh.size === 0) break
-		if (!addWalls(fresh, ask, base, m, chosen)) break
-		for (const [k, r] of fresh) chosen.set(k, r)
-		const keys = [...chosen.keys()].sort()
-		const found = gridRoute(a, b, base, stub, keys.map((k) => chosen.get(k)))
-		if (!found) break
-		full = found
+	const reach = boundsOfPoints(base.full)
+	/**
+	 * @param {Rect[]} avoid the labels to keep out of
+	 * @return {{full: number[], labelled: boolean}} the route; labelled: a label changed it
+	 */
+	const search = (avoid) => {
+		let full = base.full
+		const chosen = new Map()
+		const kept = []
+		for (let pass = 0; pass < PASS_MAX + (avoid.length > 0 ? LABEL_PASSES : 0); pass++) {
+			const fresh = crossedItems(full, ask, base, m, chosen)
+			const hit = avoid.filter((r) => !kept.includes(r) && crossesPath(full, r))
+			if (fresh.size === 0 && hit.length === 0) break
+			if (!addWalls(fresh, ask, base, m, chosen)) break
+			// a search among labels stays small: beyond LABEL_MAX boxes the route stays (the label gets its ground)
+			if (kept.length + hit.length > 0 && chosen.size + fresh.size + kept.length + hit.length > LABEL_MAX) break
+			for (const [k, r] of fresh) chosen.set(k, r)
+			kept.push(...hit)
+			const keys = [...chosen.keys()].sort()
+			const found = gridRoute(a, b, base, stub, keys.map((k) => chosen.get(k)), kept)
+			if (!found) break
+			full = found
+			const fb = boundsOfPoints(full)
+			reach[0] = Math.min(reach[0], fb[0])
+			reach[1] = Math.min(reach[1], fb[1])
+			reach[2] = Math.max(reach[2], fb[2])
+			reach[3] = Math.max(reach[3], fb[3])
+		}
+		return { full, labelled: kept.length > 0 }
 	}
-	return { points: simplify(full), watch: Number.isFinite(watch[0]) ? watch : null }
+	let { full, labelled } = search(texts)
+	if (labelled) {
+		// no long way round for a text: beyond LABEL_DETOUR more than the route without the labels, that one stays
+		const plain = search([]).full
+		if (lengthOf(full) > lengthOf(plain) + LABEL_DETOUR) full = plain
+	}
+	return { points: simplify(full), watch: Number.isFinite(watch[0]) ? watch : null, reach: all.length > 0 ? reach : null }
+}
+
+/**
+ * @param {number[]} pts flat orthogonal points
+ * @return {number} the length of the line
+ */
+function lengthOf(pts) {
+	let n = 0
+	for (let i = 0; i + 3 < pts.length; i += 2) n += Math.abs(pts[i + 2] - pts[i]) + Math.abs(pts[i + 3] - pts[i + 1])
+	return n
+}
+
+/**
+ * @param {number[]} full flat points a, s0, …, s1, b
+ * @param {Rect} r a rectangle
+ * @return {boolean} an inner segment (s0 to s1) crosses the open rectangle
+ */
+function crossesPath(full, r) {
+	for (let i = 2; i + 5 < full.length; i += 2) {
+		if (full[i] === full[i + 2] && full[i + 1] === full[i + 3]) continue
+		if (crosses(full[i], full[i + 1], full[i + 2], full[i + 3], r)) return true
+	}
+	return false
 }
 
 /**
@@ -898,18 +1018,27 @@ function gridLines(vals) {
  * @param {{s0:{x:number,y:number}, s1:{x:number,y:number}, boxA:(Rect|null), boxB:(Rect|null), blockers:Rect[]}} base
  * @param {number} stub stub length
  * @param {Rect[]} extra the other items' boxes (sorted)
+ * @param {Rect[]} [texts] (job 619) labels: blockers as they are, with a line along each edge
  * @return {number[]|null} flat points a, s0, …, s1, b, or null without a way
  */
-function gridRoute(a, b, base, stub, extra) {
+function gridRoute(a, b, base, stub, extra, texts = []) {
 	const { s0, s1 } = base
 	const m = stub / 2
 	const boxes = [base.boxA, base.boxB, ...extra].filter((r) => r)
-	const blockers = [...base.blockers, ...extra.map((r) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m])]
+	const blockers = [...base.blockers, ...extra.map((r) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m]), ...texts]
 	const xv = [s0.x, s1.x]
 	const yv = [s0.y, s1.y]
 	for (const r of boxes) {
 		xv.push(r[0] - stub, r[2] + stub)
 		yv.push(r[1] - stub, r[3] + stub)
+	}
+	if (base.beside) {
+		xv.push(base.beside[2])
+		yv.push(base.beside[1], base.beside[3])
+	}
+	for (const r of texts) {
+		xv.push(r[0], r[2])
+		yv.push(r[1], r[3])
 	}
 	for (const p of boxes) {
 		for (const q of boxes) {
@@ -1150,7 +1279,9 @@ function capAngle(x, y, pts) {
  * @param {RouteEnd} a start
  * @param {RouteEnd} b end
  * @param {unknown} route data.route
- * @param {{stub?: number, obstacles?: (Obstacles|null)}} [opts] elbow stub length (ELBOW_STUB), other items
+ * @param {{stub?: number, obstacles?: (Obstacles|null), beside?: (Rect|null), besideEnd?: (Rect|null), labels?: (Rect[]|null)}} [opts]
+ *   elbow stub length (ELBOW_STUB), other items, (job 591) the label right of the start box, which an elbow route
+ *   keeps out of (baseRoute), (job 619) the label right of the end box and every label to keep out of (elbowPlan)
  * @return {ConnGeom|null} null while an end has neither box nor point
  *   (unknown target, the connector is not drawn yet)
  */
@@ -1166,11 +1297,13 @@ export function routeConnector(a, b, route, opts = {}) {
 	let points
 	let hitPts
 	let watch = null
+	let reach = null
 	if (route === 'elbow') {
 		const plan = elbowPlan(pa, pb, opts)
 		points = plan.points
 		hitPts = points
 		watch = plan.watch
+		reach = plan.reach
 	} else if (route === 'curved') {
 		const d = curveHandle(Math.hypot(pb.x - pa.x, pb.y - pa.y))
 		kind = 'bezier'
@@ -1193,6 +1326,8 @@ export function routeConnector(a, b, route, opts = {}) {
 		labelAt: midpoint(hitPts),
 	}
 	if (watch !== null) geom.watch = watch
+	// (job 619) routed with `labels`: a label that does not touch it cannot change the route
+	if (reach !== null) geom.reach = reach
 	return geom
 }
 

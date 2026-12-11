@@ -900,6 +900,53 @@ export function textRect(n) {
 }
 
 /**
+ * Job 520: where the "⋮" button of a node goes: the first of these places,
+ * the circle (radius r) gap away from the node's box, that lies at least
+ * 2 r from every point of avoid (the "+" buttons of the focus), touches no
+ * fold dot and (round 3) lies clearly nearer the node than any other: every
+ * other node's box and every badge at least r / 3 further away than its
+ * box. Org
+ * layout left, right, below, above the card; the root above, below;
+ * any other node beside its outer edge at its middle, beside its
+ * inner edge (towards its parent) at its middle, at its top and at its top
+ * edge, above, below. Null when none fits.
+ *
+ * @param {ReturnType<typeof mindmapLayout>} layout layout
+ * @param {string} key the node
+ * @param {number} r radius (world units)
+ * @param {number} gap distance of the circle from the node's box (world units)
+ * @param {Array<{x: number, y: number}>} [avoid] centres to keep 2 r away from, relative to the layout's corner
+ * @return {{x: number, y: number}|null} the centre, relative to the layout's corner
+ */
+export function spotPlace(layout, key, r, gap, avoid = []) {
+	const n = layout?.byKey?.get(key)
+	if (!n) return null
+	const cx = n.x + n.w / 2
+	const cy = n.y + n.h / 2
+	const d = r + gap
+	const left = { x: n.x - d, y: cy }
+	const right = { x: n.x + n.w + d, y: cy }
+	const above = { x: cx, y: n.y - d }
+	const below = { x: cx, y: n.y + n.h + d }
+	let list
+	if (layout.layout === 'org') list = [left, right, below, above]
+	else if (n.parent === null) list = [above, below]
+	else {
+		const [inner, outer] = n.side < 0 ? [right, left] : [left, right]
+		list = [outer, inner, { x: inner.x, y: n.y + r }, { x: inner.x, y: n.y }, above, below]
+	}
+	const boxes = []
+	const dots = []
+	for (const m of layout.nodes) {
+		if (m.badge) boxes.push(m.badge)
+		if (m.dot) dots.push(m.dot)
+		if (m.key !== key) boxes.push(m)
+	}
+	const dist = (q, b) => Math.hypot(q.x - Math.max(b.x, Math.min(q.x, b.x + b.w)), q.y - Math.max(b.y, Math.min(q.y, b.y + b.h)))
+	return list.find((q) => boxes.every((b) => dist(q, b) >= dist(q, n) + r / 3) && dots.every((o) => Math.hypot(q.x - o.x, q.y - o.y) >= r + MM_DOT_R) && avoid.every((a) => Math.hypot(q.x - a.x, q.y - a.y) >= 2 * r - 1e-6)) ?? null
+}
+
+/**
  * Job 266: moves a "+" button off the text of every node and off every
  * badge of a layout: while a circle of radius r at (x, y) touches one, it
  * steps MM_PLUS_STEP along (dx, dy), at most MM_PLUS_STEPS times.

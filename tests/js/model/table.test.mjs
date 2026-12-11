@@ -34,7 +34,7 @@ import { readFileSync } from 'node:fs'
 import {
 	CELL_RE, COL_KEY_RE, TABLE_COL_W, TABLE_MAX_COLS, TABLE_MAX_ROWS, TABLE_ROW_MIN, applyTablePatch, cellAtLayout, cellBox, cellOfPath, cellPath,
 	checkTable, csvField, csvFileName, csvSeparator, deleteCol, deleteRow, estimateCellHeight, firstCell, insertCol, insertRow, newKey,
-	newTableData, orderedCols, orderedRows, setCellText, setColWidth, stepCell, tableBytes, tableCsv, tableLayout, withSize,
+	moveTableCol, moveTableRow, newTableData, orderedCols, orderedRows, setCellText, setColWidth, stepCell, tableBytes, tableCsv, tableLayout, withSize,
 	TABLE_CELL_MAX, TABLE_PATCH_PATHS, clipGrid, hasHtmlTable, neighbourCell, pasteCells, splitGrid,
 } from '../../../src/model/table.js'
 import { isPatchPath } from '../../../src/model/paths.js'
@@ -546,5 +546,61 @@ describe('job 185 AK1: pasteCells adds columns', () => {
 		const back = applyAll(after, r.inverse, 'inverse 21 × 51')
 		assert.deepEqual(back.data, it.data)
 		assert.deepEqual([back.w, back.h], [480, 108])
+	})
+})
+
+describe('job 522 AK1: moveTableRow / moveTableCol', () => {
+	const RK = ['r00000001', 'r00000002', 'r00000003', 'r00000004']
+	const CK = ['c00000001', 'c00000002', 'c00000003']
+	const item = () => ({
+		id: 'T', t: 'table',
+		data: {
+			cols: Object.fromEntries(CK.map((k, i) => [k, { o: 'i' + i, w: 100 + i }])),
+			rows: Object.fromEntries(RK.map((k, i) => [k, { o: 'i' + i }])),
+			cells: {},
+		},
+	})
+	const rowsAfter = (it, r) => orderedRows(applyTablePatch(it, r.p).data).map((x) => x.key)
+	const colsAfter = (it, r) => orderedCols(applyTablePatch(it, r.p).data).map((x) => x.key)
+
+	test('rows: forward, back, to the top, to the end, clamped; one path; the inverse restores', () => {
+		const it = item()
+		const cases = [
+			[RK[0], 2, [RK[1], RK[2], RK[0], RK[3]]],
+			[RK[3], 1, [RK[0], RK[3], RK[1], RK[2]]],
+			[RK[2], 0, [RK[2], RK[0], RK[1], RK[3]]],
+			[RK[0], 3, [RK[1], RK[2], RK[3], RK[0]]],
+			[RK[1], 99, [RK[0], RK[2], RK[3], RK[1]]],
+			[RK[2], -5, [RK[2], RK[0], RK[1], RK[3]]],
+		]
+		for (const [key, to, want] of cases) {
+			const r = moveTableRow(it, key, to)
+			assert.deepEqual(Object.keys(r.p), ['data.rows.' + key + '.o'])
+			assert.ok(isPatchPath(Object.keys(r.p)[0]))
+			assert.deepEqual(rowsAfter(it, r), want, key + ' → ' + to)
+			assert.ok(checkTable(applyTablePatch(it, r.p).data))
+			assert.deepEqual(applyTablePatch(applyTablePatch(it, r.p), r.inv), it, 'the inverse')
+		}
+	})
+
+	test('columns keep their width; same index and unknown key are errors', () => {
+		const it = item()
+		const r = moveTableCol(it, CK[0], 2)
+		assert.deepEqual(colsAfter(it, r), [CK[1], CK[2], CK[0]])
+		assert.equal(orderedCols(applyTablePatch(it, r.p).data).find((c) => c.key === CK[0]).w, 100)
+		assert.deepEqual(moveTableCol(it, CK[1], 1), { error: 'same' })
+		assert.deepEqual(moveTableRow(it, RK[1], 1), { error: 'same' })
+		assert.deepEqual(moveTableRow(it, 'r99999999', 0), { error: 'gone' })
+		assert.deepEqual(moveTableCol(it, CK[0], Number.NaN), { error: 'gone' })
+	})
+
+	test('two clients move two rows to the same place at once: every row stays, each once', () => {
+		const it = item()
+		const a = moveTableRow(it, RK[0], 2)
+		const b = moveTableRow(it, RK[3], 2)
+		const both = applyTablePatch(applyTablePatch(it, a.p), b.p)
+		const keys = orderedRows(both.data).map((x) => x.key)
+		assert.deepEqual([...keys].sort(), [...RK].sort())
+		assert.ok(checkTable(both.data))
 	})
 })

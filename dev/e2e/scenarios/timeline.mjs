@@ -21,7 +21,7 @@
  *       the menu binds a connector to both; dragging the bar on leaves the
  *       milestone where it is;
  *   (6) "Move row down" on the head of row 1 takes the bar along, at both;
- *   (7) "Export as CSV" downloads "E104 Zeitplan - Timeline.csv" with the
+ *   (7) "Export as CSV" downloads "E104 Zeitplan - Project plan.csv" (job 532) with the
  *       head and a line for "Design" with its start and end date.
  * Own board, no instance setting: before E09, directly after E103. Flake
  * gate: --only E104 --repeat 3.
@@ -177,7 +177,7 @@ export const E104 = {
 			await pa.mouse.click(axis.x, axis.y)
 			t.must(await until(async () => JSON.stringify(await K.selection(pa)) === JSON.stringify([F]), { timeout: 3000 }), '[S] (4) ein Klick auf die Achse wählt F')
 			await pa.locator('[data-knorke-section=timeline]').first().click({ timeout: 3000 })
-			t.must(await until(async () => (await pa.locator('input[type=date][data-knorke-tl-start]').count()) > 0, { timeout: 3000 }), '[S] (4) der Abschnitt zeigt das Startdatum')
+			t.must(await until(async () => (await pa.locator('input[data-knorke-tl-start]').count()) > 0, { timeout: 3000 }), '[S] (4) der Abschnitt zeigt das Startdatum')
 			await pa.locator('[data-knorke-action=tl-unit][data-knorke-value=day]').first().click({ timeout: 3000 })
 			t.check(await until(async () => (await sceneTl(pb, F))?.unit === 'day', { timeout: 5000 }), '[C] (4) bob sieht die Einheit day')
 			await pa.keyboard.press('Escape')
@@ -236,7 +236,7 @@ export const E104 = {
 			t.step('(7) „Export as CSV“')
 			t.must(await menuAt(pa, await rowPoint(pa, F, 2, 9)), '[S] (7) das Menü in Zeile 3')
 			const [download] = await Promise.all([pa.waitForEvent('download', { timeout: 5000 }), menuItem(pa, 'tl-csv')])
-			t.check(download.suggestedFilename() === 'E104 Zeitplan - Timeline.csv', '[C] (7) Dateiname „<Board> - Timeline.csv“', download.suggestedFilename())
+			t.check(download.suggestedFilename() === 'E104 Zeitplan - Project plan.csv', '[C] (7) Dateiname „<Board> - Project plan.csv“ (job 532)', download.suggestedFilename())
 			const chunks = []
 			for await (const c of await download.createReadStream()) chunks.push(c)
 			const text = Buffer.concat(chunks).toString('utf8').replace(/^﻿/, '')

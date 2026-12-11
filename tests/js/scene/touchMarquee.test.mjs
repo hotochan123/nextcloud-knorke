@@ -339,7 +339,7 @@ describe('AK4: other tools, modes and pointers unchanged', () => {
 	})
 
 	for (const mode of ['vote', 'view']) {
-		test(`mode ${mode}: no hold timer at the pointerdown, no ring; the finger pans; nothing selected, no intent`, () => {
+		test(`mode ${mode}: the hold draws no ring ((job 588) its timer only asks for the menu of a plan or chronology: none here); the finger pans; nothing selected, no intent`, () => {
 			setup(notes(), { scene: { mode } })
 			const vib = spyVibrate()
 			const mocked = globalThis.setTimeout
@@ -353,7 +353,7 @@ describe('AK4: other tools, modes and pointers unchanged', () => {
 			} finally {
 				globalThis.setTimeout = mocked
 			}
-			assert.deepEqual(asked, [], 'no timer opened')
+			assert.deepEqual(asked, [LONG_PRESS_MS], 'job 588: the hold timer of the menu of views')
 			mock.timers.tick(LONG_PRESS_MS)
 			assertNoRing()
 			assert.deepEqual(vib, [])

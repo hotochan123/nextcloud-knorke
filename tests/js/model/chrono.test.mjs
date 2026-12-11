@@ -11,11 +11,31 @@ import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-	CH_N_MAX, checkChrono, checkDate, chLabel, dateAt, parseChDate, refX, stackLevels, ticks, unitsOf, xOf, yearValue,
+	CH_N_MAX, checkChrono, checkDate, chInput, chLabel, dateAt, parseChDate, refX, stackLevels, ticks, unitsOf, xOf, yearValue,
 } from '../../../src/model/chrono.js'
-import { checkChronoFrame, chronoCsv, layoutOps, snapDrag } from '../../../src/model/chronoFrame.js'
+import { BOTTOM_PAD, CARD_H, CARD_W, EDGE, EV_ABOVE, EV_BELOW, checkChronoFrame, chronoCsv, layoutOps, snapDrag } from '../../../src/model/chronoFrame.js'
 
 const golden = JSON.parse(readFileSync(new URL('../../fixtures/chrono-golden.json', import.meta.url), 'utf8'))
+
+describe('design round 6: dates in the date fields as written in German', () => {
+	test('parseChDate reads D.M.YYYY; chInput (job 523) shows a full date as formatDay in German and English, as stored otherwise', () => {
+		for (const [text, date] of [['9.11.1989', '1989-11-09'], ['09.11.1989', '1989-11-09'], ['9. 11. 1989', '1989-11-09'], ['1.1.800', '0800-01-01'],
+			['31.2.2020', null], ['9.13.1989', null], ['1.1.0', null], ['1.000.000', null], ['9.11.', null], ['1.000.000 v. Chr.', '-1000000']]) {
+			assert.equal(parseChDate(text), date, text)
+		}
+		assert.equal(chInput('1989-11-09', 'de'), '9. Nov. 1989')
+		assert.equal(chInput('0800-01-01', 'de_DE'), '1. Jan. 800')
+		assert.equal(chInput('1989-11-09', 'en'), 'Nov 9, 1989')
+		assert.equal(chInput('1989-11-09', 'dee'), '1989-11-09')
+		assert.equal(chInput('1989-11-09', 'fr'), '1989-11-09', 'other languages: as stored')
+		assert.equal(chInput('1492', 'de'), '1492')
+		assert.equal(chInput('-44', 'en'), chLabel('-44', 'en'))
+		assert.equal(chInput(undefined), '')
+		for (const d of ['1989-11-09', '0800-01-01', '2026-02-28']) {
+			for (const l of ['de', 'en', 'fr']) assert.equal(parseChDate(chInput(d, l)), d, 'round trip ' + d + ' ' + l)
+		}
+	})
+})
 
 describe('job 509 AK1: chronology model', () => {
 	test('dates: the golden verdicts', () => {
@@ -98,20 +118,25 @@ const per = (id, from, to, text) => ({ id, t: 'shape', x: 0, y: 170, w: 160, h: 
 describe('job 509 AK1: chronology layout and CSV', () => {
 	test('CSV: one line per event and period, by date, byte for byte', () => {
 		const m = modelOf([frame, ev('e1', '2020-03-11', 'above', 'Pandemie'), per('p1', '2018', '2019', '=HYPERLINK("x")'), ev('e2', '-44', 'below', 'Caesar; Rom')])
-		assert.equal(chronoCsv(m, 'f', ';'), '﻿Kind;Text;Start date;End date\r\nEvent;Caesar; Rom;-44;\r\n'.replace('Caesar; Rom', '"Caesar; Rom"')
-			+ 'Period;\'=HYPERLINK(""x"");2018;2019\r\n'.replace('\'=HYPERLINK(""x"")', '"\'=HYPERLINK(""x"")"') + 'Event;Pandemie;2020-03-11;\r\n')
+		// job 528: Look and Category
+		assert.equal(chronoCsv(m, 'f', ';'), '﻿Kind;Text;Start date;End date;Look;Category\r\nEvent;Caesar; Rom;-44;;Card;\r\n'.replace('Caesar; Rom', '"Caesar; Rom"')
+			+ 'Period;\'=HYPERLINK(""x"");2018;2019;On the line;\r\n'.replace('\'=HYPERLINK(""x"")', '"\'=HYPERLINK(""x"")"') + 'Event;Pandemie;2020-03-11;;Card;\r\n')
 		assert.equal(chronoCsv(m, 'e1'), null)
 	})
 
-	test('layout: dates stay, x follows; an event past the right end grows the line to whole units', () => {
+	test('layout: dates stay, x follows; an event past the right end grows the line to whole units (job 547: its card too)', () => {
 		const m = modelOf([frame, ev('e1', '2020', 'above', ''), ev('e2', '2040', 'below', '')])
 		const r = layoutOps(m, 'f', { today: '2026-11-23' })
 		const byId = new Map(r.ops.map((o) => [o.id, o.p]))
-		assert.equal(byId.get('e1').x, 320 - 80)
-		assert.equal(byId.get('e1').y, 180 - 120)
+		// job 528: cards of CARD_W; (job 545) the card below at 60 fits the 360 of the frame, it does not grow
+		assert.equal(byId.get('e1').x, 320 - CARD_W / 2)
+		assert.ok(2 * (EV_BELOW + CARD_H + BOTTOM_PAD) <= 360)
+		assert.equal(byId.get('f').h, undefined)
+		assert.equal(byId.get('e1').y, 180 - EV_ABOVE - CARD_H)
 		assert.equal(byId.get('e2').y, 180)
-		assert.equal(byId.get('f').w, Math.ceil((24 * 80 + 8) / 80) * 80)
-		assert.equal(r.w, 2000)
+		// (job 547) the line reaches 2040 (2000), and the card centred on its point needs one unit more
+		assert.equal(byId.get('f').w, Math.ceil((24 * 80 + CARD_W / 2 + 12) / 80) * 80)
+		assert.equal(r.w, 2080)
 		for (const o of r.ops) assert.ok(!('data.at' in o.p))
 	})
 
@@ -132,7 +157,8 @@ describe('job 509 AK1: chronology layout and CSV', () => {
 		const m = modelOf([frame, ev('e1', '9999', 'above', '')])
 		const r = layoutOps(m, 'f', { today: '2026-11-23' })
 		assert.equal(r.w, 100000)
-		assert.equal(r.ops.find((o) => o.id === 'e1').p.x, 100000 - 80)
+		// job 528: the card stays inside the frame
+		assert.equal(r.ops.find((o) => o.id === 'e1').p.x, 100000 - EDGE - CARD_W)
 		const locked = modelOf([frame, { ...ev('e1', '2020', 'above', ''), lock: { pid: 'x' } }])
 		assert.deepEqual(layoutOps(locked, 'f', { today: '2026-11-23' }), { error: 'locked' })
 	})

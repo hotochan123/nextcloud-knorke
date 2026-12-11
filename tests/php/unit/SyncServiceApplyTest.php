@@ -2123,6 +2123,10 @@ final class SyncServiceApplyTest extends TestCase {
         $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch.scale' => 'log'])])[1], 'the scale');
         $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch.ref' => '-44'])])[1], 'the reference');
         $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.ch' => ['start' => '-3000', 'unit' => 'year', 'scale' => 'even']])])[1], 'the whole line');
+        // job 564: the line off the middle, laid with the frame's height; and back to the middle
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.chLine' => ['y' => 285, 'h' => 499], 'h' => 499])])[1], 'the line\'s place');
+        $this->assertSame(['y' => 285, 'h' => 499], $this->h->store->live(1, $f)['data']['chLine']);
+        $this->assertSame(['ok'], $this->h->apply([H::patch($f, ['data.chLine' => null, 'h' => 360])])[1], 'the line in the middle again');
         $ev = H::shape(['x' => 0, 'y' => 60, 'w' => 160, 'h' => 120, 'parent' => $f, 'data' => ['kind' => 'chEvent', 'at' => '-65000000', 'side' => 'above', 'text' => 'Dinos']]);
         $this->assertSame(['ok'], $this->h->apply([H::put(self::id(2), $ev, 'shape')])[1], 'an event');
         $pe = H::shape(['x' => 80, 'y' => 170, 'w' => 160, 'h' => 20, 'parent' => $f, 'data' => ['kind' => 'chPeriod', 'from' => '1939-09-01', 'to' => '1945', 'text' => 'War']]);
@@ -2146,6 +2150,16 @@ final class SyncServiceApplyTest extends TestCase {
             'an extra key' => ['data.ch.x' => 1],
             'lanes on a chronology' => ['data.lanes' => [self::LA => ['o' => 'i0', 'h' => 100]]],
             'a timeline on a chronology' => ['data.tl' => ['start' => '2026-11-02', 'unit' => 'week']],
+            // job 564: a modified client's line place
+            'line y 0' => ['data.chLine' => ['y' => 0, 'h' => 360]],
+            'line y = h' => ['data.chLine' => ['y' => 360, 'h' => 360]],
+            'line y string' => ['data.chLine' => ['y' => '180', 'h' => 360]],
+            'line y fraction' => ['data.chLine' => ['y' => 180.5, 'h' => 360]],
+            'line extra key' => ['data.chLine' => ['y' => 180, 'h' => 360, 'x' => 1]],
+            'line a list' => ['data.chLine' => [180, 360]],
+            'line h too high' => ['data.chLine' => ['y' => 180, 'h' => 100001]],
+            'line y alone' => ['data.chLine.y' => 180],
+            'line without the chronology' => ['data.ch' => null, 'data.chLine' => ['y' => 180, 'h' => 360]],
         ] as $name => $p) {
             $this->assertSame(['bad'], $this->h->apply([H::patch($f, $p)])[1], $name);
         }
@@ -2159,6 +2173,10 @@ final class SyncServiceApplyTest extends TestCase {
             $this->assertSame(['bad'], $this->h->apply([H::put(self::id(5), $sh, 'shape')])[1], $name);
         }
         $this->assertSame(['year'], [$this->h->store->live(1, $f)['data']['ch']['unit']], 'unchanged');
+        $this->assertArrayNotHasKey('chLine', $this->h->store->live(1, $f)['data'], 'no line place');
+        // job 564: a plain frame with a line place
+        $plain = H::frame(['w' => 960, 'h' => 360, 'data' => ['title' => 'Plain', 'chLine' => ['y' => 100, 'h' => 360]]]);
+        $this->assertSame(['bad'], $this->h->apply([H::put(self::id(6), $plain, 'frame')])[1], 'line place without a chronology');
     }
 
     // ── Job 208: swimlane columns ────────────────────────────────────────

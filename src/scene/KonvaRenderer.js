@@ -28,7 +28,10 @@
  *   activeGroup.setAttrs per frame (setActiveTransform); handles keep their
  *   screen size and are re-placed on every confirmed camera
  * - text items change their level with the scale inside LOD 1 (levelOf of
- *   the node spec, TEXT_MIN_PX); only those entries are re-checked
+ *   the node spec, TEXT_MIN_PX); (job 523) a project plan, a chronology and
+ *   their bars, milestones, events and periods (spec.scaleSensitiveFor) at
+ *   every LOD by the zoom rule (model/timeFormat.js); only those entries are
+ *   re-checked
  * - the camera is ONE stage.setAttrs({scaleX, scaleY, x, y}) per change
  *   (x/y shifted by the overscan l/t)
  * - overscan (M2, SPEC-M1 §6.3 "Überstand und Deckungsregel"; Camera.js):
@@ -279,9 +282,14 @@ import { BADGES_NONE, badgeAt, buildBadges, paintBadges, planBadges } from './no
 import { buildCoarse, coarseOrder, coarseTitleHit, lodFor, paintCoarse, planCoarse } from './nodes/coarse.js'
 import { SHAPE_BASE } from './nodes/common.js'
 import { nodeSpecFor, place } from './nodes/index.js'
-import { drawStructPlus, isStructPlus, structPlusSize } from './nodes/plusButton.js'
+import { drawStructPlus, isSpotHandle, isStructPlus, structPlusSize } from './nodes/plusButton.js'
 import { frameOutline, traceFrame } from './nodes/frame.js'
 import { buildLocks, paintLocks, planLocks } from './nodes/locks.js'
+import { buildPlanShape, paintPlanControls, paintPlanGhost, planControls } from './nodes/planControls.js'
+import { emptyHints, laterStubs, paintEmptyHints, paintLaterStubs } from './nodes/emptyHints.js'
+import { isChrono } from '../model/chronoFrame.js'
+import { CARD_STEP, LABEL_STEP, labelAt, spotAt, spotEntries } from '../model/chronoZoom.js'
+import { paintChronoUi } from './nodes/chronoControls.js'
 import { buildReactions, paintReactions, planReactions, reactionBand, rowOf, rowStat } from './nodes/reactions.js'
 import { SHAPE_TEXT_LAYOUT, shapeTextAttrs } from './nodes/shape.js'
 import { cellTextAttrs } from './nodes/table.js'
@@ -292,9 +300,12 @@ import { isRich, richLayout, textLinkAt } from './nodes/richText.js'
 import { blockWidths, hasMarks } from '../model/richText.js'
 import { previewTable } from '../model/table.js'
 import { previewMindmap } from '../model/mindmap.js'
-import { previewLanes } from '../model/lanes.js'
+import { isTimeline, previewLanes } from '../model/lanes.js'
+import { planDependents, planOf, planViews, touchedPlans } from '../model/planView.js'
 import { tagStat } from './nodes/tags.js'
 import { buildSnapLabel, placeSnapLabel } from './nodes/snapLabel.js'
+import { buildTimeBadge, placeTimeBadge } from './nodes/timeBadge.js'
+import { buildPlanZones } from './nodes/planZones.js'
 import { buildTitleHint, placeTitleHint, titleHintText } from './nodes/titleHint.js'
 import { insertIndex, shouldBulkReattach } from './order.js'
 import { loadPart } from '../util/parts.js'
@@ -626,8 +637,18 @@ export class KonvaRenderer {
 	#labels = []
 	/** (job 194) the size label of a local resize: {label, node} (node null without one) */
 	#sizeLabel = { label: null, node: null }
+	/** (job 523) the date badge of a local drag or resize of a bar, milestone, event or period: {badge, node} */
+	#timeBadge = { badge: null, node: null }
+	/** (job 540) the zones at the edge of a plan while a bar or milestone is dragged (uiGroup) */
+	#planZones = null
+	/** (job 539) The container px the bars cover at the left and right edge (SceneCallbacks viewInsets): the badge stays clear of them. */
+	#badgeInsets = { left: 0, right: 0 }
+	/** (job 567) The container px the bars cover at the left edge (SceneCallbacks viewInsets): a period's name stays clear of them. */
+	#viewInsetLeft = 0
 	/** built entries of scale-sensitive specs (text items) @type {Set<string>} */
 	#scaleIds = new Set()
+	/** (job 524) the views of the children of each project plan (model/planView.js), cleared by every model change */
+	#plans = new Map()
 	/** transformer handles: world positions + Konva nodes (placed: the multi-selection frame drawn) */
 	#handles = { list: [], outline: null, nodes: new Map(), outlineNode: null, placed: null, touch: false }
 	/** (job 231) the color of the own selection marks (setSelectionColor) */
@@ -665,6 +686,12 @@ export class KonvaRenderer {
 	 * item is in view) and the symbols its last painting drew (stats().locks)
 	 */
 	#locks = { node: null, drawn: 0 }
+	/** (job 526) the controls of the plans ("+ Row", the unit button): on, the control under the mouse, the ONE node */
+	#planUi = { on: false, hover: null, node: null, drawn: 0, hints: 0, later: 0 }
+	/** (job 526) the ghost of a bar or milestone about to be made and its node in the uiGroup */
+	#planGhost = { ghost: null, node: null }
+	/** (job 530) what using a chronology shows (ChronoController.state) and its node */
+	#chronoUi = { state: null, node: null }
 	/**
 	 * (job 172) reaction rows: the scene's ReactState (null: none), the ONE node at the bottom of the
 	 * uiGroup (only while a note in view shows a row) and the rows of its last painting (rowStat)
@@ -705,7 +732,9 @@ export class KonvaRenderer {
 		// job 191: tags, the board's tag map (setTags)
 		// job 195: measureNode, the text size of a mind map node (nodes/mindmap.js)
 		// job 243: measureTitle, the width of a frame title (nodes/frame.js, its tab)
-		this.#ctx = { Group: Konva.Group, Rect, Text, Shape: Konva.Shape, Line, shadows: shadows !== false, measureCell: this.measureCellHeight.bind(this), measureNode: this.measureNodeText.bind(this), measureTitle: this.measureTitleWidth.bind(this), tags: new Map() }
+		// job 567: viewLeft, the left edge of the visible part of the view right of the bars in absolute (stage) px, so
+		// that a period's name on the line stays in view (nodes/chronoParts.js); an export builds without it
+		this.#ctx = { Group: Konva.Group, Rect, Text, Shape: Konva.Shape, Line, shadows: shadows !== false, measureCell: this.measureCellHeight.bind(this), measureNode: this.measureNodeText.bind(this), measureTitle: this.measureTitleWidth.bind(this), tags: new Map(), viewLeft: () => this.#ov.l + this.#viewInsetLeft }
 		this.#edit = mode === 'edit'
 		this.#pics.on = notePictures !== false
 	}
@@ -732,6 +761,7 @@ export class KonvaRenderer {
 		if (edit === this.#edit) return
 		this.#edit = edit
 		this.#syncLocks()
+		this.#syncPlanUi()
 	}
 
 	/**
@@ -834,9 +864,14 @@ export class KonvaRenderer {
 		this.#measures = []
 		this.#labels = []
 		this.#sizeLabel = { label: null, node: null }
+		this.#timeBadge = { badge: null, node: null }
+		this.#planZones = null
 		this.#coarse = { node: null, hits: [], order: null, painted: [], paints: 0, titles: new Map(), titleRects: [] }
 		this.#vote = { state: null, node: null, drawn: BADGES_NONE, plan: null }
 		this.#locks = { node: null, drawn: 0 }
+		this.#planUi = { on: this.#planUi.on, hover: null, node: null, drawn: 0, hints: 0, later: 0 }
+		this.#planGhost = { ghost: null, node: null }
+		this.#chronoUi = { state: null, node: null }
 		this.#react = { state: null, node: null, drawn: [] }
 		this.#titleHint = { id: null, node: null, hint: null, textW: 0 }
 		this.#measurer?.destroy()
@@ -1108,6 +1143,8 @@ export class KonvaRenderer {
 	applySummary(summary) {
 		let touchStatic = false
 		let touchOverlay = false
+		// (job 524) the project plans whose children draw anew
+		const plans = this.#touchedPlans(summary)
 		for (const id of summary.removed) {
 			const e = this.#entries.get(id)
 			if (!e) continue
@@ -1159,6 +1196,19 @@ export class KonvaRenderer {
 			if (this.#attached.has(id)) touchStatic = true
 			else touchOverlay = true
 		}
+		if (plans.size > 0 && this.#refreshPlans(plans, summary)) touchStatic = touchOverlay = true
+		// (job 615) a milestone lies above the bars of its plan: when a bar or milestone came, went or changed
+		// its place in the order, the milestones of the touched plans take their place anew
+		if (plans.size > 0 && this.#orderTouched(summary)) {
+			for (const tid of plans) {
+				for (const cid of this.#model.childrenOf(tid) ?? []) {
+					if (this.#model.get(cid)?.data?.kind === 'tlMilestone') reorder.push(cid)
+				}
+			}
+		}
+		for (const [id, fields] of summary.updated) {
+			if ((fields.has('parent') || fields.has('data')) && this.#model.get(id)?.t === 'shape') reorder.push(id)
+		}
 		// all out first, so each binary insert searches a sorted layer
 		const moved = [...new Set(reorder)].filter((id) => this.#attached.has(id) && this.#entries.has(id))
 		for (const id of moved) this.#entries.get(id).root.remove()
@@ -1172,7 +1222,7 @@ export class KonvaRenderer {
 			touchOverlay = true
 		}
 		// the lock symbols sit on the items' corners, (job 172) the reaction rows under the notes
-		if ((this.#locks.node || this.#react.node) && (summary.added.length > 0 || summary.removed.length > 0 || summary.updated.size > 0 || summary.geometry.size > 0)) {
+		if ((this.#locks.node || this.#react.node || this.#planUi.node) && (summary.added.length > 0 || summary.removed.length > 0 || summary.updated.size > 0 || summary.geometry.size > 0)) {
 			touchOverlay = true
 		}
 		const before = this.#attached.size
@@ -1186,6 +1236,7 @@ export class KonvaRenderer {
 
 	/** Drops every node (after SceneModel.load, e.g. a resync) and culls anew. */
 	reset() {
+		this.#plans.clear()
 		this.#static.destroyChildren()
 		this.#active.destroyChildren()
 		for (const e of this.#entries.values()) e.labels?.destroy()
@@ -1228,6 +1279,7 @@ export class KonvaRenderer {
 		this.#placeUi()
 		// a dragged item from beyond the culled set may be locked (a locked child of a free frame)
 		this.#syncLocks()
+		this.#syncPlanUi()
 		this.#syncReactions()
 		// one static draw: the items leave the static layer (at LOD 2: the painting)
 		this.#invalidate(true, true)
@@ -1357,9 +1409,12 @@ export class KonvaRenderer {
 				? new Konva.Shape({
 					...attrs,
 					label: look.label,
+					// job 520: a spot's "⋮"
+					dots: isSpotHandle(name),
 					px: 1,
 					sceneFunc: (c, shape) => drawStructPlus(c, {
 						w: shape.width(), h: shape.height(), px: shape.getAttr('px'), fill: shape.fill(), ring: shape.stroke(), label: shape.getAttr('label'),
+						dots: shape.getAttr('dots') === true,
 					}),
 				})
 				: new Rect(attrs)
@@ -1895,14 +1950,20 @@ export class KonvaRenderer {
 	#exportNodes(job, root) {
 		const out = []
 		const labels = []
+		// (job 567) an export draws a period's name at the start of its band, not at the edge of the view
+		// (job 608) and no placeholder of an empty mind map root
+		const xctx = { ...this.#ctx, viewLeft: null, hints: false }
 		for (const id of job.ids) {
 			const it = this.#model.get(id)
 			if (!it) continue
 			const spec = nodeSpecFor(it.t)
-			const box = spec.routed ? this.#exportRoute(id, it) : this.#model.abs(id)
-			if (!box) continue
-			const e = spec.build(this.#ctx, it, box, 0, false)
-			if (spec.routed) spec.place(this.#ctx, e, it, box)
+			const raw = spec.routed ? this.#exportRoute(id, it) : this.#model.abs(id)
+			if (!raw) continue
+			// (job 524) a bar, milestone or dependency of a project plan draws its view, as on the canvas
+			const view = this.#viewOf(id)
+			const box = view ? { ...raw, plan: view } : raw
+			const e = spec.build(xctx, it, box, 0, false)
+			if (spec.routed) spec.place(xctx, e, it, box)
 			else place(e, box)
 			root.add(e.root)
 			out.push({ id, node: e.root })
@@ -1997,6 +2058,9 @@ export class KonvaRenderer {
 	/** Dragged nodes go back into the static layer, in order (binary insert via cull). */
 	endDrag() {
 		const ids = [...this.#dragging]
+		// (job 524) a drag or resize moves the model without a summary (dragMoved): the plans
+		// of the dragged items draw their bars, milestones and dependencies anew afterwards
+		const plans = this.#touchedPlans({ added: [], removed: [], updated: new Map(), geometry: ids })
 		this.#dragging.clear()
 		for (const id of ids) {
 			const e = this.#entries.get(id)
@@ -2007,6 +2071,7 @@ export class KonvaRenderer {
 			}
 		}
 		this.#cull()
+		if (plans.size > 0) this.#refreshPlans(plans, { added: [], updated: new Map() })
 		this.#placeUi()
 		this.#invalidate(true, true)
 	}
@@ -2107,7 +2172,8 @@ export class KonvaRenderer {
 		for (const r of remote) {
 			for (const id of r.ids ?? []) want.push({ id, color: r.color, local: false, line: isLine(id), frame: isFrame(id) })
 		}
-		this.#syncTints(localIds.filter(isFrame))
+		// (job 545) and the anchor of a selected event of a chronology
+		this.#syncTints(localIds.filter((id) => isFrame(id) || this.#model.get(id)?.data?.kind === 'chEvent'))
 		const sig = want.map((s) => s.id + '|' + s.color + '|' + (s.local ? 1 : 0) + (s.line ? 'l' : '') + (s.frame ? 'f' : '')).join(',')
 			+ ';' + (groups ?? []).map((g) => g.join('+')).join(',')
 		if (sig === this.#selSig) {
@@ -2394,10 +2460,86 @@ export class KonvaRenderer {
 		this.#invalidate(false, true)
 	}
 
+	/**
+	 * (job 523) The date badge of a local drag or resize (nodes/timeBadge.js, name
+	 * knorke-time-badge): centred above its object at the same screen size at every zoom,
+	 * below it when it would leave the top of the view. Marks only the overlay dirty.
+	 *
+	 * @param {import('./nodes/timeBadge.js').TimeBadge|null} badge text, centre x, top and bottom of its object (world); null removes it
+	 */
+	setTimeBadge(badge) {
+		const B = this.#timeBadge
+		if (!badge || !this.#ui) {
+			if (B.node) {
+				B.node.destroy()
+				this.#timeBadge = { badge: null, node: null }
+				this.#invalidate(false, true)
+			}
+			return
+		}
+		if (!B.node) {
+			B.node = buildTimeBadge(this.#ctx)
+			this.#ui.add(B.node)
+		}
+		B.badge = { text: badge.text, x: badge.x, top: badge.top, bottom: badge.bottom }
+		this.#placeTimeBadge()
+		B.node.moveToTop()
+		this.#invalidate(false, true)
+	}
+
+	/**
+	 * (job 540) The zones at the edge of a plan (nodes/planZones.js, name knorke-plan-zones) in
+	 * the uiGroup below the date badge; built anew for each change (the scene sends only changes).
+	 *
+	 * @param {{scale: number, zones: Array<object>}|null} spec the zones (world boxes) and the scale; null removes them
+	 */
+	setPlanZones(spec) {
+		this.#planZones?.destroy()
+		this.#planZones = null
+		if (spec && this.#ui && Array.isArray(spec.zones) && spec.zones.length > 0) {
+			this.#planZones = buildPlanZones(this.#ctx, spec)
+			this.#ui.add(this.#planZones)
+			this.#timeBadge.node?.moveToTop()
+		}
+		this.#invalidate(false, true)
+	}
+
+	/**
+	 * (job 539) The bars at the sides of the view, for the date badge (it stays inside the rest).
+	 *
+	 * @param {{left?: number, right?: number}|null} insets container px at the left and right edge
+	 */
+	setTimeBadgeInsets(insets) {
+		const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0)
+		this.#badgeInsets = { left: n(insets?.left), right: n(insets?.right) }
+		this.#placeTimeBadge()
+	}
+
+	/**
+	 * (job 567) The bars at the sides of the view, for the names of periods on a chronology's line (they stay right of
+	 * the left one). Takes effect with the next drawing.
+	 *
+	 * @param {{left?: number}|null} insets container px at the edges
+	 */
+	setViewInsets(insets) {
+		const l = insets?.left
+		this.#viewInsetLeft = Number.isFinite(l) && l > 0 ? l : 0
+	}
+
+	/** (job 539) Places the date badge for the camera: same screen size, inside the free width of the view. */
+	#placeTimeBadge() {
+		const B = this.#timeBadge
+		if (!B.node || !B.badge) return
+		const s = this.#cam.scale
+		const view = this.#w > 0 ? { left: this.#cam.x + this.#badgeInsets.left / s, right: this.#cam.x + (this.#w - this.#badgeInsets.right) / s } : null
+		placeTimeBadge(B.node, B.badge, s, this.#cam.y, view)
+	}
+
 	/** (job 194) The labels lie above the lines of the uiGroup. */
 	#raiseLabels() {
 		for (const l of this.#labels) l.node.moveToTop()
 		this.#sizeLabel.node?.moveToTop()
+		this.#timeBadge.node?.moveToTop()
 	}
 
 	/** (job 194) Re-places the labels for the current scale (their screen size stays). */
@@ -2405,6 +2547,7 @@ export class KonvaRenderer {
 		const s = this.#cam.scale
 		for (const l of this.#labels) placeSnapLabel(l.node, l.label, s)
 		if (this.#sizeLabel.node) placeSnapLabel(this.#sizeLabel.node, this.#sizeLabel.label, s)
+		this.#placeTimeBadge()
 	}
 
 	/**
@@ -2732,6 +2875,15 @@ export class KonvaRenderer {
 			activeChildren: this.#active.children.length,
 			uiChildren: this.#ui.children.length,
 			locks: this.#locks.drawn,
+			// job 526: the plans with controls in the last painting, the ghost of a new bar or milestone
+			planControls: this.#planUi.node ? this.#planUi.drawn : 0,
+			// job 532: the hints of empty plans and chronologies in the last painting
+			emptyHints: this.#planUi.node ? this.#planUi.hints : 0,
+			// job 550: the stubs "later" behind the ends of the lines in the last painting
+			laterStubs: this.#planUi.node ? this.#planUi.later : 0,
+			planGhost: this.#planGhost.ghost && this.#planGhost.node ? { kind: this.#planGhost.ghost.kind, box: { ...this.#planGhost.ghost.box } } : null,
+			// job 530: what using a chronology shows (plus, ghost, badges, ends, picture field)
+			chronoUi: this.#chronoUi.node && this.#chronoUi.state ? structuredClone(this.#chronoUi.state) : null,
 			reactions: this.#react.drawn.map((r) => ({ id: r.id, shown: r.shown.map((x) => [...x]), more: r.more, add: r.add })),
 			groupOutlines: this.#groupSel.length,
 			lod: this.#lod,
@@ -2807,6 +2959,60 @@ export class KonvaRenderer {
 	 */
 	coarseTitleAt(wx, wy, tol = 0) {
 		return this.#lod === 2 ? coarseTitleHit(this.#coarse.titleRects, wx, wy, tol) : null
+	}
+
+	/**
+	 * (Job 551) Between the label step and the card step an event of a chronology is drawn as its label
+	 * (chronoView.js frame.labels): the event whose label lies under a world point.
+	 *
+	 * @param {number} wx world x
+	 * @param {number} wy world y
+	 * @param {number} s the camera scale
+	 * @param {number} [tol] hit tolerance (world)
+	 * @return {string|null} event id; null outside the label step and beside every label
+	 */
+	chronoLabelAt(wx, wy, s, tol = 0) {
+		if (!(s >= LABEL_STEP && s < CARD_STEP)) return null
+		let hit = null
+		for (const e of this.#model.query(wx, wy, wx, wy)) {
+			if (!isChrono(this.#model.get(e.id))) continue
+			const v = this.#viewOf(e.id)
+			const a = this.#model.abs(e.id)
+			if (!v || typeof v.labels !== 'function' || !a) continue
+			const id = labelAt(v.labels(s), wx - a.x, wy - a.y, tol)
+			if (id !== null && (hit === null || this.#model.compareOrder(id, hit) > 0)) hit = id
+		}
+		return hit
+	}
+
+	/**
+	 * (Job 552) Below LABEL_STEP (not at LOD 2) a chronology shows its overview: the sign of a dense spot or the area
+	 * of a magnifier under a world point (chronoZoom.js spotAt), whose list of events opens.
+	 *
+	 * @param {number} wx world x
+	 * @param {number} wy world y
+	 * @param {number} s the camera scale
+	 * @param {number} [tol] hit tolerance (world)
+	 * @return {{chrono: string, kind: 'sign'|'lens', key: string, ids: string[], text: string, entries: Array<object>,
+	 *   rect: {x: number, y: number, w: number, h: number}}|null} the target (rect in world units); the topmost
+	 *   chronology wins
+	 */
+	chronoSpotAt(wx, wy, s, tol = 0) {
+		if (!(s > 0 && s < LABEL_STEP) || this.#lod === 2) return null
+		let hit = null
+		for (const e of this.#model.query(wx - tol, wy - tol, wx + tol, wy + tol)) {
+			if (!isChrono(this.#model.get(e.id))) continue
+			if (hit !== null && this.#model.compareOrder(e.id, hit.chrono) < 0) continue
+			const v = this.#viewOf(e.id)
+			const a = this.#model.abs(e.id)
+			if (!v || typeof v.overview !== 'function' || !a) continue
+			const t = spotAt(v, s, wx - a.x, wy - a.y, tol)
+			if (t === null) continue
+			const entries = spotEntries(v, t.ids)
+			if (entries.length === 0) continue
+			hit = { ...t, chrono: e.id, key: e.id + '|' + t.key, entries, rect: { x: t.rect.x + a.x, y: t.rect.y + a.y, w: t.rect.w, h: t.rect.h } }
+		}
+		return hit
 	}
 
 	/**
@@ -3119,8 +3325,9 @@ export class KonvaRenderer {
 			for (const id of this.#attached) this.#syncLod(id)
 			for (const id of this.#dragging) this.#syncLod(id)
 			for (const id of this.#previews.keys()) this.#syncLod(id)
-		} else if (scaleChanged && lod >= 1) {
-			// text items switch between text and line bars with fontSize · scale
+		} else if (scaleChanged) {
+			// text items switch between text and line bars with fontSize · scale; (job 523) a project
+			// plan's or chronology's text is drawn from TEXT_MIN_SCREEN_PX on (also at LOD 0)
 			for (const id of this.#scaleIds) {
 				if (this.#isLive(id)) this.#syncLod(id)
 			}
@@ -3133,6 +3340,9 @@ export class KonvaRenderer {
 			this.#placeConnectPreview()
 			// (job 194) the labels keep their screen size
 			this.#placeLabels()
+		} else {
+			// (job 539) the date badge stays inside the view when it pans
+			this.#placeTimeBadge()
 		}
 	}
 
@@ -3175,10 +3385,12 @@ export class KonvaRenderer {
 		// job 191: the notes the tag filter fades are painted faded at LOD 2 too
 		const fade = this.#tagFilter === null ? null : (id) => this.#isFaded(id)
 		const scale = this.#cam.scale
-		let plan = c.order ? planCoarse(this.#model, c.hits, skip, c.order, fade, scale) : null
+		// (job 568) a chronology paints its overview, a project plan its rows (the views of #plans)
+		const views = (tid) => this.#viewsOf(tid)
+		let plan = c.order ? planCoarse(this.#model, c.hits, skip, c.order, fade, scale, views) : null
 		if (!plan) {
 			c.order = coarseOrder(this.#model)
-			plan = planCoarse(this.#model, c.hits, skip, c.order, fade, scale) ?? { frames: [], groups: new Map(), painted: [] }
+			plan = planCoarse(this.#model, c.hits, skip, c.order, fade, scale, views) ?? { frames: [], groups: new Map(), painted: [] }
 		}
 		c.painted = plan.painted
 		c.paints++
@@ -3258,7 +3470,102 @@ export class KonvaRenderer {
 	 *   model's route for a routed spec (connector)
 	 */
 	#boxFor(id, spec) {
-		return spec.routed ? this.#model.routeOf(id) : this.#model.abs(id)
+		const box = spec.routed ? this.#model.routeOf(id) : this.#model.abs(id)
+		// (job 524) a bar, milestone or dependency of a project plan: its view along
+		const view = box ? this.#viewOf(id) : null
+		return view ? { ...box, plan: view } : box
+	}
+
+	/**
+	 * (Job 524) The project plan whose view an item draws: a bar's or milestone's
+	 * parent, a connector's start item's parent.
+	 *
+	 * @param {string} id item id
+	 * @return {string|null} the plan, null for none
+	 */
+	#planOf(id) {
+		return planOf(this.#model, id)
+	}
+
+	/**
+	 * @param {string} id item id
+	 * @return {object|null} (job 524) its view in its project plan (planView.js), null for none
+	 */
+	#viewOf(id) {
+		const tid = this.#planOf(id)
+		if (tid === null) return null
+		const views = this.#viewsOf(tid)
+		if (!views) return null
+		return (this.#model.get(id).t === 'connector' ? views.connectors.get(id) : views.items.get(id)) ?? null
+	}
+
+	/**
+	 * @param {string} tid a project plan or chronology
+	 * @return {object|null} its views (planView.js planViews), cached in #plans until a change touches it
+	 */
+	#viewsOf(tid) {
+		let views = this.#plans.get(tid)
+		if (views === undefined) {
+			views = planViews(this.#model, tid)
+			this.#plans.set(tid, views)
+		}
+		return views
+	}
+
+	/**
+	 * (Job 615) Whether a change can move an item in the stacking order beyond
+	 * its own z: something came or went, or changed z, parent, type or data.
+	 *
+	 * @param {import('../model/SceneModel.js').ChangeSummary} summary changes
+	 * @return {boolean}
+	 */
+	#orderTouched(summary) {
+		if (summary.added.length > 0 || summary.removed.length > 0) return true
+		for (const fields of summary.updated.values()) {
+			if (fields.has('z') || fields.has('parent') || fields.has('type') || fields.has('data')) return true
+		}
+		return false
+	}
+
+	/**
+	 * (Job 524) The project plans a change touches: a plan itself, the plan of a bar
+	 * or milestone (before and after), the plan of a connector's bars. Clears the views.
+	 *
+	 * @param {{added: string[], removed: string[], updated: Map<string, Set<string>>, geometry: Set<string>}} summary the change
+	 * @return {Set<string>} plan ids
+	 */
+	#touchedPlans(summary) {
+		const ids = [...summary.added, ...summary.removed, ...summary.updated.keys(), ...summary.geometry]
+		const out = touchedPlans(this.#model, ids, (id) => this.#entries.get(id)?.plan ?? null)
+		this.#plans.clear()
+		return out
+	}
+
+	/**
+	 * (Job 524) Draws the bars, milestones and dependency connectors of the given
+	 * plans anew (those the summary itself changed are already fresh).
+	 *
+	 * @param {Set<string>} plans plan ids
+	 * @param {object} summary the change
+	 * @return {boolean} something live was refreshed
+	 */
+	#refreshPlans(plans, summary) {
+		const done = new Set([...summary.updated.keys(), ...summary.added])
+		const ids = planDependents(this.#model, plans)
+		for (const [id, e] of this.#entries) if (e.plan && plans.has(e.plan)) ids.add(id)
+		let live = false
+		for (const id of ids) {
+			if (done.has(id)) continue
+			const e = this.#entries.get(id)
+			if (!e || !this.#model.get(id)) continue
+			if (!this.#isLive(id)) {
+				e.stale = e.stale ? e.stale.add('view') : new Set(['view'])
+				continue
+			}
+			this.#refresh(id, e, new Set(['view']))
+			live = true
+		}
+		return live
 	}
 
 	#isLive(id) {
@@ -3279,13 +3586,15 @@ export class KonvaRenderer {
 			e = spec.build(this.#ctx, it, this.#boxFor(id, spec), this.#levelOf(spec, it), this.#hiddenOf(id))
 			e.spec = spec
 			e.type = it.t
+			// (job 524) the plan whose view it draws
+			e.plan = this.#planOf(id)
 			// (job 195) the focus and dots of this tab on a mind map
 			if (typeof spec.setUi === 'function' && this.#mmUi.has(id)) spec.setUi(e, this.#mmUi.get(id))
 			// (job 262) the tinted tab of a locally selected frame, also after a rebuild
 			if (this.#tinted.has(id) && typeof spec.setTint === 'function') spec.setTint(e, this.#selColor)
 			e.root.setAttr('kid', id)
 			this.#entries.set(id, e)
-			if (spec.scaleSensitive) this.#scaleIds.add(id)
+			if (spec.scaleSensitive || spec.scaleSensitiveFor?.(it)) this.#scaleIds.add(id)
 			this.#applyFade(id, e)
 			return e
 		}
@@ -3325,9 +3634,10 @@ export class KonvaRenderer {
 			}
 			return fresh
 		}
+		e.plan = this.#planOf(id)
 		this.#placeEntry(id, e)
 		// a style change can move a text item across TEXT_MIN_PX
-		if (e.spec.scaleSensitive) this.#syncLod(id)
+		if (this.#scaleIds.has(id)) this.#syncLod(id)
 		// (job 191) a change of a note's tags can fade it or not
 		this.#applyFade(id, e)
 		return e
@@ -3342,7 +3652,7 @@ export class KonvaRenderer {
 			// routed (connector): drawn from the model's route, which already
 			// follows local drags and (box resolver) remote drag previews
 			const it = this.#model.get(id)
-			if (it) e.spec.place(this.#ctx, e, it, this.#model.routeOf(id))
+			if (it) e.spec.place(this.#ctx, e, it, this.#boxFor(id, e.spec))
 			return
 		}
 		const a = this.#model.abs(id)
@@ -3381,6 +3691,7 @@ export class KonvaRenderer {
 	#cull() {
 		this.#cullNodes()
 		this.#syncLocks()
+		this.#syncPlanUi()
 		this.#syncReactions()
 	}
 
@@ -3452,6 +3763,107 @@ export class KonvaRenderer {
 			this.#locks.drawn = 0
 			this.#invalidate(false, true)
 		}
+	}
+
+	/**
+	 * (job 526) The controls of the plans in view ("+ Row" below, the unit button at the axis head) exist
+	 * while setPlanUi switched them on and an unlocked plan is in view; never in an export (uiGroup).
+	 */
+	#syncPlanUi() {
+		if (!this.#ui || !this.#stage) return
+		const P = this.#planUi
+		// (job 532) and the hints of an empty plan or chronology
+		const want = P.on && this.#edit && this.#lod !== 2 && this.#inView().some((id) => isTimeline(this.#model.get(id)) || isChrono(this.#model.get(id)))
+		if (want && !P.node) {
+			P.node = buildPlanShape(this.#ctx, (context) => {
+				const list = planControls(this.#model, this.#inView(), this.#cam.scale)
+				P.drawn = paintPlanControls(context, list, { color: this.#selColor, hover: P.hover })
+				// (job 532) an empty plan's ghost row (not while the ghost of a bar or milestone shows), an empty chronology's hint
+				const hints = emptyHints(this.#model, this.#inView(), this.#cam.scale).filter((h) => h.kind !== 'plan' || this.#planGhost.ghost === null)
+				P.hints = paintEmptyHints(context, hints, this.#cam.scale, this.#selColor)
+				// (job 550) the stub "later" behind the end of each line (no text where the pill "later ›" shows)
+				const stubs = laterStubs(this.#model, this.#inView(), this.#cam.scale, this.#chronoUi.state?.ends?.id ?? null)
+				P.later = paintLaterStubs(context, stubs)
+			})
+			this.#ui.add(P.node)
+			P.node.moveToBottom()
+			this.#invalidate(false, true)
+		} else if (!want && P.node) {
+			P.node.destroy()
+			P.node = null
+			P.drawn = 0
+			P.hints = 0
+			P.later = 0
+			this.#invalidate(false, true)
+		}
+	}
+
+	/**
+	 * (job 526) Switches the controls of the plans on or off and names the one under the mouse.
+	 *
+	 * @param {{on: boolean, hover: ({id: string, part: string}|null)}} ui state
+	 */
+	setPlanUi(ui) {
+		const P = this.#planUi
+		const on = ui?.on === true
+		const hover = ui?.hover ? { id: ui.hover.id, part: ui.hover.part } : null
+		const same = P.on === on && (P.hover === hover || (P.hover !== null && hover !== null && P.hover.id === hover.id && P.hover.part === hover.part))
+		if (same) return
+		P.on = on
+		P.hover = hover
+		this.#syncPlanUi()
+		this.#invalidate(false, true)
+	}
+
+	/**
+	 * (job 530) What using a chronology shows (uiGroup, nodes/chronoControls.js), null removes it.
+	 *
+	 * @param {object|null} st ChronoController.state
+	 */
+	setChronoUi(st) {
+		const C = this.#chronoUi
+		if (!st || !this.#ui) {
+			if (C.node) {
+				C.node.destroy()
+				this.#chronoUi = { state: null, node: null }
+				this.#invalidate(false, true)
+			}
+			return
+		}
+		C.state = st
+		if (!C.node) {
+			C.node = buildPlanShape(this.#ctx, (context) => {
+				if (C.state) paintChronoUi(context, C.state, this.#cam.scale, this.#selColor)
+			})
+			this.#ui.add(C.node)
+		}
+		C.node.moveToTop()
+		this.#invalidate(false, true)
+	}
+
+	/**
+	 * (job 526) The ghost of a bar or milestone about to be made (uiGroup, world box), null removes it.
+	 *
+	 * @param {{kind: 'bar'|'ms', box: object, plus?: boolean, pen?: boolean, offer?: string}|null} g ghost (job 533: pen, offer)
+	 */
+	setPlanGhost(g) {
+		const G = this.#planGhost
+		if (!g || !g.box || !this.#ui) {
+			if (G.node) {
+				G.node.destroy()
+				this.#planGhost = { ghost: null, node: null }
+				this.#invalidate(false, true)
+			}
+			return
+		}
+		G.ghost = { kind: g.kind === 'ms' ? 'ms' : 'bar', box: { ...g.box }, plus: g.plus !== false, pen: g.pen === true, offer: typeof g.offer === 'string' ? g.offer : null }
+		if (!G.node) {
+			G.node = buildPlanShape(this.#ctx, (context) => {
+				if (G.ghost) paintPlanGhost(context, G.ghost, this.#cam.scale, this.#selColor)
+			})
+			this.#ui.add(G.node)
+		}
+		this.#invalidate(false, true)
 	}
 
 	/**

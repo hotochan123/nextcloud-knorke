@@ -214,6 +214,8 @@ export function frameTabWidth(textW, w) {
 }
 /** Width of the frame border band that hits the frame, in screen px (÷ scale in world). */
 export const FRAME_EDGE_HIT_PX = 8
+/** The least hit size of a control of a project plan or chronology for a finger or pen, in screen px. */
+export const TOUCH_HIT_PX = 44
 /**
  * (Job 264, design round 4 S4) The heads of a frame with lanes: the tab tone
  * at LANE_HEAD_MIX over the frame's fill, a group's cell at LANE_GROUP_MIX;
@@ -428,6 +430,8 @@ function legacyMap() {
 		for (const c of [...SHAPE_PALETTE.slice(8), ...CONNECTOR_COLORS, ...LEGACY_TAG_COLORS, ...LEGACY_MM_COLORS]) {
 			m.set(c, nearestColor(c, STRONG_COLORED))
 		}
+		// job 523: the special colours of timelines and chronologies
+		for (const [c, to] of Object.entries(LEGACY_TIME_COLORS)) m.set(c, to)
 		legacyTones = m
 	}
 	return legacyTones
@@ -1117,29 +1121,91 @@ export const MM_FILL = '#ffffff'
 /** Job 266 (design round 4, M3/O1): the border of the centre and of every card, the lines of org and tree; a card's role. */
 export const MM_INK_BORDER = '#3d4044'
 export const MM_ROLE_COLOR = '#5c5f63'
+/** Job 608: the placeholder of a root without text (the grey of the node editor's placeholder, 5.33 : 1 on white). */
+export const MM_HINT_COLOR = '#6b6b6b'
 export const MM_COARSE = '#dee2e6'
 
 /**
  * (Job 291) Timeline: a new bar (light blue with its strong border), a new
- * milestone (indigo), the line of today (coral, strong) and the opacity of the
- * unit lines (drawn in the lanes' line tone).
+ * milestone (job 523, design round 6 Z1: black with a white edge of 2), the
+ * line of today (coral, strong) and the opacity of the unit lines (drawn in
+ * the lanes' line tone).
  */
 export const TL_BAR_FILL = '#a2d9fe'
 export const TL_BAR_STROKE = '#0275a9'
-export const TL_MS_FILL = '#5165d3'
+export const TL_MS_FILL = '#191b1d'
+export const TL_MS_STROKE = '#ffffff'
+export const TL_MS_STROKE_W = 2
 export const TL_TODAY = '#c43e45'
 export const TL_GRID_OPACITY = 0.45
 
 /**
- * (Job 509) Chronology: its line (dark grey), a new event's card (light
- * yellow with an amber border, its stem and point in the border's colour), a
- * new period's band (light green, its text dark) and the line of today (red).
+ * (Job 509) Chronology: its line (dark grey, the ink of connectors), a new
+ * event's card, its stem and point in the border's colour, a new period's
+ * band and the line of today. Job 523 (design round 6, only palette tones):
+ * a card white with gray's strong tone (no category), a band sage, today
+ * coral's strong tone. LEGACY_TIME_COLORS: the special colours before.
  */
 export const CH_LINE = '#3d4044'
-export const CH_EVENT_FILL = '#fff3bf'
-export const CH_EVENT_STROKE = '#b35c00'
-export const CH_PERIOD_FILL = '#b2f2bb'
-export const CH_PERIOD_STROKE = '#2b8a3e'
-export const CH_TODAY = '#e03131'
+export const CH_EVENT_FILL = '#ffffff'
+export const CH_EVENT_STROKE = '#6f6f6d'
+export const CH_PERIOD_FILL = '#b3e8b3'
+export const CH_PERIOD_STROKE = '#307d37'
+export const CH_TODAY = '#c43e45'
+
+/**
+ * (Job 523) The special colours of timelines and chronologies before design
+ * round 6 → the palette tone they are drawn in (shownColor): a yellow card
+ * white, its amber border gray, a green band sage.
+ */
+export const LEGACY_TIME_COLORS = Object.freeze({
+	'#fff3bf': '#ffffff',
+	'#b35c00': '#6f6f6d',
+	'#b2f2bb': '#b3e8b3',
+	'#2b8a3e': '#307d37',
+})
+
+/**
+ * (Job 523, design round 6 step 0) The date badge of a dragged bar,
+ * milestone, event or period (scene/nodes/timeBadge.js), in screen px at
+ * every zoom: a dark plate with white bold text, its bottom TIME_BADGE_GAP_PX
+ * above the selection outline. The ghost of a bar or event to be made: the
+ * main colour at TIME_GHOST_FILL_OPACITY, a dashed border, a "+" circle.
+ */
+export const TIME_BADGE_FILL = '#191b1d'
+export const TIME_BADGE_TEXT = '#ffffff'
+export const TIME_BADGE_FONT_PX = 13
+export const TIME_BADGE_H_PX = 28
+export const TIME_BADGE_RADIUS_PX = 8
+export const TIME_BADGE_PAD_X_PX = 10
+export const TIME_BADGE_GAP_PX = 8
+export const TIME_GHOST_FILL_OPACITY = 0.07
+export const TIME_GHOST_STROKE_PX = 1.5
+export const TIME_GHOST_DASH_PX = Object.freeze([5, 4])
+export const TIME_GHOST_RADIUS = 8
+export const TIME_GHOST_PLUS_PX = 24
+export const TIME_GHOST_PLUS_PEN_PX = 32
+/** The main colour when the instance gives none (--color-primary-element). */
+export const TIME_GHOST_COLOR = '#0082c9'
 /** (Job 513) The tint of a logarithmic chronology's future area: CH_LINE at this opacity. */
 export const CH_FUTURE_OPACITY = 0.06
+
+/**
+ * (Job 540, design round 6b step 2, R3) The zones at the edge of a project
+ * plan while a bar or milestone is dragged (scene/nodes/planZones.js), screen
+ * px at every zoom: the main colour #00679e at PLAN_ZONE_FILL_OPACITY (under
+ * the pointer PLAN_ZONE_HOT_OPACITY), a dashed border PLAN_ZONE_DASH_PX of
+ * PLAN_ZONE_STROKE_PX (PLAN_ZONE_HOT_STROKE_PX), the label Arial 13 bold in the
+ * main colour; the right zone a "+" circle of PLAN_ZONE_PLUS_PX, the others a
+ * pill PLAN_ZONE_PILL_H_PX high.
+ */
+export const PLAN_ZONE_COLOR = '#00679e'
+export const PLAN_ZONE_FILL_OPACITY = 0.06
+export const PLAN_ZONE_HOT_OPACITY = 0.16
+export const PLAN_ZONE_STROKE_PX = 1.5
+export const PLAN_ZONE_HOT_STROKE_PX = 2
+export const PLAN_ZONE_DASH_PX = Object.freeze([6, 4])
+export const PLAN_ZONE_RADIUS_PX = 8
+export const PLAN_ZONE_FONT_PX = 13
+export const PLAN_ZONE_PLUS_PX = 24
+export const PLAN_ZONE_PILL_H_PX = 28

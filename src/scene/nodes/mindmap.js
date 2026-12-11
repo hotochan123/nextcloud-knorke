@@ -42,12 +42,18 @@
  *
  * The entry keeps its layout (entry.layout). textHidden is the node whose
  * editor is open (its key), or false.
+ *
+ * Job 608: a root without text shows a grey placeholder at level 0
+ * (rootHint: "Central topic", a card "Name"; the text id key:h), hidden
+ * with the root's editor; not in an export (ctx.hints === false). The
+ * layout does not know it: the box keeps its size.
  */
+import { t } from '../../util/l10n.js'
 import {
-	MM_BADGE_FONT, MM_BORDER_W, MM_BRANCH_W, MM_CARD_BAND, MM_DOT_R, MM_GAP_X, MM_LINE_BEND, MM_ORG_GAP_Y, MM_RADIUS,
+	MM_BADGE_FONT, MM_BORDER_W, MM_BRANCH_W, MM_CARD_BAND, MM_DOT_R, MM_FONT, MM_GAP_X, MM_LINE_BEND, MM_ORG_GAP_Y, MM_RADIUS,
 	MM_ROLE_FONT, MM_ROOT_RADIUS, MM_TAPER, estimateNodeSize, isBoxLayout, mindmapLayout, rootAttach,
 } from '../../model/mindmap.js'
-import { FONT_FAMILY, LINE_HEIGHT, MM_FILL, MM_INK_BORDER, MM_ROLE_COLOR, SELECTION_COLOR, TEXT_COLOR } from '../../model/tokens.js'
+import { FONT_FAMILY, LINE_HEIGHT, MM_FILL, MM_HINT_COLOR, MM_INK_BORDER, MM_ROLE_COLOR, SELECTION_COLOR, TEXT_COLOR } from '../../model/tokens.js'
 import { SHAPE_BASE, makeGroup, place } from './common.js'
 
 /** Segments of a tapering branch (job 266). */
@@ -55,6 +61,9 @@ export const MM_TAPER_STEPS = 24
 /** Outline of the focused node: screen px, and its distance to the node (world units). */
 const FOCUS_PX = 2
 const FOCUS_GAP = 3
+/** (Job 608) The placeholder of an empty root: its distance to the box's sides and its smallest font. */
+export const MM_HINT_PAD = 8
+export const MM_HINT_MIN_FONT = 11
 
 /**
  * Konva text attributes of a node's text (also used to measure it, KonvaRenderer.measureNodeText).
@@ -104,6 +113,29 @@ function measureOf(ctx) {
 			return m && Number.isFinite(m.w) && Number.isFinite(m.h) ? m : estimateNodeSize(text, maxW, size, bold)
 		}
 		: estimateNodeSize
+}
+
+/**
+ * (Job 608) The placeholder of a root without text: one line in
+ * MM_HINT_COLOR, centred in the box (a card: in the area beside its band),
+ * MM_FONT or as much smaller as its width asks, never below
+ * MM_HINT_MIN_FONT (then cut with an ellipsis).
+ *
+ * @param {object} ctx builder context
+ * @param {object} n the root's layout node
+ * @return {object} Konva text attributes
+ */
+export function rootHint(ctx, n) {
+	const text = n.band ? t('knorke', 'Name') : t('knorke', 'Central topic')
+	const bandL = n.band === 'left' ? MM_CARD_BAND : 0
+	const bandT = n.band === 'top' ? MM_CARD_BAND : 0
+	const w = Math.max(1, n.w - bandL - 2 * MM_HINT_PAD)
+	const tw = measureOf(ctx)(text, 1e4, MM_FONT, false).w
+	const size = tw > w ? Math.max(MM_HINT_MIN_FONT, Math.floor(MM_FONT * w / tw)) : MM_FONT
+	return {
+		...nodeTextAttrs(text, w, size, false), wrap: 'none', ellipsis: true, align: 'center', fill: MM_HINT_COLOR,
+		x: n.x + bandL + MM_HINT_PAD, y: n.y + bandT + (n.h - bandT - size * LINE_HEIGHT) / 2,
+	}
 }
 
 /**
@@ -368,8 +400,12 @@ function syncTexts(ctx, entry) {
 	}
 	if (entry.lod === 0) {
 		for (const n of l.nodes) {
-			if (n.text === '') continue
 			const shown = entry.textHidden !== n.key
+			if (n.text === '') {
+				// job 608: the placeholder of an empty root
+				if (n.parent === null && ctx.hints !== false) put(n.key + ':h', { ...rootHint(ctx, n), visible: shown })
+				continue
+			}
 			if (n.band === 'top' || n.band === 'left') {
 				// job 198: a card, its name bold over its role (the text ids key and key:r); job 266 (O1): the role
 				// MM_ROLE_FONT in MM_ROLE_COLOR, a tree's card right of its band

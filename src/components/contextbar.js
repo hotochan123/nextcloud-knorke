@@ -197,7 +197,9 @@ import { FLOWS } from '../model/connectors.js'
 import { MM_LAYOUTS, MM_SHAPES, isBoxLayout } from '../model/mindmap.js'
 import { BASIC_KINDS, FLOWCHART_KINDS, bpmnGroupOf, isSymbolKind } from '../model/shapes.js'
 import { TL_KINDS, TL_UNITS } from '../model/timeline.js'
-import { CH_KINDS, CH_UNITS } from '../model/chrono.js'
+import { CH_CAT_COLORS, CH_EV_KINDS, CH_KINDS, CH_UNITS } from '../model/chrono.js'
+import { CH_ICONS } from '../model/chronoEdit.js'
+import { alwaysAbove } from '../model/chronoFrame.js'
 import { n, t } from '../util/l10n.js'
 import { shortcut } from '../util/shortcuts.js'
 
@@ -512,6 +514,15 @@ export function contextSections(sel) {
 		// job 509: the line of the one unlocked chronology, the dates of its one event or period
 		chrono: sel?.chrono && sel.chrono.locked !== true ? { units: [...CH_UNITS] } : null,
 		chDates: sel?.chItem && sel.chItem.locked !== true ? { fields: sel.chItem.kind === 'chEvent' ? ['at'] : ['from', 'to'] } : null,
+		// job 530: the categories of the one unlocked chronology; the kind, category, symbol, picture and source of its one event
+		chCats: sel?.chrono && sel.chrono.locked !== true ? { cats: Array.isArray(sel.chrono.cats) ? sel.chrono.cats : [], colors: [...CH_CAT_COLORS] } : null,
+		chEvent: sel?.chItem && sel.chItem.locked !== true && sel.chItem.kind === 'chEvent'
+			? { kinds: [...CH_EV_KINDS], icons: [...CH_ICONS], cats: Array.isArray(sel.chItem.cats) ? sel.chItem.cats : [], files: sel.chItem.files === true }
+			: null,
+		// job 524: the one unlocked milestone of a project plan (its line across all rows)
+		tlMs: sel?.tlMs && sel.tlMs.locked !== true ? { allRows: sel.tlMs.allRows === true } : null,
+		// job 526: the one unlocked bar of a project plan (its start, end, duration and progress)
+		tlBar: sel?.tlBar ? { fields: ['start', 'end', 'duration', 'progress'] } : null,
 		styled: false,
 	}
 	if (has('style.fontSize')) {
@@ -601,9 +612,13 @@ export const MENU_ITEMS = Object.freeze([
 	// job 225: its group
 	'column-group', 'column-group-rename', 'column-ungroup',
 	// job 291: on the one selected timeline
-	'tl-bar', 'tl-milestone', 'tl-csv',
+	'tl-bar', 'tl-milestone', 'tl-table', 'tl-csv',
+	// job 526: the list of the unit button of a plan
+	'tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter',
 	// job 509: on the one selected chronology, on its event
-	'ch-event', 'ch-period', 'ch-even', 'ch-log', 'ch-csv', 'ch-flip',
+	'ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical', 'ch-csv', 'ch-flip',
+	// job 542: on the one selected bar of a plan
+	'detach',
 	'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group',
 	'ungroup', 'frame-around', 'lock', 'unlock',
 	'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'save-template', 'comment',
@@ -693,11 +708,19 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'lane-delete': return env?.timeline ? t('knorke', 'Delete row') : t('knorke', 'Delete lane')
 	case 'tl-bar': return t('knorke', 'Add bar')
 	case 'tl-milestone': return t('knorke', 'Add milestone')
+	case 'tl-table': return t('knorke', 'Table')
 	case 'tl-csv': return t('knorke', 'Export as CSV')
+	case 'tl-unit-day': return t('knorke', 'Day')
+	case 'tl-unit-week': return t('knorke', 'Week')
+	case 'tl-unit-month': return t('knorke', 'Month')
+	case 'tl-unit-quarter': return t('knorke', 'Quarter')
 	case 'ch-event': return t('knorke', 'Add event')
 	case 'ch-period': return t('knorke', 'Add period')
 	case 'ch-even': return t('knorke', 'Even spacing')
+	case 'ch-lens': return t('knorke', 'Spacing with magnifier')
 	case 'ch-log': return t('knorke', 'Logarithmic spacing')
+	case 'ch-lanes': return t('knorke', 'Lanes')
+	case 'ch-vertical': return t('knorke', 'Vertical')
 	case 'ch-csv': return t('knorke', 'Export as CSV')
 	case 'ch-flip': return t('knorke', 'Move card to other side')
 	case 'column-add': return t('knorke', 'Add column')
@@ -724,6 +747,7 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'group': return t('knorke', 'Group items')
 	case 'ungroup': return t('knorke', 'Ungroup')
 	case 'frame-around': return t('knorke', 'Frame around')
+	case 'detach': return t('knorke', 'Detach as shape')
 	case 'lock': return t('knorke', 'Lock')
 	case 'unlock': return unlockLabel(sel)
 	case 'unlock-by': return t('knorke', 'Unlock all locked by {name}', { name: lockerName(env?.unlockByName, env?.unlockByGuest) })
@@ -757,6 +781,14 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'unlock-all': return t('knorke', 'Unlock all')
 	default: return name
 	}
+}
+
+/**
+ * @param {string} name entry name (MENU_ITEMS)
+ * @return {string|null} (job 542) the subline of an entry ("Detach as shape": its dates stay as text), else null
+ */
+export function menuSub(name) {
+	return name === 'detach' ? t('knorke', 'Dates stay as text') : null
 }
 
 /**
@@ -817,8 +849,29 @@ export function menuName(id) {
  * @return {string[][]} the non-empty groups of entry names in menu order (names of MENU_ITEMS)
  */
 export function menuGroups(selection, id, env = {}) {
+	// job 520: the menu of a "⋮" of a spot: only that spot's entries
+	if (id !== null && id !== undefined && SPOT_KINDS.includes(env.spot)) {
+		return [spotEntries(env)].filter((g) => g.length > 0)
+	}
+	// job 526: the unit button of a plan (its units), its context bar's "Export"
+	if (id !== null && id !== undefined && env.spot === 'tl-unit') {
+		return [['tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter']]
+	}
+	if (id !== null && id !== undefined && env.spot === 'tl-export') {
+		return [['tl-csv', 'export-png', 'export-svg', 'export-pdf']]
+	}
+	// job 590: the same list of a chronology's context bar
+	if (id !== null && id !== undefined && env.spot === 'ch-export') {
+		return [['ch-csv', 'export-png', 'export-svg', 'export-pdf']]
+	}
+	// job 588: the menu of views of a plan or chronology, for everyone who sees the board: its views, then its exports
+	if (id !== null && id !== undefined && READ_SPOTS.includes(env.spot)) {
+		const tl = env.spot === 'tl-read'
+		return [tl ? ['tl-table'] : ['ch-lanes', 'ch-vertical'], [tl ? 'tl-csv' : 'ch-csv', 'export-png', 'export-svg', 'export-pdf']]
+	}
 	if (id !== null && id !== undefined) {
-		const groups = moreGroups(selection)
+		// job 559: the menu's own unlock-frame (env.unlockFrame, its target) stands below, not the bar's
+		const groups = moreGroups(selection).map((g) => g.filter((n) => n !== 'unlock-frame')).filter((g) => g.length > 0)
 		const del = groups.length > 0 && groups[groups.length - 1][0] === 'delete' ? groups.pop() : null
 		const lock = groups.find((g) => g.includes('lock') || g.includes('unlock'))
 		const mass = []
@@ -874,6 +927,37 @@ export function menuGroups(selection, id, env = {}) {
  */
 export function menuEntries(selection, id, env = {}) {
 	return menuGroups(selection, id, env).flat()
+}
+
+/**
+ * (Job 588) The spots of the menu of views: a project plan's (its table and exports) and a chronology's (lanes,
+ * vertical and exports), opened outside mode edit too (BoardSession.openTimeMenu).
+ */
+export const READ_SPOTS = Object.freeze(['tl-read', 'ch-read'])
+
+/** (Job 520) The kinds of spot a "⋮" button stands for: a table's row and column, a lane, a column of lanes, a node. */
+export const SPOT_KINDS = Object.freeze(['row', 'col', 'lane', 'column', 'node'])
+
+/** (Job 520) The entries of pointEntries that belong to each kind of spot. */
+const SPOT_OF = Object.freeze({
+	row: (n) => n === 'row-above' || n === 'row-below' || n === 'row-delete',
+	col: (n) => n === 'col-left' || n === 'col-right' || n === 'col-delete',
+	lane: (n) => n.startsWith('lane-') || n === 'column-add',
+	column: (n) => n.startsWith('column-') && n !== 'column-add',
+	node: (n) => n.startsWith('mm-'),
+})
+
+/**
+ * (Job 520) The entries of the menu of a spot's "⋮" button (env.spot one of
+ * SPOT_KINDS): the entries of the point (pointEntries) that belong to that
+ * spot, in their order; a lane's include its group's and "Add column" of a
+ * frame without columns, a column's its group's.
+ *
+ * @param {object} env the menu's state (spot, table, mindmap, lanes)
+ * @return {string[]} entry names (none for an unknown spot)
+ */
+export function spotEntries(env = {}) {
+	return SPOT_KINDS.includes(env?.spot) ? pointEntries({ table: env.table, mindmap: env.mindmap, lanes: env.lanes }).filter(SPOT_OF[env.spot]) : []
 }
 
 /**
@@ -961,17 +1045,20 @@ function pointEntries(env) {
 		if (tl.locked !== true) {
 			out.push('tl-bar', 'tl-milestone')
 		}
-		out.push('tl-csv')
+		// job 588: its table (read-only while locked), like the context bar's button
+		out.push('tl-table', 'tl-csv')
 	}
 	// job 509: a chronology: events, periods, its spacing and its CSV (also locked); an event's side
 	const ch = env.chrono
 	if (ch && typeof ch === 'object') {
 		if (ch.locked !== true) {
-			out.push('ch-event', 'ch-period', 'ch-even', 'ch-log')
+			out.push('ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log')
 		}
-		out.push('ch-csv')
+		// job 588: its views, like the context bar's buttons
+		out.push('ch-lanes', 'ch-vertical', 'ch-csv')
 	}
-	if (env.chEvent && typeof env.chEvent === 'object' && env.chEvent.locked !== true) {
+	// (job 547, round 6b step 6) key events and picture cards always lie above
+	if (env.chEvent && typeof env.chEvent === 'object' && env.chEvent.locked !== true && !alwaysAbove(env.chEvent.evKind)) {
 		out.push('ch-flip')
 	}
 	return out
@@ -988,7 +1075,8 @@ function pointEntries(env) {
  * sortable ≥ 2, sort-frame with frameSortable ≥ 2 (job 139); group under
  * showGroup and ungroup under showUngroup, also when blocked (menuBlocked);
  * (job 278) frame-around after them while frameable, also when blocked;
- * lock with lockable > 0, unlock with unlockable > 0.
+ * lock with lockable > 0, unlock with unlockable > 0; (job 559)
+ * unlock-frame after them while unlockFrame > 0.
  *
  * @param {object|null} sel selection v2
  * @return {string[][]} the groups; [] without a selection
@@ -1009,7 +1097,11 @@ export function moreGroups(sel) {
 			...(sec.sortFrame ? ['sort-frame'] : []),
 		],
 		[...(showGroup(sel) ? ['group'] : []), ...(showUngroup(sel) ? ['ungroup'] : []), ...(sel?.frameable === true ? ['frame-around'] : [])],
-		[...((sel?.lockable ?? 0) > 0 ? ['lock'] : []), ...((sel?.unlockable ?? 0) > 0 ? ['unlock'] : [])],
+		[...((sel?.lockable ?? 0) > 0 ? ['lock'] : []), ...((sel?.unlockable ?? 0) > 0 ? ['unlock'] : []),
+			// job 559: the one selected frame, moderators (selection v2 unlockFrame)
+			...(countsAtLeast(sel?.unlockFrame, 1) ? ['unlock-frame'] : [])],
+		// job 542: the one selected bar of a plan, on purpose out of it
+		unlocked && sec.tlBar ? ['detach'] : [],
 		unlocked ? ['delete'] : [],
 	]
 	return groups.filter((g) => g.length > 0)
@@ -1103,6 +1195,11 @@ export function barGroups(sel) {
 	if (sec.timeline) type.push('timeline')
 	if (sec.chrono) type.push('chrono')
 	if (sec.chDates) type.push('ch-dates')
+	// job 530
+	if (sec.chEvent) type.push('ch-event')
+	if (sec.chCats) type.push('ch-cats')
+	if (sec.tlMs) type.push('tl-ms')
+	if (sec.tlBar) type.push('tl-bar')
 	// job 279: the links of the one selected item
 	if (Array.isArray(sel?.links) && sel.links.length > 0) type.push('link')
 	const collab = []

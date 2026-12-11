@@ -60,6 +60,10 @@ import { SHAPE_BASE, makeGroup, place, positive, str } from './common.js'
 import { makeText, setText } from './richText.js'
 import { shownText } from '../../model/richText.js'
 import { CH_DATE_H, CH_STEM, chLabel } from '../../model/chrono.js'
+import { readable, shownAt, zoomLevel } from '../../model/timeFormat.js'
+import { applyPlanLevel, buildPlanParts, planBodyAttrs } from './planParts.js'
+import { applyChronoLevel, buildChronoParts, setChronoSelected } from './chronoParts.js'
+import { eventSize } from '../../model/chronoFrame.js'
 
 /**
  * @param {string} hex #rrggbb (fieldValue guarantees it)
@@ -218,6 +222,8 @@ export function addLines(ctx, kind, w, h) {
  */
 function drawOutline(ctx, shape) {
 	const kind = shape.getAttr('kind')
+	// (job 528) an event or period of a chronology draws its parts (nodes/chronoParts.js)
+	if (shape.getAttr('chv')) return
 	// job 509: an event of a chronology: its card, the stem and the point on the line
 	if (kind === 'chEvent') {
 		drawEvent(ctx, shape)
@@ -280,9 +286,10 @@ function drawEvent(ctx, shape) {
  * @param {number} h height
  * @return {{y: number, h: number, below: boolean}}
  */
-export function eventCard(side, w, h) {
+export function eventCard(side, w, h, cardH = null) {
 	const below = side === 'below'
-	const ch = Math.max(Math.min(h, 24), h - CH_STEM)
+	// (job 528) a card of its kind's height (chronoFrame.js eventSize), the rest of the box its stem
+	const ch = Number.isFinite(cardH) ? Math.max(0, Math.min(cardH, h - 8)) : Math.max(Math.min(h, 24), h - CH_STEM)
 	return { y: below ? h - ch : 0, h: ch, below }
 }
 
@@ -397,19 +404,37 @@ export function bodyAttrs(item, abs) {
  * @param {object} item WireItem
  * @param {{w:number, h:number}} abs absolute box (w, h)
  * @param {string} [text] text to fit (default: the stored text)
+ * @param {{x: number, y: number, w: number, h: number}|null} [evCard] (job 547) an event's card as drawn
+ *   (chronoView.js eventCardOf): its text lies on it, not on the whole box
  * @return {{x:number, y:number, w:number, h:number, pad:number, fontSize:number,
  *           align:string, valign:string, color:string}} box incl. padding
  */
-export function shapeTextBox(item, abs, text = fieldValue(item, 'data.text')) {
+export function shapeTextBox(item, abs, text = fieldValue(item, 'data.text'), evCard = null) {
 	const kind = fieldValue(item, 'data.kind')
+	if (kind === 'chEvent' && evCard) {
+		const pad = textPad(kind)
+		const stored = fieldValue(item, 'style.fontSize')
+		const h = Math.max(0, evCard.h - CH_DATE_H)
+		return {
+			x: evCard.x,
+			y: evCard.y + CH_DATE_H,
+			w: evCard.w,
+			h,
+			pad,
+			fontSize: typeof stored === 'number' ? stored : autoFontSize(shownText(str(text)), evCard.w, h, pad),
+			align: fieldValue(item, 'style.align'),
+			valign: fieldValue(item, 'style.valign'),
+			color: shownColor(fieldValue(item, 'style.textColor')),
+		}
+	}
 	const [tx, ty, tw, th] = shapeOf(kind).text
 	const w = tw * abs.w
 	const h = th * abs.h
 	// job 260: the padding of the kind
 	const pad = textPad(kind)
 	const stored = fieldValue(item, 'style.fontSize')
-	// job 509: an event's text fills its card below the date line
-	const card = kind === 'chEvent' ? eventCard(fieldValue(item, 'data.side'), abs.w, abs.h) : null
+	// job 509: an event's text fills its card below the date line; (job 528) a card of its kind's height
+	const card = kind === 'chEvent' ? eventCard(fieldValue(item, 'data.side'), abs.w, abs.h, eventSize(item.data).h) : null
 	return {
 		x: tx * abs.w,
 		y: card ? card.y + CH_DATE_H : ty * abs.h,
@@ -500,6 +525,55 @@ export function shapeTextAttrs(item, abs) {
  * @param {object} item WireItem
  * @param {{w:number, h:number}} abs absolute box
  */
+/**
+ * @param {object} item WireItem
+ * @param {object} abs its box ((job 524) abs.plan: its view in a project plan)
+ * @return {object|null} the view of a bar or milestone of that kind, null for none
+ */
+function planView(item, abs) {
+	const v = abs?.plan
+	const kind = fieldValue(item, 'data.kind')
+	return v && (kind === 'tlBar' || kind === 'tlMilestone') && v.kind === kind ? v : null
+}
+
+/**
+ * @param {object} item WireItem
+ * @param {object} abs its box ((job 528) abs.plan: its view in a chronology)
+ * @return {object|null} the view of an event or period of that kind, null for none
+ */
+function chronoView(item, abs) {
+	const v = abs?.plan
+	const kind = fieldValue(item, 'data.kind')
+	return v && (kind === 'chEvent' || kind === 'chPeriod') && v.kind === kind ? v : null
+}
+
+/** (Job 523) The kinds of a project plan and a chronology: their text follows the zoom rule (timeFormat.js). */
+const TIME_KINDS = new Set(['tlBar', 'tlMilestone', 'chEvent', 'chPeriod'])
+/** (Job 523) The nominal size of a time shape's text when it fits its box (style.fontSize null). */
+const TIME_TEXT_SIZE = 14
+/** The size of an event's date line (eventDateAttrs). */
+const EVENT_DATE_SIZE = 12
+
+/**
+ * @param {object} item WireItem
+ * @return {number} the nominal size of its text
+ */
+function textSize(item) {
+	const fs = fieldValue(item, 'style.fontSize')
+	return typeof fs === 'number' && fs > 0 ? fs : TIME_TEXT_SIZE
+}
+
+/**
+ * (Job 523) The text of a shape is drawn at its level: LOD 0, or a time shape's zoom level
+ * while its size is readable (timeFormat.js shownAt).
+ *
+ * @param {object} entry node entry (lod, size)
+ * @return {boolean}
+ */
+function textShown(entry) {
+	return entry.lod === 0 || (entry.lod >= 2 && shownAt(entry.lod, entry.size))
+}
+
 function addText(ctx, entry, item, abs) {
 	// job 279: a Konva.Text, or the rich shape for a text with Markdown marks
 	const text = makeText(ctx, {
@@ -524,23 +598,33 @@ export const shape = {
 	 */
 	build(ctx, item, abs, lod, textHidden = false) {
 		const root = makeGroup(ctx)
+		// (job 524) a bar or milestone of a project plan: its view (model/planView.js, the renderer's abs.plan)
+		const view = planView(item, abs)
+		// (job 528) an event or period of a chronology: its view (model/chronoView.js)
+		const cview = view ? null : chronoView(item, abs)
 		const body = new ctx.Shape({
 			...SHAPE_BASE,
 			...bodyAttrs(item, abs),
+			...(view?.kind === 'tlBar' ? planBodyAttrs(view, abs) : {}),
+			...(cview ? { chv: true } : {}),
 			sceneFunc: drawOutline,
 			shadowForStrokeEnabled: false,
 		})
 		body.transformsEnabled('position')
 		root.add(body)
-		const entry = { root, parts: { body, text: null }, lod, transforms: null, textHidden }
-		// job 363: a kind with a label below the box has a label group
-		if (hasLabel(fieldValue(item, 'data.kind'))) entry.labels = makeGroup(ctx)
-		if (lod === 0) {
+		const entry = { root, parts: { body, text: null }, lod, transforms: null, textHidden, size: textSize(item), view: view ?? cview }
+		// job 363: a kind with a label below the box has a label group; (job 524) a bar of a plan its text beside
+		if (hasLabel(fieldValue(item, 'data.kind')) || view || cview) entry.labels = makeGroup(ctx)
+		if (view) {
+			buildPlanParts(ctx, entry, abs, view)
+		} else if (cview) {
+			buildChronoParts(ctx, entry, abs, cview)
+		} else if (textShown(entry)) {
 			addText(ctx, entry, item, abs)
 		}
-		// job 509: an event's date line
-		if (fieldValue(item, 'data.kind') === 'chEvent') {
-			entry.parts.date = new ctx.Text({ ...SHAPE_BASE, ...eventDateAttrs(item, abs) })
+		// job 509: an event's date line; (job 523) drawn while readable
+		if (!cview && fieldValue(item, 'data.kind') === 'chEvent') {
+			entry.parts.date = new ctx.Text({ ...SHAPE_BASE, ...eventDateAttrs(item, abs), visible: lod < 2 || shownAt(lod, EVENT_DATE_SIZE) })
 			root.add(entry.parts.date)
 		}
 		place(entry, abs)
@@ -559,12 +643,16 @@ export const shape = {
 		if (fields.has('type')) {
 			return true
 		}
+		// (job 524) a bar or milestone of a plan (or one that becomes one) is built anew from its view
+		if (entry.view || planView(item, abs) || chronoView(item, abs)) return true
 		// job 363: a kind change across "label below the box" moves the text between root and label group
 		if (hasLabel(fieldValue(item, 'data.kind')) !== !!entry.labels) return true
 		// job 509: to or from an event (its date line)
 		if ((fieldValue(item, 'data.kind') === 'chEvent') !== !!entry.parts.date) return true
 		const { body, text } = entry.parts
 		if (entry.parts.date && (fields.has('geom') || fields.has('style') || fields.has('data'))) entry.parts.date.setAttrs(eventDateAttrs(item, abs))
+		// job 523: a new font size moves the text across the zoom rule
+		if (entry.lod >= 2 && textSize(item) !== entry.size) return true
 		if (fields.has('geom') || fields.has('style') || fields.has('data')) {
 			body.setAttrs(bodyAttrs(item, abs))
 		}
@@ -583,8 +671,14 @@ export const shape = {
 	 */
 	setLod(ctx, entry, item, abs, lod) {
 		entry.lod = lod
+		// (job 524) the parts of a plan's bar or milestone; (job 528) of a chronology's event or period
+		if (entry.view) {
+			if (entry.parts.chrono) applyChronoLevel(entry)
+			else applyPlanLevel(entry)
+			return
+		}
 		const text = entry.parts.text
-		if (lod === 0) {
+		if (textShown(entry)) {
 			if (!text) {
 				addText(ctx, entry, item, abs)
 			} else if (!entry.textHidden) {
@@ -593,6 +687,48 @@ export const shape = {
 		} else if (text) {
 			text.visible(false)
 		}
+		entry.parts.date?.visible(lod < 2 || shownAt(lod, EVENT_DATE_SIZE))
+	},
+
+	/**
+	 * (Job 523) A bar, milestone, event or period follows the zoom rule: its level depends on the scale.
+	 *
+	 * @param {object} item WireItem
+	 * @return {boolean}
+	 */
+	scaleSensitiveFor(item) {
+		return TIME_KINDS.has(fieldValue(item, 'data.kind'))
+	},
+
+	/**
+	 * (Job 523) The level of a shape: the LOD; a time shape's 0 while all its text is readable
+	 * at LOD 0, else its zoom level (timeFormat.js zoomLevel).
+	 *
+	 * @param {object} item WireItem
+	 * @param {0|1} lod renderer level of detail
+	 * @param {number} scale camera scale
+	 * @return {number}
+	 */
+	levelOf(item, lod, scale) {
+		const kind = fieldValue(item, 'data.kind')
+		if (!TIME_KINDS.has(kind)) return lod
+		// (job 545) an event's anchor becomes a mark by the scale (chronoParts.js anchorTight): always its zoom level
+		// (job 551) an event or period of a chronology draws by the zoom steps (chronoZoom.js): always its zoom level
+		if (kind === 'chEvent' || kind === 'chPeriod') return zoomLevel(scale)
+		// (job 524) the dates of a plan's bar or milestone are 12
+		const min = kind === 'chEvent' || kind === 'tlBar' || kind === 'tlMilestone' ? Math.min(EVENT_DATE_SIZE, textSize(item)) : textSize(item)
+		return lod === 0 && readable(min, scale) ? 0 : zoomLevel(scale)
+	},
+
+	/**
+	 * (Job 545) The anchor of an event of a chronology the own user selects (renderer #syncTints).
+	 *
+	 * @param {object} entry node entry
+	 * @param {string|null} color the selection colour, null: not selected
+	 * @return {boolean} true when it changed
+	 */
+	setTint(entry, color) {
+		return setChronoSelected(entry, typeof color === 'string')
 	},
 
 	/**
@@ -601,8 +737,12 @@ export const shape = {
 	 */
 	setTextHidden(entry, hidden) {
 		entry.textHidden = hidden
+		if (entry.view) {
+			if (entry.parts.chrono) applyChronoLevel(entry)
+			else applyPlanLevel(entry)
+		}
 		if (entry.parts.text) {
-			entry.parts.text.visible(!hidden && entry.lod === 0)
+			entry.parts.text.visible(!hidden && textShown(entry))
 		}
 	},
 }

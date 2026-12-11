@@ -399,6 +399,9 @@ export class FakeScene {
 	presenceChanged() { this.presenceChangedCount++ }
 	isActive(id) { return this.active.has(id) }
 	openTextEditor(id, opts = {}) { this.log('openTextEditor', id, opts) }
+	// job 526: the milestone mode of a plan (the context bar's "Milestone")
+	startMilestoneMode(id) { this.log('startMilestoneMode', id); return true }
+	endMilestoneMode() { this.log('endMilestoneMode') }
 	/** (job 195) like the real scene: the focus of the one selected mind map, reported with onNodeFocus */
 	focusNode(id, key) {
 		this.log('focusNode', id, key)

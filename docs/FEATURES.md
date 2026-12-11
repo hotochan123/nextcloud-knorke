@@ -107,7 +107,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   pan and a pinch zooms; Knorke tells them apart by the pattern of the
   wheel events. Shift + wheel pans sideways and Ctrl/⌘ + wheel zooms as
   before. Where the guess is wrong, "Mouse wheel" in the right-click menu on
-  the empty canvas switches between Automatic, Zoom (every wheel and
+  the empty canvas, or "Mouse wheel ▸" in the menu of the zoom percentage
+  (bottom right, every mode), switches between Automatic, Zoom (every wheel and
   trackpad scroll zooms) and Pan (the wheel pans, as before); the choice
   applies to every board in this browser, also after a reload, and a short
   message names it on each switch.
@@ -157,7 +158,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   few pixels small as boxes), connectors as thin lines in their colour along
   their course (arrowheads only while they are big enough to see, no
   labels), mind maps as their centre, small bars in the branch colours and
-  the branches; selecting by
+  the branches, a chronology as its overview (the line with its periods and
+  the density strip, no cards, labels or stems) and a project plan as its rows
+  and bars in their colours as strips; selecting by
   click still works for notes, shapes, text and connectors (frames by their
   title band and border, as at every zoom, and at this zoom also by the
   painted title rectangle above the frame; a note, shape or connector painted
@@ -168,7 +171,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   selects the connector. A connector moving with a dragged item is hidden
   until the drag ends.
 - **Background grid:** "Show grid" in the right-click menu on the empty
-  canvas (only in "Edit", its last entry), or the key G (in
+  canvas (only in "Edit", its last entry), in the menu of the zoom
+  percentage (bottom right, every mode, also with a finger), or the key G (in
   every mode, while the canvas has the focus) shows a grid behind all items:
   lines every 20 units (20 pixels at 100 % zoom), every fifth line darker;
   zoomed out, the grid gets five times coarser before its lines come closer
@@ -184,11 +188,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   dragging a rotated item snaps its outer box. Creating items, arrow keys,
   "Arrange", paste and align never snap to the grid. Hold Ctrl (⌘ on a
   Mac) to drag or resize freely. "Snap to grid", right below "Show grid"
-  while the grid is shown, is on by default; switched off, the grid stays
-  visible without snapping. It is stored like the grid. A finger opens no
-  menu: on a touch device, the grid needs a keyboard (G) or a pen, which
-  opens the menu in "Edit"; without either, its snapping cannot be
-  switched off.
+  while the grid is shown (in both menus, only in "Edit"), is on by default;
+  switched off, the grid stays visible without snapping. It is stored like
+  the grid.
 - **Devices:** tablets and phones (no fine pointer) can view, pan and zoom.
   Touch devices that also report a fine pointer (a pen, a touchpad, some touch
   drivers) edit like a computer; there a finger held still on empty canvas,
@@ -217,8 +219,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   "Frames ▸" and "Keyboard shortcuts". Every tool keeps its key.
 - **Narrow layout (≤ 600 px wide):** the top bar is one island over the full
   width, with "Guest · Open by link" (or "Open by link") under the title, the
-  presence bar as "+n", Share and the moderation entries in "More", the vote
-  bar fixed to the bottom of the screen. On touch devices
+  presence bar as "+n", Share, the moderation entries, "Outline" and "Search
+  on the board" in "More" (so the title has more room), the vote
+  bar fixed to the bottom of the screen. With a pen or finger the title takes
+  all the room the icons leave and wraps to a second line; a longer one ends
+  with a plain "…". On touch devices
   editors see "On this device you can view and vote. Editing works on a
   computer.".
 - **Bars, menus, panels and dialogs:** the bars around the canvas are 44 px
@@ -236,7 +241,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   tool whose variants or panel are open, a pressed button of the context
   bar, an open "Comments", "List" or menu, "Grid / List" of the board list)
   is filled with the theme's primary colour and has a white icon, in the
-  dark theme too; hovering keeps it so. In
+  dark theme too; hovering keeps it so. In the dark theme the top bar's
+  "Share" has the same colour and text colour as a switched-on button. In
   Nextcloud's dark theme the canvas stays light and the bars, menus, panels
   and dialogs turn dark grey with light text; contrast themes keep
   Nextcloud's own colours.
@@ -329,9 +335,15 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   frames, and none may be locked, nor may the frames get more than 8 levels
   deep; else the entry is greyed and says why. Around items of one frame the
   new frame lies in that frame (unless it is a swimlane or Kanban frame).
+  A selected bar or milestone of a project plan, or an event or period of a
+  chronology, stands for its whole plan or chronology: "Frame around" frames
+  that object, never the single item. Such items also stay in their object
+  when pasted, aligned or covered by a frame you draw or move, and no frame
+  lies inside a chronology.
 - **Swimlanes:** the option "Swimlanes" of the frame tool (F) makes a frame
   that is divided into lanes stacked top to bottom (a click: 1200 × 600 with
-  "Lane 1" to "Lane 3"; a drag: that size, three equal lanes). Each lane has
+  "Lane 1" to "Lane 3"; a drag: that size, three equal lanes), titled
+  "Swimlanes" (the title opens selected, so typing replaces it). Each lane has
   a narrow head at the left (48 wide) with its name turned on its side, reading
   upwards; a name that does not fit gets smaller, down to 12, before it is
   cut with "…". The heads (lanes, columns and the empty corner) are tinted
@@ -350,7 +362,13 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   top and bottom corner handles change the first and the last lane. The right-click
   menu on a lane adds a lane above or below it, moves it up or down, or
   deletes it: its space goes to the lane above (the first lane's to the one
-  below), and nothing on the board is deleted. A note, shape or other item
+  below), and nothing on the board is deleted. On the selected frame, the
+  round "⋮" left of each lane and at the right end of each column head
+  opens the entries of that lane (with its group and "Add column") or that
+  column (with its group), for a click or a pen tap; dragging it moves that
+  lane or column like its head. While writing the name of a lane (column),
+  Enter adds a new lane below it (a column right of it) and opens its name,
+  Tab and Shift+Tab go to the name of the next or previous one. A note, shape or other item
   lies in the lane that holds its middle (a group by its middle as a whole)
   and moves with that lane when lanes are added, moved or resized. "Add
   column" in the right-click menu divides the frame into columns as well, so
@@ -381,20 +399,40 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   list, presenting, saving as an image, copying and templates. A BPMN file
   leaves the columns out and writes a lane group as a lane with its lanes
   inside (a child lane set).
-- **Timeline:** the option "Timeline" of the frame tool (F) makes a simple
+- **Insert:** the toolbar's last button "Insert" (key Z, which opens it at the
+  project plan) shows a gallery of six diagrams, each with a preview and one
+  sentence: Table, Mind map, Swimlanes, Project plan, Chronology and Org chart.
+  A click (or Enter) puts that diagram in the middle of the view, as its tool
+  would; arrows move between the tiles, Esc closes it.
+- **Project plan** (until job 532 "Timeline", in German "Projektplan"): the
+  option "Project plan" of the frame tool (F), or "Project plan" in the
+  gallery "Insert", makes a simple
   project plan: an axis on top with real dates and a frame of named rows below
   it (a click: twelve weeks from this week's Monday and "Row 1" to "Row 3"; a
-  drag: whole units of that width). The context bar's "Timeline" sets the start
-  date and the unit (Day, Week or Month); every unit is 80 wide, the axis names
+  drag: whole units of that width), titled "Project plan". Instead of the
+  title's editor a start card opens over it, only for the person who made it:
+  "Starting" (a date in the language's form), "Unit" (Day, Week, Month,
+  Quarter) and "Length" (4–500 units); "Finish" (or Enter) sets them in one
+  undo step (the start snaps to the start of its unit, a week to its Monday),
+  "Skip" or Esc keeps the defaults; another selection closes it. An empty plan
+  shows a dashed ghost row "Drag here to add a bar" in its first row while it
+  may be edited (never in view mode or an export). The context bar's "Project plan" sets the start
+  ("Starting", as on the start card) and the unit (Day, Week or Month); every unit is 80 wide, the axis names
   each unit (weekday and day, the week's first day, or the month) with the month
   or year above where it changes, thin lines mark the units and a red line marks
   today. Rows are renamed, added, moved, resized and deleted like the lanes of
-  swimlanes (right-click menu, dragging a row's head, "+" below). The
+  swimlanes (right-click menu, dragging a row's head, "+ Row" below; a new
+  row is 100 high like the first ones). The
   right-click menu in a row (long press on a tablet) adds a bar (2 units long)
   or a milestone (a diamond) at that row and unit; both have text and colour
   like shapes, and dragging snaps a bar's start to the units and a milestone to
   the middle of a unit, and the corner handles snap a bar's ends (at least one
   unit).
+  A milestone always lies above the bars of its plan, also above a bar made
+  after it or brought to the front, so a milestone dragged onto a bar stays
+  visible and can be picked there. A tap or click on a milestone also wins
+  against a dependency of its plan that starts or runs under the diamond; the
+  dependency is picked anywhere else along its line.
   Notes and other items lie freely on it. A note made on a timeline or dropped
   onto one becomes a flat note, 240 × 80 (three units, one row) with text size
   16, and stays flat when dragged off again: its text never gets smaller than
@@ -411,16 +449,182 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   get narrower than 10 or wider than 20000 on the new axis keeps its start and
   gets the smallest or largest width (its end date changes), and a notice says
   how many bars were adjusted; the same undo step restores them. The CSV names the
-  exact days, a milestone the day under its centre.
-- **Chronology:** the option "Chronology" of the frame tool (F) makes one
+  exact days, a milestone the day under its centre. Dates on the axis and in
+  the start field follow the language ("30. Nov. 2026", "Nov 30, 2026"; typed
+  also as "30.11.2026" or "2026-11-30"; other languages show and take
+  "2026-11-30"). While a bar or milestone is dragged, or a bar's length
+  changed with a handle, a dark badge above it shows the dates it gets
+  ("Nov 16–29", "8.–26. Feb."). A dragged bar or milestone stays in its plan:
+  it stops at the plan's start and end and in the last row while the pointer
+  may go further (Ctrl/⌘ too), the badge then says "End of plan · 8.–26. Mar.",
+  "Start of plan · …" or "Last row · Launch", and a bar's side handles stop at
+  the plan's start and end. A selected milestone has no size and no rotation
+  handles, only its frame and its connection points: it has no size or angle to change. Several selected bars and milestones dragged
+  together stop as a group, their shape kept, as soon as the first of them
+  reaches the plan's start, end or last row. A bar or milestone grouped with
+  other items stays in its plan as well (and an event or period in its
+  chronology); the other members of the group may be dragged out. At the edge a dashed zone appears: right of the
+  plan "Add 1 week", over the head column "Before", below the last row "New
+  row: drop here"; over a zone the badge names the result ("Release: plan +2
+  weeks"). Only a release on a zone grows the plan: by as many units as the bar
+  needs, one unit earlier (every other bar keeps its dates) or a new row "New
+  row" whose name is ready to type; a notice "Plan extended to Apr 2 · Undo"
+  stays 8 s. The zones are at least 44 screen px for the pen and never appear
+  in an export. A start or end date (a milestone's date) typed in the context bar
+  or the table beyond the plan grows it the same way, by as many units as the
+  date needs, with the same notice and one undo step; so does a duration that
+  reaches past the end (the bar keeps its start, the plan grows at the end). When bars of one row overlap, the row gets as many lanes as
+  bars run at the same time (80 high, 136 with two, 192 with three; the bars at
+  +16, +72, +128) and is 80 again once they no longer overlap; the rows below
+  move with it and dependencies follow. A row of its own height grows only when
+  it is too low. The plan shows the new lanes while a bar is dragged, and the
+  badge names the lane ("Launch · lane 2 · Mar 8–19"). A new milestone is a black diamond with a
+  white edge. Zoomed out, the axis labels and row names disappear once they
+  would be smaller than 7 screen px (the title down to 5 px, its tab goes with
+  it); the unit and row lines stay 1 screen px.
+  A new timeline is drawn as a project plan: a head column of 176 with a
+  coloured dot and the row's name (up to two lines), an axis of 64 with the
+  months (or years) above and below each week's first day and its ISO week
+  ("KW 1", "W1"), rows of 80 in ten rotating colours, and a red "Today" flag
+  above the frame. A label of the axis the line of today would run through
+  lies on a ground in the axis' colour above the line, so the line never cuts
+  through a month name (in the old grid too). A plan made before keeps its old grid; its context bar
+  shows "Switch to the new grid", which moves it to this grid in one undo step
+  (head column 176, axis 64, rows 80; bars, milestones and notes move along and
+  keep their dates; locked items in it block it).
+  The unit "Quarter" joins Day, Week and Month. A bar takes
+  its row's colour unless it was given its own, shows its name and dates
+  inside (beside it when too short, only a short name, or nothing: then
+  hovering it shows a badge with name and dates; the text inside ends with
+  "…" before the diamond of a milestone that lies on the bar); on a week axis a bar ending
+  on a Sunday shows the Friday before, a Friday or Saturday typed as its end
+  fills that week (the bar keeps whole weeks), and the CSV names the same end
+  as the bar and the table. A bar's progress (0–100 %) fills it in a
+  darker tone and is a column of the CSV. A milestone shows its name and date
+  beside it, and where there is no room beside the diamond (it sits on a bar,
+  typically at the bar's end, or between two bars) as one line "Name · date"
+  under the bar (above it when a second lane lies below); "Across all rows" in its context bar draws a dashed line through
+  every row and shows the name and date as a dark flag at the top of the axis
+  ("Go-live · Mar 25", flush right at the plan's edge) instead of beside it.
+  Only "Detach as shape" in a bar's "⋯" menu takes a bar out of its plan: it
+  becomes a rounded shape in its row's colour below the plan with "Name ·
+  start–end year" as text, its dependency an ordinary connector, and a notice
+  "“Name” is now a shape · Undo" stays 8 s (undo brings the bar back with
+  dates, progress and colour). A dependency (a connector from a bar's end to the start of a bar
+  that begins before the first ends) turns coral and dashed with a warning
+  sign. A dependency with an angled line that leaves a bar whose name stands
+  beside it turns down in the gap before the text, or runs below the text to a
+  bar of the same row, so the line never crosses the name or the dates. It
+  keeps out of every other label of the plan too: the names and dates beside
+  other bars, the name beside the bar it enters and the texts of milestones
+  (beside the diamond, under a bar, the flag). Where no free way exists, and
+  for a straight or curved dependency, the line runs behind the text, which
+  stands on a ground in the plan's colour.
+  Zoomed far out, rows become coloured bands and bars flat colour.
+  Timelines made before keep their old grid (head 48, axis 56, their rows).
+  Using a plan (mode edit, select tool): the mouse over an empty spot in a
+  row shows a pale bar of one unit with a "+"; a click adds a bar there, a
+  drag one over the units it covers (with Alt over whole days), and its name
+  opens; Shift+drag still draws a selection rectangle. Dragging a bar snaps to
+  the units, with Alt to days. A selected bar has one handle at its start and
+  one at its end (at least one unit, with Alt days) with a badge "to 5 Feb ·
+  3 weeks (+1)". Its context bar "Dates" has Start date, End date, Duration
+  (whole units) and Progress (0–100); a date outside the axis is refused with
+  a notice; a start typed after the end, or an end before the start, moves
+  the bar to that day and keeps its length. A milestone's context bar has
+  its Date. The plan's context bar adds "Bar", "Milestone" (the next click in
+  a row places a milestone on that day, Esc ends it) and "Export" (CSV, PNG,
+  SVG, PDF). "+ Row" below the plan and a unit button at the axis head (Day,
+  Week, Month, Quarter) are always shown on a plan that may be edited, never
+  in view mode or in an export. Keys on a selected plan or one of its bars
+  or milestones: B adds a bar after it (else at today or the start), M starts
+  the milestone mode (Enter places one at that spot; with any other
+  selection that holds a plan, a bar or a milestone, such as a locked plan,
+  several bars or a bar with a note, B and M do nothing and never switch to
+  the table or mind map tool), ← → move one unit,
+  Shift+← → change a bar's end by a unit or move a milestone a day, ↑ ↓ move
+  it to the row above or below, Tab and Shift+Tab go through the bars and
+  milestones by row. With several bars and milestones selected, ← → move them
+  one unit together and ↑ ↓ one row each; other selected items, such as notes,
+  move along: with ← → one unit, with ↑ ↓ by the distance of the first bar
+  or milestone (events and periods of a chronology stay with ↑ ↓); arrow keys never take a bar or milestone out of its plan:
+  nothing moves once one of them has reached the start, the end, the first or
+  the last row.
+  A locked plan keeps its bars and milestones as they are: they cannot be
+  dragged, moved with the arrow keys or resized (a notice says to unlock
+  first), and the context bar hides a bar's dates and a milestone's date and
+  "Across all rows"; deleting works as in any locked frame.
+  With a pen (tablet): a tap on an empty spot in a row shows the pale bar
+  and a button "Bar here" (44 high) above it; a tap on the button adds the
+  bar, any other tap or Esc drops it; a pen drag draws a bar like the mouse.
+  Without a pen (phone, tablet without pen) a finger drags bars, milestones
+  and their handles like the mouse. Once a pen was used on the page, a finger
+  only pans and zooms on a plan: dragging a bar, a milestone or a handle with
+  a finger moves the board instead; a finger tap always selects.
+  Once a pen was used, the context bar is 52 high with 44 px buttons also on
+  a device with a mouse.
+  "Table" in the plan's context bar shows the plan as a table over the
+  board (only for this person, nothing is stored): each row with its bars and
+  milestones by start, their task, start date, end date and duration; in
+  mode edit these are typed (Enter or leaving the field takes it, one undo
+  step, Enter goes on to the line below), a locked plan or item only shows
+  them. "Plan", the close button or Esc go back to the board.
+  The table and the exports (CSV, PNG, SVG, PDF) are also in the plan's
+  right-click menu, on a locked plan too (in edit mode a finger held in a
+  row of a locked plan opens it). Everyone who sees the board gets them: in
+  view or vote mode, as a viewer or guest and on a frozen board a right-click
+  or a long press on the plan opens a short menu with "Table" and the
+  exports; the table is read-only there. Below 600 px window width (a
+  phone) a finger tap on a plan opens its table read-only.
+- **Chronology:** the option "Chronology" of the frame tool (F), or
+  "Chronology" in the gallery "Insert", makes one
   horizontal line with real dates at half the frame's height (a click: twelve
   years of 80 from ten years ago; a drag: whole units of that width, always 360
-  high). The context bar's "Chronology" sets the start date (typed, e.g.
-  "1989-11-09", "1492" or "44 BC") and the unit (Day, Week, Month or Year), the
+  high), titled "Chronology". Its start card (as a project plan's) asks for
+  "From", "To" (also "44 BC") and "Unit" (Day, Week, Month, Year; before
+  Christ only Year); a To before the From is swapped, and the line gets the
+  whole units from From to To. An empty chronology shows the hint "Click the
+  line to add an event. Drag along it to add a period" above its line. The context bar's "Chronology" sets the line's "From" and "To" as on the start card (typed, e.g.
+  "1989-11-09", "1492" or "44 BC"; a selected period's own fields are "Start" and "End") and the unit (Day, Week, Month or Year); a
+  new unit keeps the chronology's width (on even spacing only towards a finer
+  unit; a coarser one, month to year, leaves the line as wide as its cards
+  need, see below): the unit only sets how fine the axis
+  is labelled (labels that do not fit are thinned out, years and months first)
+  and what dragging snaps to, and "‹ earlier" / "later ›" step about 80 wide
+  (drag the frame wider or use the magnifier for more room). The
   right-click menu switches between "Even spacing" and "Logarithmic spacing":
   logarithmic counts back from the right end (today, or the date typed as
-  "Right end"), each power of ten of years ("1 year ago", "10 years ago" …) as
-  wide as the next. Ticks and dates below the line, a red line marks today.
+  "To (right end)"), each power of ten of years ("1 year ago", "10 years ago" …) as
+  wide as the next. On even spacing a card stays at most 110 aside of its
+  point: when the cards of a dense spot (compact cards first) do not fit, the
+  whole line gets wider units, the frame grows to the right and keeps its
+  units. The line follows its content: when the dense spot is deleted or
+  spread out, the units get narrower again at that change, down to the normal
+  80, to just what the densest spot left needs (only a line with units
+  narrower than 80, after a change to a finer unit, is never narrowed; an
+  existing chronology changes at its next change). The line widens only up to 14 000 long, so that "Show
+  everything" still shows it whole at the smallest zoom, also on a tablet
+  held upright; cards that do not fit
+  then fan out sideways as far as they need, and a line with wider units that
+  is already longer is taken back to within that length at its next change. A third scale, "With magnifier" (the context bar's "Scale":
+  Even · With magnifier · Logarithmic; every new chronology starts with it,
+  existing ones keep theirs), stretches each dense spot (four or more events in
+  a row, each under 36 apart) 2 to 8 times over whole years (a year line) or
+  whole weeks, Monday to Monday, so that its cards fit one row above and one
+  below; a grey area "Magnifier · 6× stretched" with dashed borders (left free
+  around the line and its periods, a "//" at the top) and a finer axis
+  (quarters, weeks) marks it. The magnifiers follow from the events and are
+  worked out again only after an event is added, deleted or dropped, never
+  while one is dragged. Its counterpart on the same scale: a long stretch
+  without any event or period (wider than 640 between two neighbours, more
+  than 8 years at 80 per year) is squeezed to a width of 96, all but 160
+  beside each neighbour: dashed borders, a "//" on the line and a label such
+  as "40 years later" (from the neighbour before to the one after) mark it,
+  the axis shows a date at each border and none inside, and the line gets
+  shorter by what is squeezed. Dates typed or dragged into such a stretch land
+  on the right day (the stretch then splits or goes), the overview at a small
+  zoom follows. "Even" stays true to scale, "Logarithmic" as it is; a
+  chronology laid out before keeps its look until its next change. Ticks and dates below the line, a coral line marks today.
   The menu (long press on a tablet) adds an event at the date under the
   pointer: a card with its date and text, a stem and a point on the line; new
   cards alternate above and below, "Move card to other side" (menu or the event's context bar) flips one. "Add
@@ -429,8 +633,30 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   along the line (it stays on the line) takes the date where it is dropped
   (rounded: whole days, on a year line or far back on a logarithmic one whole
   years, three digits of the years back), the corner handles of a period move
-  one end, and the context bar types a date. Past the end the line grows
-  (even: to the right, logarithmic: to the left). Changing start, unit,
+  one end, and the context bar types a date (the fields show a full date as
+  the board does, "9. Nov. 1989" or "Nov 9, 1989", and take it back that way,
+  in German also "9.11.1989"; a period's start typed
+  after its end, or an end before its start, moves the whole period there
+  and keeps its length). A typed date past the end makes the line grow
+  (even: to the right, logarithmic: to the left). An even line (also one with
+  magnifier) is as long as its content: it ends at the start of the unit after
+  its last date plus 7 days ("Herbst 1989" on 1 Jan 1990), cards near the end
+  take room right of it, and a dashed "later" behind the end (not in exports)
+  shows that it can grow (it stays inside the frame: where the word does not
+  fit beside the dashes it stands below them); a length set with "later ›" or "To" stays until
+  the last date changes, or until "Fit to content" in the context bar (next to
+  the end date, shown while the line reaches past its content) shortens it to
+  that end in one undo step (a note or picture right in the chronology stays
+  inside: the line shortens only that far). Dragged events and periods stay in their chronology,
+  also several at once and with Ctrl/⌘: they move only along the line and stop
+  at its last day (badge "End of line · Dec 31, 1989"); then a dashed zone
+  "Extend line" shows right of the frame, and releasing on it puts the item
+  into the next unit and extends the line (badge "Release: line +1 month",
+  one undo step). When a release there or a typed date makes the line longer, a
+  notice says so for 8 s with "Undo" ("Line extended to Dec 31, 1990", "Line now
+  starts on …"; a logarithmic line says how far it now reaches: "Line now
+  reaches back 12,000 years", "Line now reaches 100 years into the future", the
+  years of the typed date). Changing start, unit,
   spacing or right end keeps all dates and moves everything to them in one
   undo step. On a logarithmic line, events and periods after the right end's
   date go on to the right of it, spaced the same way forward ("in 1 year", "in
@@ -441,7 +667,118 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   German). Notes, images and connectors lie freely on it, nothing is attached
   to an event. "Export as CSV" downloads one line per event and period with
   kind, text, start and end date (a full date, a year, or "-44" for 44 BC);
-  PNG, SVG and PDF show it like any frame.
+  PNG, SVG and PDF show it like any frame. A new event's card is white with a
+  grey edge, a new period sage green, the line of today coral (older yellow
+  cards and green bands are drawn that way too). While an event or period is
+  dragged, or a period's end moved, a dark badge above it shows its date or
+  dates. Zoomed out, dates and texts disappear once they would be smaller
+  than 7 screen px (the title down to 5 px, its tab goes with it); the ticks
+  stay 1 screen px.
+  New chronologies (design C1) draw a 6 px dark line with 48 px at both
+  ends, short marks and the years below it (each decade bold), a power of ten
+  128 wide on a logarithmic one and its future area grey with a dashed line.
+  An event is drawn as one of four kinds: a dot with its title, a card, a
+  picture card (its picture over the whole width) or a key event (larger,
+  in the light tone of its category, with a second line); the chronology's
+  categories colour cards, stems and points, and a legend at the top right
+  names them from two on; zoomed out so far that its names would be too small
+  to read, the legend hides as a whole, dots included. (Design round 6b) There is exactly one row of cards
+  above and one below the line: each card as near to its point as its
+  neighbours leave it, in the order of the line, 12 apart, never over each
+  other; a new event takes the top row where it fits, else the bottom one, and
+  only moves its neighbours sideways. Key events and picture cards always lie
+  above. Where 4 or more events follow each other less than 36 apart, cards
+  become compact cards (140 × 64: symbol, date, title in two lines). When the
+  rows need room the frame grows wider, never higher; its height is that of
+  the two rows around its line (it also shrinks to it on the next change); the
+  line may leave the middle of the frame, so the frame is only as high as the
+  row above and the row below need (older app versions draw the line in the
+  middle until they reload). Periods that do not overlap lie as bands on the
+  line, overlapping ones (or one set to "Bracket") become brackets: of
+  overlapping periods the one created first lies on the line (a copy keeps
+  that; a chronology laid out before keeps its look until its next change). The name of a band on the line stays at the left edge of the visible
+  part of its band while the board is panned, right of the tool bar, so a long
+  band never runs through the view without its name.
+  (Design round 6b) An event marks its date with a filled dot in its
+  category colour on the edge of the line towards its card (on a period's
+  band at the band's edge, so nothing covers the band), a short mark instead
+  where dots would touch, and the main colour with a ring when selected; its
+  stem leaves the card straight and runs slanted to the dot. Cards above end
+  64 over the line; under it come the years (36), then the brackets and the
+  names that do not fit their band (60, 82, …), then the cards below (60
+  without such rows, else 108). Years, bracket labels and names lie on a
+  white ground over the stems. A chronology made before keeps its card
+  places until its next change. (Design round 6b) Zooming out has three
+  steps: from 60 % the cards; from 35 % a label per event in screen size
+  (title, date, a small preview of a picture), one row above and one below
+  the line, never over each other (where a row has no room, labels leave it
+  where events lie closest, key events and picture cards last); below 35 %
+  an overview with a strip of small boxes per year (per quarter in a
+  magnifier) in the category colours, the names of key events and picture
+  cards ("Mauerfall · 1989") and a sign per dense spot ("1989–1990 · 11
+  events"). The line, bands, years and magnifier names keep a readable size
+  on the screen; no empty boxes or counts any more. The strip stays inside the
+  frame: where little room is left above the line at a very small zoom, its
+  boxes get fewer and flatter and move nearer to the line, and where there is
+  none it is left out, so it never runs into the frame's title. In the overview a mouse
+  resting 300 ms on such a sign or on a magnifier (pen or finger: a tap)
+  opens a list of its events (colour, title, date); it closes 300 ms after
+  the pointer left it, and works with ↑ ↓, Enter and Esc. Picking an event
+  zooms to 100 % on it and selects it; "Back to overview" (top right) or Esc
+  brings the earlier zoom and view back. The CSV adds "Look" and
+  "Category".
+  Using it without the menu: with the mouse over the line a "+" shows the
+  date there (a week or month line snaps to its weeks or months, Alt to the
+  day); a click adds an event, a drag along the line a period, its editor
+  open. A date before the start or after the end lets the line grow instead
+  of piling items at its end. A selected chronology (or one of its events or
+  periods) shows "‹ earlier" and "later ›" beside its ends: a click adds one
+  unit, a drag several or takes some back (never past an event). The context
+  bar of an event sets its kind, its category (or a new one in the next free
+  colour), one of twelve symbols instead of the dot, a source of up to 300
+  characters ("Open link" for a web address, its text on hover) and its
+  picture: "From Files", "Upload" or a PNG or JPEG dropped on the event or
+  on the line (a new picture card there), stored in the board as a copy and
+  made smaller when it is large. The chronology's context bar adds "To"
+  (its right end), even and logarithmic spacing, "Event" and "Period", and
+  its categories (name, colour, delete). Keys on a selected chronology: E
+  adds an event, R a period (after the selected one, else at today), ← and →
+  move the selected event or period by one unit (Shift: only a period's
+  end), Tab goes through them by date. ← → work on every spacing and on
+  several selected events and periods together (other selected items move
+  along by 1, with Shift 10): on a logarithmic line a date moves by whole
+  years, 1 year up to 10 years from the reference, then 10, 100 and so on,
+  and a year stays a year; nothing moves when one of them cannot go. ↑ ↓ do
+  nothing on events and periods.
+  With a pen (tablet): a tap on the line shows a dot there with two buttons,
+  "Event · <date>" above and "Period from here" below the line (44 high); the
+  first adds the event, the second keeps the date as the start, and the next
+  tap on the line sets the end (either way round), any other tap or Esc
+  ends it; a pen drag along the line adds a period like the mouse. Without a
+  pen a finger drags events, periods and their handles; once a pen was used
+  on the page, a finger only pans and zooms there: dragging an event or a
+  period moves the board. Dragging "‹ earlier" / "later ›" with a finger
+  always moves the board; a finger tap still selects or adds one step.
+  "Lanes" and "Vertical" in the chronology's context bar show it over the
+  board, view only and only for this person: Lanes draws one line per
+  category ("No category" for events without one) with the periods tinted
+  behind them; Vertical runs from top to bottom with the year beside each
+  event, gaps of more than 8 years shortened and labelled "n years later".
+  A click or tap on an event opens a sheet from below with its picture and
+  source, category and date, title, text and "Open source" for a web
+  address. Below 600 px window width (a phone) a chronology is always shown
+  vertical and a finger tap on it opens that view; "Line" goes back to the
+  board. There a dense spot shows compact rows (title and date, 48 px high)
+  instead of full cards, picture cards and key events stay cards; on a line
+  with magnifier its rows lie on a grey strip "Magnifier · months" with the
+  months beside the line instead of the years.
+  "Export" in the chronology's context bar lists its exports (CSV, PNG, SVG,
+  PDF) at the button, as on a project plan, so a pen reaches them too.
+  "Lanes", "Vertical" and the exports are also in the chronology's
+  right-click menu, locked too, and for everyone who sees the board: in
+  view or vote mode, as a viewer or guest and on a frozen board a
+  right-click or a long press on the chronology opens a short menu with the
+  two views and the exports (CSV, PNG, SVG, PDF).
 - **Shapes:** rectangle, rounded rectangle, ellipse, diamond, triangle and block
   arrow (tool S; click for the default size or drag), with fill, opacity,
   border colour, width and style (solid, dashed, dotted), and text with
@@ -603,7 +940,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
 - **Tables:** the tool "Table" (key B) puts a table of 3 × 3 cells with
   plain text where you click and opens its top-left cell; a double click
   (double tap) or Enter writes in a cell, Tab and Shift+Tab move from cell
-  to cell like in a spreadsheet (Tab in the last cell adds a row), ↑ and
+  to cell like in a spreadsheet (Tab in the last cell adds a row), Enter
+  goes to the cell below (in the last row it adds a row), Shift+Enter
+  starts a new line in the cell, ↑ and
   ↓ in the first or last line of a cell's text and ← and → at its start or
   end move to the cell beside it, Esc ends writing, and every row grows
   with its longest text. Cells copied from Excel, LibreOffice Calc or
@@ -621,13 +960,23 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   the right-click menu of a cell (on a tablet or phone: hold a finger still
   on a cell of the selected table) inserts a row above or below or a column left or right, deletes
   its row or column, and "Export as CSV" downloads the table (UTF-8,
-  comma, cells that start like a formula get an apostrophe). Several people
+  comma, cells that start like a formula get an apostrophe). The same
+  entries of a row or a column are behind the round "⋮" left of each row
+  and above each column of the selected table (a click or pen tap; left
+  out when the table is zoomed out so far that they would overlap);
+  dragging a "⋮" moves its row or column, with its cells, to another place.
+  Tables, swimlanes and mind maps work the same way: "+" at the edge adds at
+  the end, dragging the head (a table's "⋮") moves, the "⋮" opens the
+  actions of that spot, a double click writes, Enter adds or goes to the
+  next element and Tab goes on (a mind map: adds a child). Several people
   write at once in different cells, one person per cell like a note, each
   with "X is editing…" and "Take over" at that cell. A table holds at most
   50 rows and 20 columns; connectors attach to the whole table, and tables
   get no votes. Sorting rows or columns and merged cells are not available.
 - **Mind maps:** the tool "Mind map" (key M) puts a central topic where
-  you click and opens it for writing. With a node selected (a click on it
+  you click and opens it for writing; while the centre has no text it shows a
+  grey "Central topic" (the top card of an org chart or tree: "Name"), which
+  exports leave out. With a node selected (a click on it
   selects the mind map and focuses that node), Tab adds a child and Enter a
   sibling, and the new node opens for writing at once; while writing, Enter
   and Tab do the same, Shift+Enter starts a new line, Esc ends writing. The
@@ -637,7 +986,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   focused node adds a child and the one below it a sibling; the right-click
   menu of a node (on a tablet: hold a finger still on a node of the
   selected mind map) has "Add child", "Add sibling", "Fold branch",
-  "Delete branch" and "Copy as text". Knorke lays every node out by itself,
+  "Delete branch" and "Copy as text", and so does the round "⋮" beside the
+  focused node (a click or pen tap). Knorke lays every node out by itself,
   the same for everyone and also while several people add branches at
   once: the main branches spread to the left and right of the central box
   ("Right only" in the context bar keeps them on the right): the centre is
@@ -920,7 +1270,13 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   on a Mac) adds the item without a connector while the board has the focus
   (in the editor these keys still move the cursor); on a text item it puts
   a copy with the same text and look beside it and selects it, so pressing
-  again builds a row. Dragging from a "+" still draws a connector.
+  again builds a row. On an event of a chronology Alt+→ and Alt+← add the
+  next event one unit later or earlier (like E; Alt+↑ and Alt+↓ do nothing
+  there, nor any of them on a period); on a bar or milestone of a project
+  plan they add a bar right after or before it (like B), and Alt+↓ or Alt+↑
+  a bar in the row below or above, on the units. A click on "+" of an
+  event, bar or milestone adds the same item and joins it. Dragging from a
+  "+" still draws a connector.
 - **Grouping:** select notes, shapes or text items and press Ctrl+G (⌘G on
   a Mac), or use "Group items" in the context bar's "…" or the right-click menu;
   Ctrl+Shift+G (⌘⇧G) or "Ungroup" dissolves the whole group, also when
@@ -990,7 +1346,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   locked for "Unlock all locked by {name}", right after "Unlock (locked by
   …)". With the keyboard, while the canvas has the focus, press Esc and then
   Shift+F10 (or the context-menu key) to open the menu in the middle of the
-  canvas, or Tab to a frame or an item and press Shift+F10. Each entry shows
+  canvas, or Tab to a frame or an item and press Shift+F10. "Unlock all" is
+  also in the "Facilitate" menu of the top bar (the "⋯" menu on a phone),
+  after "Present frames", with a pen or a finger too. "Unlock all in this
+  frame" is also under "…" of the context bar when exactly one frame is
+  selected, so it works with a finger or a pen on a tablet. Each entry shows
   only while there is something to unlock. "Unlock all" lifts every lock on
   the board; "Unlock all in this frame" lifts every lock of the frame and
   its content (locked connectors stay locked; "Unlock all" takes them too).
@@ -1014,7 +1374,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   quotes stays one note, a single column stays a column, empty cells keep
   their place); one paste makes at most 1000 notes, a message says when the
   rest was left out; a full board says so instead of pasting half. Selected
-  page text is still copied normally.
+  page text is still copied normally. An event or period pasted or duplicated
+  in a chronology keeps its date and is placed by the chronology (no card on
+  another; a locked chronology takes none); a duplicated bar of a project plan
+  keeps its days and gets a lane of its own, a bar pasted into a plan snaps to
+  the units and a row, a duplicated milestone goes one unit to the right.
 - **Undo/redo** of your own actions (up to 50 steps). Undo keeps what others
   changed since, property by property: a note you moved and someone else
   recoloured goes back with the new colour, a note someone else moved stays
@@ -1059,7 +1423,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   view pans or zooms the bar hides and comes back at the new place; with the
   selection out of view it stays hidden, and the keyboard shortcuts keep
   working. Its panels open on the side away from the selection; where they
-  do not fit there, beside the selection, and they never cover the bar. On phones
+  do not fit there, beside the selection, and they never cover the bar. The bar
+  of a selected connector keeps off the items the connector joins: it stands
+  above them, else below the connector (and an item in the way there), else
+  beside the connector, so it does not cover the text of the shape the
+  connector starts at. On phones
   (up to 600 px wide) the bar stays at the top as before.
 - **Colour picker:** every palette of the context bar (fill, border, text
   colour, connector line, table header, branch) is a grid of swatches; White
@@ -1131,8 +1499,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   right (serial input).
 - **Keyboard shortcuts overview:** press ? on the board, or choose "Keyboard
   shortcuts" in the zoom menu (also on tablets and phones) or in "More", to see every
-  shortcut in groups (tools, editing, selection, view, while writing, with
-  a mouse or pen), with the keys of your platform and only those that work
+  shortcut in groups (tools, editing, selection, view, while writing, mind
+  map, project plan, chronology, with a mouse or pen), with the keys of your platform and only those that work
   in your current mode, plus the finger gestures (listed first on every
   device with a touch screen, also a laptop or a monitor with touch). Esc,
   a second ?, the close button or a click or tap beside it closes it; that
@@ -1251,7 +1619,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   cursors hidden, and it fades after about a second. Nothing is saved and
   there is no undo step; two fingers still pan and zoom.
 - **Hide other people's cursors:** the key C (in every mode, while the
-  canvas has the focus)
+  canvas has the focus), or "Show other people's cursors" in the menu of the
+  zoom percentage (bottom right, a check mark while they show),
   hides the arrows and name tags of the other participants; a short message
   confirms each switch. The cursor of the person you follow, and of the
   facilitator during "Bring everyone here", stays visible, as do the others'
@@ -1547,6 +1916,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   hides them until the board is opened again; a tile inserts its template
   directly. The tiles go away with the first item and come back when the
   board is empty again. "New board" in the board list offers the same tiles.
+  Who only views the board (a phone or a tablet used with a finger, the roles
+  view and vote) sees "This board is still empty" in the middle instead, until
+  the first item arrives.
 - **Template suggestions:** signed-in accounts suggest any board they can
   see as a template with "Suggest as template…" in the "⋯" menu (in every
   role and mode), or just a selection with the same entry in the

@@ -48,6 +48,11 @@
  *       alice right-clicks the free inside of F (world 1300, 400): the board
  *       menu (target "") ends on unlock-frame, unlock-all; unlock-frame
  *       unlocks F on the server, the others alice locked stay locked.
+ *  (11) (job 559) alice adds M1, M2 in F and locks F, M1, M2 over the API;
+ *       bob selects F by its title: his "…" has no
+ *       [data-knorke-action=unlock-frame]; alice selects F, "…" →
+ *       unlock-frame: the toast unlock-all, the server holds F, M1, M2
+ *       unlocked, the items outside F stay locked.
  * E41@390x844 (pass, mechanics of E31/E33): bob's display name is 60
  *   characters long for this pass (provisioning API as admin, put back in
  *   `finally`); bob locks a note of alice's board over the API; alice opens
@@ -66,6 +71,7 @@ import {
 	K, APP, BASE, ENV, PHONE, CANVAS, api, put, ulid, seedOps, serverMap, itemMap, openBoard, waitReady, until, sleep, centerOf, selectItem,
 	dragItem, dragPath, settle, TRANSFORM_HANDLES, barMore,
 } from '../lib/harness.mjs'
+import { bridge } from '../lib/bridge.mjs'
 
 /** Width of the phone pass's long display name (SPEC job 023 AK13). */
 export const E41_NAME_LEN = 60
@@ -77,9 +83,12 @@ async function linkToken(board) {
 	return r.data.link.token
 }
 
-/** An account opens /p/<token> (becomes a link member) and lands in the board. */
+/** An account opens /p/<token>, presses "Join board" when asked (becomes a link member) and lands in the board. */
 async function joinAsMember(actor, token) {
 	await actor.page.goto(`${APP}/p/${token}`, { waitUntil: 'domcontentloaded' })
+	// a signed-in account confirms the join first (commit 25f0272, "Join this board?")
+	const confirm = actor.page.locator('[data-knorke-action=join-confirm]').first()
+	await confirm.waitFor({ state: 'visible', timeout: 15000 }).then(() => confirm.click(), () => {})
 	await waitReady(actor.page, 30000)
 }
 
@@ -123,7 +132,7 @@ const lockOp = (id) => ({ o: 'patch', id, p: { lock: { by: 'e41', name: 'E41' } 
 
 export const E41 = {
 	id: 'E41',
-	title: 'Sperren (Job 023): bob sperrt über die Leiste, ein Zug von A aus zieht einen Rahmen und wählt nur C (Job 151), Griffe/Editor gesperrt, Strg+A und Rahmen lassen gesperrte aus, Entf löscht nur Freies (lock-delete), alice sieht Etikett und Menü mit bobs Namen und entsperrt, Strg+Umschalt+L mit Undo/Redo, gesperrter Frame bleibt fest mit freiem Inhalt, Undo überspringt (lock-undo), Schloss in LOD 2, „Unlock all“ nur für alice (Job 044), Undo sperrt jedes Objekt wieder für seinen Sperrenden (Job 152), „Unlock all locked by …“ hebt nur bobs Sperren auf und das Board-Menü im Inneren von F bietet „Unlock all in this frame“ (Job 062)',
+	title: 'Sperren (Job 023): bob sperrt über die Leiste, ein Zug von A aus zieht einen Rahmen und wählt nur C (Job 151), Griffe/Editor gesperrt, Strg+A und Rahmen lassen gesperrte aus, Entf löscht nur Freies (lock-delete), alice sieht Etikett und Menü mit bobs Namen und entsperrt, Strg+Umschalt+L mit Undo/Redo, gesperrter Frame bleibt fest mit freiem Inhalt, Undo überspringt (lock-undo), Schloss in LOD 2, „Unlock all“ nur für alice (Job 044), Undo sperrt jedes Objekt wieder für seinen Sperrenden (Job 152), „Unlock all locked by …“ hebt nur bobs Sperren auf und das Board-Menü im Inneren von F bietet „Unlock all in this frame“ (Job 062), auch unter „…“ der Leiste nur für alice (Job 559)',
 	async run(t, world) {
 		const board = await world.board('E41 Sperren')
 		const [A, B, C, D, E, F] = [ulid(), ulid(), ulid(), ulid(), ulid(), ulid()]
@@ -414,6 +423,41 @@ export const E41 = {
 		t.check(s10c.get(F)?.lock === null, '[B] (10) F ist entsperrt (lock = null)', s10c.get(F)?.lock)
 		const kept = [...s10c.values()].filter((i) => ![A, C, F].includes(i.id))
 		t.check(kept.length > 0 && kept.every((i) => i.lock?.by === alicePid), '[B] (10) jedes andere Objekt, das alice gesperrt hatte, bleibt gesperrt', locks10(s10c))
+
+		t.step('(11) (Job 559) „Unlock all in this frame“ unter „…“ der Kontextleiste: bei bob nicht, bei alice entsperrt es F und seinen Inhalt')
+		// the polls of (9) and (10) used up alice's read budget (429 slow_down): clear it
+		await bridge('ratelimit-reset').catch(() => {})
+		const [M1, M2] = [ulid(), ulid()]
+		const r11 = await seedOps('alice', board, [
+			put.sticky(M1, { x: 1100, y: 300, parent: F, data: { text: 'M1' } }), put.sticky(M2, { x: 1350, y: 300, parent: F, data: { text: 'M2' } }),
+			lockOp(F), lockOp(M1), lockOp(M2),
+		])
+		t.must(r11.every((x) => x === 'ok'), '[B] (11) Vorbedingung: M1 und M2 in F, F, M1 und M2 von alice gesperrt', r11)
+		t.must(await until(async () => (await lockIn(pa, M2))?.by === alicePid && (await lockIn(pb, M2))?.by === alicePid, { timeout: 8000 }), '[D] (11) beide Clients kennen die Sperren')
+		await pa.keyboard.press('Escape')
+		await pb.keyboard.press('Escape')
+		const title11b = await screenOf(pb, 1030, 192)
+		await pb.mouse.click(title11b.x, title11b.y)
+		t.must(sameIds((await K.selection(pb)) || [], [F]), '[D] (11) bob wählt F über den Titel', await K.selection(pb))
+		await pb.locator('.knorke-contextbar [data-knorke-menu=selection] button').first().click()
+		t.must(await appears(pb, '.knorke-menus [data-knorke-action=copy]', 3000), '[D] (11) bobs „…“ ist offen')
+		t.check((await pb.locator('.knorke-menus [data-knorke-action=unlock-frame]').count()) === 0, '[C] (11) bobs „…“ hat kein unlock-frame (kein Moderator)')
+		await pb.keyboard.press('Escape')
+		const title11a = await screenOf(pa, 1030, 192)
+		await pa.mouse.click(title11a.x, title11a.y)
+		t.must(sameIds((await K.selection(pa)) || [], [F]), '[D] (11) alice wählt F über den Titel', await K.selection(pa))
+		await (await barMore(pa, 'unlock-frame')).click()
+		t.check(await appears(pa, '[data-knorke-toast=unlock-all]', 3000), '[C] (11) der Toast [data-knorke-toast=unlock-all] erscheint')
+		await settle([pa, pb])
+		// only through until (it retries): after (10) the server's read budget may answer 429 for a moment
+		let s11 = new Map()
+		await until(async () => {
+			s11 = await serverMap('alice', board)
+			return [F, M1, M2].every((id) => s11.get(id)?.lock === null)
+		}, { timeout: 10000, every: 500 })
+		t.check([F, M1, M2].every((id) => s11.get(id)?.lock === null), '[B] (11) F, M1 und M2 sind entsperrt', locks10(s11))
+		const kept11 = [...s11.values()].filter((i) => ![A, C, F, M1, M2].includes(i.id))
+		t.check(kept11.length > 0 && kept11.every((i) => i.lock?.by === alicePid), '[B] (11) die Objekte außerhalb von F bleiben gesperrt', locks10(s11))
 		await world.drop(bob)
 		await world.drop(alice)
 	},

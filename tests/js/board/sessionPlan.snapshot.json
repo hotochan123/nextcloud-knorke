@@ -1,0 +1,877 @@
+{
+	"setPlanField start": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 496,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 217.14
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField start after the end (the bar moves)": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"x": 496,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"x": 176,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField end": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 240
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField end the same": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 160
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField duration": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000004",
+						"p": {
+							"x": 416,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 320
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000004",
+						"p": {
+							"x": 416,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField duration invalid": {
+		"result": false,
+		"steps": [],
+		"infos": []
+	},
+	"setPlanField progress": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000007",
+						"p": {
+							"data.progress": 75
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000007",
+						"p": {
+							"data.progress": null
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField progress emptied": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"data.progress": null
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"data.progress": 100
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField progress above 100": {
+		"result": false,
+		"steps": [],
+		"infos": []
+	},
+	"setPlanField end beyond the axis (the plan grows)": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1376
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 976,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 400
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1136
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 976,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": [
+			{
+				"text": "Plan extended to Apr 18",
+				"hook": "plan-grown",
+				"timeout": 8000,
+				"action": "Undo"
+			}
+		]
+	},
+	"setPlanField duration beyond the axis (the plan grows)": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1456
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 976,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 480
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1136
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 976,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": [
+			{
+				"text": "Plan extended to Apr 25",
+				"hook": "plan-grown",
+				"timeout": 8000,
+				"action": "Undo"
+			}
+		]
+	},
+	"setPlanField start before the axis (the plan starts earlier)": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1296,
+							"data.tl.start": "2026-12-21"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000003",
+						"p": {
+							"x": 496,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000004",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 736,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000006",
+						"p": {
+							"x": 896,
+							"y": 240,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000007",
+						"p": {
+							"x": 1056,
+							"y": 320,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 1136,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000009",
+						"p": {
+							"x": 856.43,
+							"y": 173,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000010",
+						"p": {
+							"x": 1245,
+							"y": 413,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"x": 176,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 297.14
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1136,
+							"data.tl.start": "2027-01-04"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000003",
+						"p": {
+							"x": 336,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14285714285717
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000004",
+						"p": {
+							"x": 416,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000006",
+						"p": {
+							"x": 736,
+							"y": 240,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000007",
+						"p": {
+							"x": 896,
+							"y": 320,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 976,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000009",
+						"p": {
+							"x": 696.4285714285714,
+							"y": 173,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000010",
+						"p": {
+							"x": 1085,
+							"y": 413,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"x": 176,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					}
+				]
+			}
+		],
+		"infos": [
+			{
+				"text": "Plan now starts on Dec 21",
+				"hook": "plan-earlier",
+				"timeout": 8000,
+				"action": "Undo"
+			}
+		]
+	},
+	"setPlanField end far beyond the axis": {
+		"result": false,
+		"steps": [],
+		"infos": [
+			{
+				"text": "Outside the plan’s dates.",
+				"hook": "tl-outside",
+				"timeout": null,
+				"action": null
+			}
+		]
+	},
+	"setPlanField date of a milestone": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000009",
+						"p": {
+							"x": 753.57,
+							"y": 173,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000009",
+						"p": {
+							"x": 696.4285714285714,
+							"y": 173,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setPlanField date of a milestone beyond the axis": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1296
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000010",
+						"p": {
+							"x": 1233.57,
+							"y": 413,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"w": 1136
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000010",
+						"p": {
+							"x": 1085,
+							"y": 413,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					}
+				]
+			}
+		],
+		"infos": [
+			{
+				"text": "Plan extended to Apr 11",
+				"hook": "plan-grown",
+				"timeout": 8000,
+				"action": "Undo"
+			}
+		]
+	},
+	"setPlanField of a locked bar": {
+		"result": false,
+		"steps": [],
+		"infos": []
+	},
+	"setTimeline unit": {
+		"result": true,
+		"steps": [
+			{
+				"ops": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"data.tl.unit": "month"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"x": 183.74,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 30.97
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000003",
+						"p": {
+							"x": 219.87,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 30.97
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000004",
+						"p": {
+							"x": 237.94,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 32.35
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 276,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 34.29
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000006",
+						"p": {
+							"x": 316,
+							"y": 240,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 32.9
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000007",
+						"p": {
+							"x": 354.06,
+							"y": 320,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 30.97
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 372.13,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 30.97
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000009",
+						"p": {
+							"x": 297.86,
+							"y": 173,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000010",
+						"p": {
+							"x": 388.23,
+							"y": 413,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					}
+				],
+				"inverse": [
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000001",
+						"p": {
+							"data.tl.unit": "week"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000002",
+						"p": {
+							"x": 176,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000003",
+						"p": {
+							"x": 336,
+							"y": 80,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.14285714285717
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000004",
+						"p": {
+							"x": 416,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000005",
+						"p": {
+							"x": 576,
+							"y": 160,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000006",
+						"p": {
+							"x": 736,
+							"y": 240,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000007",
+						"p": {
+							"x": 896,
+							"y": 320,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000008",
+						"p": {
+							"x": 976,
+							"y": 400,
+							"parent": "01KN6BC0000000000000000001",
+							"w": 137.1428571428571
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000009",
+						"p": {
+							"x": 696.4285714285714,
+							"y": 173,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					},
+					{
+						"o": "patch",
+						"id": "01KN6BC0000000000000000010",
+						"p": {
+							"x": 1085,
+							"y": 413,
+							"parent": "01KN6BC0000000000000000001"
+						}
+					}
+				]
+			}
+		],
+		"infos": []
+	},
+	"setTimeline unit month with a locked bar": {
+		"result": false,
+		"steps": [],
+		"infos": [
+			{
+				"text": "Locked items are in the way. Unlock them first.",
+				"hook": "lane-locked",
+				"timeout": null,
+				"action": null
+			}
+		]
+	},
+	"setTimeline unit day with a locked bar": {
+		"result": false,
+		"steps": [],
+		"infos": [
+			{
+				"text": "Locked items are in the way. Unlock them first.",
+				"hook": "lane-locked",
+				"timeout": null,
+				"action": null
+			}
+		]
+	},
+	"setTimeline start with a locked bar": {
+		"result": false,
+		"steps": [],
+		"infos": [
+			{
+				"text": "Locked items are in the way. Unlock them first.",
+				"hook": "lane-locked",
+				"timeout": null,
+				"action": null
+			}
+		]
+	}
+}

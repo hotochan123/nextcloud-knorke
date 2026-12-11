@@ -171,7 +171,7 @@ test('AK3: create by a click: 1200 × 600 with "Lane 1" to "Lane 3" of 200; one 
 	assert.deepEqual(orderedLanes(put.p.data.lanes).map((l) => [l.h, l.t]), [[200, 'Lane 1'], [200, 'Lane 2'], [200, 'Lane 3']])
 	assert.equal(h.s.undoStack.done.length, 1)
 	assert.deepEqual(h.s.selection, [put.id])
-	assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', put.id, {}], 'the frame\'s title editor')
+	assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', put.id, { selectAll: true }], 'the frame\'s title editor, (job 612) its name "Swimlanes" selected')
 	// without lanes: a plain frame as before
 	cb(h).onIntent({ type: 'create', t: 'frame', at: { x: 3000, y: 400 }, rect: null })
 	const plain = (await opsAfter(h, 0)).at(-1)
@@ -658,4 +658,58 @@ test('job 225 AK3: a locked frame or child, view, vote and a frozen board send n
 	wide.s.laneMenuAction('lane-group', F, L1)
 	assert.deepEqual(await opsAfter(wide, n), [])
 	assert.deepEqual(wide.infos, [['The frame cannot get any wider.', 'lane-limit']])
+})
+
+// ---- Job 520: the "⋮" of a lane and of a column ------------------------------
+
+test('job 520 AK4: spotMenu on a lane and a column opens the menu with spot and the state of that spot; its entry acts there', async () => {
+	const h = await open({ items: [grid(), note(1, 600, 100)] })
+	h.s.select([F])
+	cb(h).onIntent({ type: 'spotMenu', id: F, kind: 'lane', key: L2, at: [5, 300] })
+	const m = h.menus.at(-1)
+	assert.deepEqual([m.spot, m.id, m.at], ['lane', F, [5, 300]])
+	assert.deepEqual(m.lanes, { index: 1, count: 3, locked: false, group: false, cols: {} })
+	assert.equal(h.s.menuAction('lane-delete'), true)
+	await opsAfter(h, 0)
+	assert.deepEqual(keysOf(live(h)), [L1, L3], 'the lane of the "⋮" is gone')
+	cb(h).onIntent({ type: 'spotMenu', id: F, kind: 'column', key: C2, at: [700, 20] })
+	assert.equal(h.menus.at(-1).spot, 'column')
+	assert.deepEqual(h.menus.at(-1).lanes.cols, { index: 1, count: 3, group: false })
+	h.s.menuAction('column-move-right')
+	await opsAfter(h, 0)
+	assert.deepEqual(colsOf(live(h)), [C1, C3, C2], 'the column of the "⋮" moved right')
+})
+
+test('job 520 AK4: spotMenu refused: unknown key, not the one selected item, a timeline, a wrong kind, mode view', async () => {
+	const h = await open({ items: [frame()] })
+	const before = h.menus.length
+	cb(h).onIntent({ type: 'spotMenu', id: F, kind: 'lane', key: L1, at: [5, 5] })
+	assert.equal(h.menus.length, before, 'not selected')
+	h.s.select([F])
+	assert.equal(h.s.openSpotMenu({ id: F, kind: 'lane', key: 'l99999999', at: [5, 5] }), false)
+	assert.equal(h.s.openSpotMenu({ id: F, kind: 'column', key: C1, at: [5, 5] }), false, 'no such column')
+	assert.equal(h.s.openSpotMenu({ id: F, kind: 'row', key: L1, at: [5, 5] }), false, 'a frame has no table rows')
+	assert.equal(h.s.openSpotMenu({ id: F, kind: 'lane', key: L1, at: [NaN, 5] }), false)
+	assert.equal(h.s.openSpotMenu({ id: F, kind: 'lane', key: L1, at: [5, 5] }), true)
+	h.s.closeMenu()
+	h.s.clientMode = 'view'
+	assert.equal(h.s.openSpotMenu({ id: F, kind: 'lane', key: L1, at: [5, 5] }), false, 'mode view')
+	const t = await open({ items: [frame({ data: { ...frame().data, tl: { start: '2026-11-02', unit: 'week' } } })] })
+	t.s.select([F])
+	assert.equal(t.s.openSpotMenu({ id: F, kind: 'lane', key: L1, at: [5, 5] }), false, 'a timeline')
+})
+
+test('job 522 AK5: laneAdd with at puts the new lane right below that lane, colAdd with at the column right of it; the editor opens', async () => {
+	const h = await open({ items: [grid()] })
+	cb(h).onIntent({ type: 'laneAdd', id: F, at: L1 })
+	await opsAfter(h, 0)
+	const lanes = keysOf(live(h))
+	assert.equal(lanes.length, 4)
+	assert.deepEqual([lanes[0], lanes[2], lanes[3]], [L1, L2, L3], 'the new lane is the second')
+	assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', F, { cell: lanes[1] }])
+	cb(h).onIntent({ type: 'colAdd', id: F, at: C2 })
+	await opsAfter(h, 0)
+	const cols = colsOf(live(h))
+	assert.deepEqual([cols[0], cols[1], cols[3]], [C1, C2, C3], 'the new column right of column 2')
+	assert.deepEqual(h.scene.callsOf('openTextEditor').at(-1), ['openTextEditor', F, { cell: cols[2] }])
 })

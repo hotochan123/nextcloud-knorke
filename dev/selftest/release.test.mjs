@@ -350,14 +350,17 @@ test('P7-06/P7-02: the real appinfo/info.xml names no version or milestone in it
 	}
 	const cmds = xml.match(/<commands>([\s\S]*?)<\/commands>/)?.[1] ?? ''
 	assert.match(cmds, /<command>\s*OCA\\Knorke\\Command\\Orphans\s*<\/command>/, 'occ knorke:orphans is registered')
-	assert.match(xml, /<version>0\.4\.0<\/version>/, 'version 0.4.0 since the table of the template suggestions (factory job 182; its migration needs the jump)')
+	assert.match(xml, /<version>0\.6\.0<\/version>/, 'version 0.6.0 since the release of 2026-12-11 (no migration of its own)')
 })
 
-test('factory job 182: the newest migration belongs to the app version (Version000400… ↔ 0.4.0), the migrations of 0.1.0–0.3.0 are still there', () => {
+test('factory job 182: the newest migration (Version000400…, 0.4.0) is not newer than the app version (0.5.0 and 0.6.0 have none of their own), the migrations of 0.1.0–0.3.0 are still there', () => {
 	const xml = fs.readFileSync(path.join(REPO, 'appinfo', 'info.xml'), 'utf8')
 	const [major, minor, patch] = xml.match(/<version>(\d+)\.(\d+)\.(\d+)<\/version>/).slice(1).map(Number)
 	const migrations = fs.readdirSync(path.join(REPO, 'lib', 'Migration')).filter((f) => /^Version\d{6}Date\d{14}\.php$/.test(f)).sort()
 	assert.deepEqual(migrations, ['Version000100Date20261011000000.php', 'Version000200Date20261012000000.php', 'Version000300Date20261017000000.php', 'Version000400Date20261025000000.php'])
 	const newest = migrations.at(-1).match(/^Version(\d{2})(\d{2})(\d{2})/).slice(1).map(Number)
-	assert.deepEqual(newest, [major, minor, patch], 'the newest migration carries the app version: Nextcloud runs it only with a version jump')
+	// Nextcloud runs a migration only with a version jump to (at least) its version: a migration newer
+	// than <version> would never run; a release without schema change (0.5.0) keeps the older one
+	const cmp = newest[0] - major || newest[1] - minor || newest[2] - patch
+	assert.ok(cmp <= 0, `the newest migration ${newest.join('.')} is not newer than the app version ${major}.${minor}.${patch}`)
 })

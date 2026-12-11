@@ -71,6 +71,15 @@
 						</template>
 						{{ t('knorke', 'Present frames') }}
 					</NcActionButton>
+					<NcActionButton v-if="unlockAll > 0"
+						close-after-click
+						data-knorke-action="unlock-all"
+						@click="$emit('unlock-all')">
+						<template #icon>
+							<NcIconSvgWrapper :path="icons.unlock" />
+						</template>
+						{{ t('knorke', 'Unlock all') }}
+					</NcActionButton>
 					<template v-if="running">
 						<NcActionSeparator />
 						<NcActionCaption :name="t('knorke', 'Running now')" data-knorke-menu-caption="running" />
@@ -229,6 +238,10 @@
  * start dialog) while neither a vote is open nor private writing runs;
  * "Start voting …" hides while it runs, and "Running now" offers
  * "Reveal notes" ([data-knorke-action=private-reveal]).
+ * Job 521 (U1): "Unlock all" ([data-knorke-action=unlock-all], emit
+ * unlock-all) after "Present frames" while the prop unlockAll (the number of
+ * items a moderator may unlock, read by the board when the menu opens) is
+ * above 0; before, only the canvas's right-click menu had it.
  */
 import { computed, nextTick, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -242,8 +255,8 @@ import { icons } from './icons.js'
 
 /** (Job 228) The icon of each submenu entry. */
 const SUBMENU_ICONS = Object.freeze({ export: icons.exportTo, insert: icons.insertFrom, legal: icons.legal })
-/** (Job 228) The root entries that stand before the submenus; the others follow the separator. */
-const ROOT_FIRST = Object.freeze(['filter-tags'])
+/** (Job 228) The root entries that stand before the submenus; the others follow the separator. Job 621: outline and search first. */
+const ROOT_FIRST = Object.freeze(['outline', 'search', 'filter-tags'])
 
 const props = defineProps({
 	/** this client moderates (me.mod) */
@@ -269,9 +282,11 @@ const props = defineProps({
 	board: { type: Boolean, default: false },
 	/** job 178: the board menu's entries (boardMenu.js): the overflow and the board menu get them */
 	boardItems: { type: Array, default: () => [] },
+	/** job 521: how many items "Unlock all" would unlock (read when the menu opens); 0: no entry */
+	unlockAll: { type: Number, default: 0 },
 })
 
-defineEmits(['share', 'vote-setup', 'private-setup', 'private-reveal', 'timer-open', 'summon', 'summon-end', 'vote-end', 'timer-end', 'board-action', 'present', 'opened'])
+defineEmits(['share', 'vote-setup', 'private-setup', 'private-reveal', 'timer-open', 'summon', 'summon-end', 'vote-end', 'timer-end', 'board-action', 'present', 'opened', 'unlock-all'])
 
 const actions = ref(null)
 /** job 233: something runs, so the section "Running now" shows */

@@ -13,11 +13,14 @@
  *       shows F with unit year at the latest 3 s after her click;
  *   (2) a right-click inside F opens its menu; "Add event" puts an event
  *       there with its editor open; alice types "Mauerfall": bob sees it;
- *       in the context bar (section ch-dates) she types "1989-11-09";
+ *       in the context bar (section ch-dates) she types the 9th of November
+ *       one year after the line's start (job 530: a date before the
+ *       start makes the line grow there, it would leave the screen);
  *   (3) alice drags the event 2.3 units to the right: at both its date is a
  *       year (YYYY) and its point lies on the start of that year;
- *   (4) a second event lies below the line; a period "Krieg" from 1939 to
- *       1945 (typed in the context bar);
+ *   (4) a second event lies above the line (job 528: above first, its floor
+ *       there is free); a period "Krieg" from five to eight years after the
+ *       start (typed in the context bar);
  *   (5) "Logarithmic spacing" from the menu: bob sees scale log, the dates
  *       unchanged, the first event elsewhere; Ctrl+Z takes it back at both;
  *   (6) logarithmic again; an event typed as "65 Mio. v. Chr." lies left of
@@ -46,6 +49,8 @@ const AT = Object.freeze({ x: 300, y: 300 })
 /** AK7: bob sees the new chronology at the latest this long after alice's click. */
 const SEEN_MS = 3000
 const UNIT = 80
+/** (Job 528) The margin of a new chronology (version 2) at both ends of its line: unit i starts at PAD + UNIT · i. */
+const PAD = 48
 const MENU = '[data-knorke-menu=context]'
 
 /** Shares a board (route 8 as alice). */
@@ -71,14 +76,16 @@ async function inside(page, id, u, dy) {
 	return f ? K.w2s(page, f.x + u * UNIT, f.y + dy) : null
 }
 
-/** Client point at the middle of the card (event) or band (period) c of F. */
+/** Client point at the middle of the card of an event, at the name of a period c of F. */
 async function cardPoint(page, id, c) {
 	const m = await itemMap(page)
 	const f = m.get(id)
 	const it = m.get(c)
 	if (!f || !it) return null
 	const y = it.data?.kind === 'chEvent' ? (it.data.side === 'below' ? it.y + it.h - 30 : it.y + 30) : it.y + it.h / 2
-	return K.w2s(page, f.x + it.x + it.w / 2, f.y + y)
+	// (job 530) a period on the line by its name (12 in from its left end): the rest of the band adds an event there
+	const x = it.data?.kind === 'chPeriod' ? it.x + 20 : it.x + it.w / 2
+	return K.w2s(page, f.x + x, f.y + y)
 }
 
 /** Clicks a menu entry (also the checkbox entries of the spacing). */
@@ -116,7 +123,7 @@ async function typeDate(page, id, c, f, text) {
 
 export const E112 = {
 	id: 'E112',
-	title: 'Zeitstrahl (Job 509): alice legt mit „Chronology“ einen Zeitstrahl an, bob sieht ihn ≤ 3 s; „Add event“ „Mauerfall“ 1989-11-09; Ziehen um 2,3 Einheiten gibt ein Jahr; Ereignis unten, Zeitraum „Krieg“ 1939–1945; logarithmisch und zurück per Strg+Z; „65 Mio. v. Chr.“; „Export as CSV“',
+	title: 'Zeitstrahl (Job 509): alice legt mit „Chronology“ einen Zeitstrahl an, bob sieht ihn ≤ 3 s; „Add event“ „Mauerfall“ am 9. November (Start + 1); Ziehen um 2,3 Einheiten gibt ein Jahr; Ereignis unten, Zeitraum „Krieg“ (Start + 5 bis + 8); logarithmisch und zurück per Strg+Z; „65 Mio. v. Chr.“; „Export as CSV“',
 	async run(t, world) {
 		const board = await world.board('E112 Zeitstrahl')
 		await shareWith(board, [{ kind: 'user', id: 'bob', role: 'edit' }])
@@ -147,8 +154,13 @@ export const E112 = {
 			t.check(seen !== null && seen - clicked <= SEEN_MS, `[C] (1) bob sieht F in scene().chronos mit Einheit year spätestens ${SEEN_MS} ms nach dem Klick`, seen === null ? null : seen - clicked)
 			await pa.keyboard.press('Escape')
 			await settle([pa, pb])
+			// (job 530) dates on the line: one before its start would make it grow there, off the screen
+			const Y0 = Number((await itemMap(pa)).get(F).data.ch.start)
+			const D1 = `${Y0 + 1}-11-09`
+			const KF = String(Y0 + 5)
+			const KT = String(Y0 + 8)
 
-			t.step('(2) „Add event“, Text „Mauerfall“, Datum 1989-11-09')
+			t.step('(2) „Add event“, Text „Mauerfall“, Datum 9. November (Start + 1)')
 			const before2 = await idSet(pa)
 			t.must(await menuAt(pa, await inside(pa, F, 2.5, 100)), '[S] (2) das Menü des Zeitstrahls öffnet sich in ihm')
 			await menuItem(pa, 'ch-event')
@@ -160,8 +172,8 @@ export const E112 = {
 			t.check(await until(async () => (await itemMap(pb)).get(E1)?.data?.text === 'Mauerfall', { timeout: 5000 }), '[C] (2) bob sieht das Ereignis „Mauerfall“')
 			t.check((await itemMap(pb)).get(E1)?.parent === F, '[C] (2) das Ereignis liegt in F')
 			await settle([pa, pb])
-			await typeDate(pa, F, E1, 'at', '1989-11-09')
-			t.check(await until(async () => (await itemMap(pb)).get(E1)?.data?.at === '1989-11-09', { timeout: 5000 }), '[C] (2) bob sieht das Datum 1989-11-09', (await itemMap(pb)).get(E1)?.data)
+			await typeDate(pa, F, E1, 'at', D1)
+			t.check(await until(async () => (await itemMap(pb)).get(E1)?.data?.at === D1, { timeout: 5000 }), '[C] (2) bob sieht das getippte Datum', (await itemMap(pb)).get(E1)?.data)
 			await pa.keyboard.press('Escape')
 			await settle([pa, pb])
 
@@ -171,15 +183,19 @@ export const E112 = {
 			await pa.mouse.click(c3.x, c3.y)
 			await dragPath(pa, c3, { x: c3.x + 2.3 * UNIT, y: c3.y + 30 }, { steps: 14 })
 			const onYear = async (p) => {
-				const it = (await itemMap(p)).get(E1)
-				return !!it && /^\d{4}$/.test(it.data.at) && (it.x + it.w / 2) % UNIT === 0 && it.y === y0
+				const m = await itemMap(p)
+				const it = m.get(E1)
+				if (!it || !/^\d{4}$/.test(it.data.at)) return false
+				// (job 528) the point at the start of that year (PAD + UNIT · years since the start) in the middle of its card
+				const px = PAD + UNIT * (Number(it.data.at) - Number(m.get(F).data.ch.start))
+				return Math.abs(it.x + it.w / 2 - px) < 0.01 && it.y === y0
 			}
 			t.check(await until(() => onYear(pa), { timeout: 3000 }), '[S] (3) ein Jahr, der Punkt auf dessen Beginn, y bleibt', (await itemMap(pa)).get(E1))
 			t.check(await until(() => onYear(pb), { timeout: 5000 }), '[C] (3) auch bei bob', (await itemMap(pb)).get(E1))
 			await pa.keyboard.press('Escape')
 			await settle([pa, pb])
 
-			t.step('(4) ein zweites Ereignis unten, ein Zeitraum „Krieg“ 1939–1945')
+			t.step('(4) ein zweites Ereignis, ein Zeitraum „Krieg“ (Start + 5 bis + 8)')
 			const before4 = await idSet(pa)
 			t.must(await menuAt(pa, await inside(pa, F, 8.5, 300)), '[S] (4) das Menü weiter rechts')
 			await menuItem(pa, 'ch-event')
@@ -187,7 +203,7 @@ export const E112 = {
 			t.must(E2, '[S] (4) ein zweites Ereignis')
 			await pa.keyboard.type('Heute')
 			await pa.keyboard.press('Escape')
-			t.check(await until(async () => (await itemMap(pb)).get(E2)?.data?.side === 'below', { timeout: 5000 }), '[C] (4) seine Karte liegt unten')
+			t.check(await until(async () => (await itemMap(pb)).get(E2)?.data?.side === 'above', { timeout: 5000 }), '[C] (4) seine Karte liegt oben (job 528: erst oben, dort ist die Etage frei)')
 			await settle([pa, pb])
 			const before4b = await idSet(pa)
 			t.must(await menuAt(pa, await inside(pa, F, 5.5, 180)), '[S] (4) das Menü auf der Linie')
@@ -197,13 +213,13 @@ export const E112 = {
 			await pa.keyboard.type('Krieg')
 			await pa.keyboard.press('Escape')
 			await settle([pa, pb])
-			await typeDate(pa, F, P, 'from', '1939')
+			await typeDate(pa, F, P, 'from', KF)
 			await settle([pa, pb])
-			await typeDate(pa, F, P, 'to', '1945')
+			await typeDate(pa, F, P, 'to', KT)
 			t.check(await until(async () => {
 				const it = (await itemMap(pb)).get(P)
-				return it?.data?.from === '1939' && it?.data?.to === '1945' && it?.data?.text === 'Krieg'
-			}, { timeout: 5000 }), '[C] (4) bob sieht „Krieg“ 1939–1945', (await itemMap(pb)).get(P)?.data)
+				return it?.data?.from === KF && it?.data?.to === KT && it?.data?.text === 'Krieg'
+			}, { timeout: 5000 }), '[C] (4) bob sieht „Krieg“ mit beiden Daten', (await itemMap(pb)).get(P)?.data)
 			await pa.keyboard.press('Escape')
 			await settle([pa, pb])
 
@@ -217,7 +233,7 @@ export const E112 = {
 			t.check(await until(async () => (await sceneCh(pb, F))?.scale === 'log', { timeout: 5000 }), '[C] (5) bob sieht logarithmische Abstände')
 			await settle([pa, pb])
 			const m5 = await itemMap(pb)
-			t.check(m5.get(E1).data.at === at5 && m5.get(P).data.from === '1939', '[C] (5) die Daten bleiben', { at: m5.get(E1).data.at, from: m5.get(P).data.from })
+			t.check(m5.get(E1).data.at === at5 && m5.get(P).data.from === KF, '[C] (5) die Daten bleiben', { at: m5.get(E1).data.at, from: m5.get(P).data.from })
 			t.check(m5.get(E2).x !== x5, '[C] (5) das zweite Ereignis liegt woanders', m5.get(E2).x)
 			await pa.keyboard.press('Escape')
 			await pa.keyboard.press('Control+z')
@@ -284,10 +300,10 @@ export const E112 = {
 			const text = Buffer.concat(chunks).toString('utf8').replace(/^﻿/, '')
 			const lines = text.split('\r\n').filter((l) => l !== '')
 			const sep = lines[0].includes(';') ? ';' : ','
-			t.check(lines[0].split(sep).length === 4, '[C] (7) der Kopf hat vier Spalten (Art, Text, Start, Ende)', lines[0])
+			t.check(lines[0].split(sep).length === 6, '[C] (7) der Kopf hat sechs Spalten (Art, Text, Start, Ende, Darstellung, Kategorie; job 528)', lines[0])
 			t.check(lines.length === 5, '[C] (7) eine Zeile je Ereignis und Zeitraum', text)
 			const krieg = lines.find((l) => l.split(sep)[1] === 'Krieg')?.split(sep) ?? []
-			t.check(krieg[2] === '1939' && krieg[3] === '1945', '[C] (7) „Krieg“ mit 1939 und 1945', krieg)
+			t.check(krieg[2] === KF && krieg[3] === KT, '[C] (7) „Krieg“ mit seinen beiden Jahren', krieg)
 			t.check(lines.some((l) => l.split(sep)[2] === '-65000000'), '[C] (7) die Dinosaurier mit -65000000', text)
 		} finally {
 			await world.drop(b)

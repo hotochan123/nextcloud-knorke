@@ -54,7 +54,7 @@
 					<span class="knorke-topbar__subline">{{ subline }}</span>
 				</button>
 				<h2 v-else class="knorke-topbar__title" :title="title">
-					{{ title }}
+					<span class="knorke-topbar__title-text">{{ title }}</span>
 				</h2>
 			</div>
 			<template v-if="!narrow">
@@ -98,31 +98,6 @@
 					@summon="$emit('summon')" />
 				<NcButton v-if="ready"
 					variant="tertiary"
-					class="knorke-topbar__outline"
-					:aria-label="t('knorke', 'Outline')"
-					:title="t('knorke', 'Outline')"
-					:aria-pressed="view === 'outline' ? 'true' : 'false'"
-					data-knorke-view="outline"
-					@click="$emit('view', 'toggle')">
-					<template #icon>
-						<NcIconSvgWrapper :path="icons.viewList" />
-					</template>
-				</NcButton>
-				<NcButton v-if="ready"
-					variant="tertiary"
-					class="knorke-topbar__search"
-					:aria-label="searchLabel"
-					:title="searchLabel"
-					:aria-keyshortcuts="searchKeys"
-					:aria-pressed="searchOpen ? 'true' : 'false'"
-					data-knorke-action="search"
-					@click="$emit('search')">
-					<template #icon>
-						<NcIconSvgWrapper :path="icons.search" />
-					</template>
-				</NcButton>
-				<NcButton v-if="ready"
-					variant="tertiary"
 					class="knorke-topbar__comments"
 					:aria-label="t('knorke', 'Comments')"
 					:title="t('knorke', 'Comments')"
@@ -142,8 +117,9 @@
 					:presenting="presenting"
 					:summon-active="summonActive"
 					:can-present="canPresent"
+					:unlock-all="unlockAll"
 					:board-items="boardItems"
-					@board-action="(k) => $emit('board-action', k)"
+					@board-action="onMenuAction"
 					@share="$emit('share')"
 					@vote-setup="$emit('vote-setup')"
 					@private-setup="$emit('private-setup')"
@@ -154,6 +130,7 @@
 					@vote-end="$emit('vote-end')"
 					@timer-end="$emit('timer-end')"
 					@present="$emit('present')"
+					@unlock-all="$emit('unlock-all')"
 					@opened="$emit('menu-open')" />
 			</template>
 		</div>
@@ -219,12 +196,14 @@
 				:presenting="presenting"
 				:summon-active="summonActive"
 				:can-present="canPresent"
+				:unlock-all="unlockAll"
 				@vote-setup="$emit('vote-setup')"
 				@private-setup="$emit('private-setup')"
 				@private-reveal="$emit('private-reveal')"
 				@timer-open="$emit('timer-open')"
 				@summon="$emit('summon')"
 				@present="$emit('present')"
+				@unlock-all="$emit('unlock-all')"
 				@opened="$emit('menu-open')"
 				@summon-end="$emit('summon-end')"
 				@vote-end="$emit('vote-end')"
@@ -341,12 +320,21 @@
  * right after it; while the field is open the subline goes.
  *
  * Job 274 (board as an outline): once the board is ready, for every role
- * and mode. Wide: the group "Board | Outline" ([data-knorke-view-switch],
+ * and mode (narrow since job 621: an entry of "More"). Wide: the group "Board | Outline" ([data-knorke-view-switch],
  * buttons [data-knorke-view=board|outline], aria-pressed) before the
  * magnifier, mid as icons named by aria-label; it emits view('board') or
  * view('outline'). Narrow: one list button ([data-knorke-view=outline],
  * pressed while the outline shows) before the magnifier; it emits
  * view('toggle').
+ *
+ * Job 621 (phone top bar): narrow, the list button and the magnifier are
+ * gone from the bar; the overflow menu carries them as its first board
+ * entries ([data-knorke-action=outline|search], boardMenu.js with bar), and
+ * menuEvent sends them on as view('toggle') and search.
+ *
+ * Job 613 (phone title): every form of the title holds its text in
+ * .knorke-topbar__title-text; narrow with pen or finger it wraps to two
+ * lines (knorke.css), and its "…" comes from a font with dots on the baseline.
  */
 import { computed, nextTick, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -356,7 +344,7 @@ import { shortcut, withShortcut } from '../util/shortcuts.js'
 import { VIEWS } from '../board/viewSwitch.js'
 import ModerationMenu from './ModerationMenu.vue'
 import PresenceBar from './PresenceBar.vue'
-import { boardMenuItems } from './boardMenu.js'
+import { boardMenuItems, menuEvent } from './boardMenu.js'
 import { timerOf } from './countdown.js'
 import { icons } from './icons.js'
 import { explainText } from './privacy.js'
@@ -389,6 +377,8 @@ const props = defineProps({
 	presenting: { type: Boolean, default: false },
 	/** job 272: the board has a frame ("Present frames" in the moderation menu) */
 	canPresent: { type: Boolean, default: false },
+	/** job 521: items "Unlock all" of the moderation menu would unlock (read when a menu opens) */
+	unlockAll: { type: Number, default: 0 },
 	summonActive: { type: Boolean, default: false },
 	/** M2 privacy notice: the board is open by link (account view only) */
 	linkBadge: { type: Boolean, default: false },
@@ -422,7 +412,7 @@ const props = defineProps({
 const searchLabel = computed(() => withShortcut(t('knorke', 'Search on the board'), 'search', props.apple))
 const searchKeys = computed(() => shortcut('search', props.apple)?.aria ?? null)
 
-const emit = defineEmits(['back', 'rename', 'share', 'timer-open', 'vote-setup', 'private-setup', 'private-reveal', 'summon', 'summon-end', 'vote-end', 'timer-end', 'follow', 'link-info', 'board-action', 'comments', 'search', 'present', 'menu-open', 'view'])
+const emit = defineEmits(['back', 'rename', 'share', 'timer-open', 'vote-setup', 'private-setup', 'private-reveal', 'summon', 'summon-end', 'vote-end', 'timer-end', 'follow', 'link-info', 'board-action', 'comments', 'search', 'present', 'menu-open', 'view', 'unlock-all'])
 
 /** (job 274) the two views of "Board | Outline" */
 const VIEW_KEYS = VIEWS
@@ -439,7 +429,15 @@ function viewLabel(v) {
 const timerActive = computed(() => timerOf(props.timer) !== null)
 
 /** job 178: the board menu's entries (wide: its own menu; narrow: in the overflow menu) */
-const boardItems = computed(() => boardMenuItems({ ready: props.ready, canEdit: props.canEdit, edit: props.edit, templateRight: props.templateRight, tags: props.hasTags, history: props.history, diagram: props.hasDiagram, guest: props.isGuest, legal: props.legal, shortcuts: !props.narrow }))
+const boardItems = computed(() => boardMenuItems({ ready: props.ready, canEdit: props.canEdit, edit: props.edit, templateRight: props.templateRight, tags: props.hasTags, history: props.history, diagram: props.hasDiagram, bar: props.narrow, view: props.view, guest: props.isGuest, legal: props.legal, shortcuts: !props.narrow }))
+/**
+ * (Job 621) An entry of the narrow overflow menu: the two that left the bar go out as the bar's own events.
+ *
+ * @param {string} key the entry's key (boardMenu.js)
+ */
+function onMenuAction(key) {
+	emit(...menuEvent(key))
+}
 /** job 228: "Share" for the owner and moderators, never on the guest page */
 const mayShare = computed(() => (props.isOwner || props.mod) && !props.isGuest)
 /** job 228: the chip "Open by link": accounts while the board is open by link, guests always */

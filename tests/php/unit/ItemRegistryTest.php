@@ -257,7 +257,7 @@ final class ItemRegistryTest extends TestCase {
         // job 173: the table is the sixth type, style.header its enum; job 188: the note pad the seventh;
         // job 195: the mind map the eighth, style.layout its enum
         $this->assertSame(['sticky', 'frame', 'shape', 'text', 'connector', 'table', 'pad', 'mindmap', 'ai', 'pen'], array_keys($g['types']));
-        $this->assertSame(['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds', 'labelSides', 'chSides'], array_keys($g['enums']));
+        $this->assertSame(['shapeKinds', 'dashes', 'aligns', 'valigns', 'routes', 'caps', 'headers', 'mindLayouts', 'penKinds', 'labelSides', 'chSides', 'chEvKinds', 'chDisplays', 'chIcons'], array_keys($g['enums']));
         // Every enum rule refers to one of the listed enums, literally.
         $used = [];
         foreach ($g['types'] as $t => $info) {

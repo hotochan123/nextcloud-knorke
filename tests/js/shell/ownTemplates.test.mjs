@@ -81,7 +81,7 @@ const LABELS = Object.freeze({ suggest: 'Suggest as template…', save: 'Save as
 test('AK10 boardMenuItems: save-template right after download-board with templateRight suggest or save (its label), with and without canEdit and edit (every role, mode, frozen); null and anything else: none', () => {
 	assert.deepEqual(TEMPLATE_RIGHTS, ['suggest', 'save'])
 	// job 191: filter-tags first (only once the board has tags); job 287: history after it; job 366: check-board, process-text-board
-	assert.deepEqual(BOARD_ACTIONS, ['filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'])
+	assert.deepEqual(BOARD_ACTIONS, ['outline', 'search', 'filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'])
 	for (const right of ['suggest', 'save']) {
 		for (const canEdit of [false, true]) {
 			for (const edit of [false, true]) {

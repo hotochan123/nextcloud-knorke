@@ -30,6 +30,8 @@
  * editor (Tab / Shift+Tab, the arrows) in mode edit, German texts.
  * Factory job 190, AK6: "With mouse or pen" gets "Selection frame: only
  * locked items" with Alt in mode edit, not in vote and view.
+ * Factory job 610: the groups "Project plan" and "Chronology" after "Mind
+ * map" in mode edit (AK1–AK4), their sections in the dialog (AK6).
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -76,11 +78,12 @@ const rowsOf = (g) => g.rows.map((r) => [r.label, r.keys.map((k) => k.name)])
 test('job 145 AK3: edit – Tools, Edit, Selection, View, While writing, With mouse or pen, then Finger gestures; the tools from TOOLS with toolLabel', () => {
 	const g = shortcutGroups({ mode: 'edit' })
 	// job 195: the mind map's keys after "While writing"
-	assert.deepEqual(g.map((x) => x.id), ['tools', 'edit', 'selection', 'view', 'writing', 'mindmap', 'pointer', 'gestures'])
-	assert.deepEqual(g.map((x) => x.title), ['Tools', 'Edit', 'Selection', 'View', 'While writing', 'Mind map', 'With mouse or pen', 'Finger gestures'])
+	// job 610 AK1: then the project plan's and the chronology's
+	assert.deepEqual(g.map((x) => x.id), ['tools', 'edit', 'selection', 'view', 'writing', 'mindmap', 'plan', 'chrono', 'pointer', 'gestures'])
+	assert.deepEqual(g.map((x) => x.title), ['Tools', 'Edit', 'Selection', 'View', 'While writing', 'Mind map', 'Project plan', 'Chronology', 'With mouse or pen', 'Finger gestures'])
 	// job 171: the laser pointer, with K (job 273: then the pen, with P); job 173 AK6: the table after the text, with B
-	assert.deepEqual(rowsOf(g[0]), [['Select', ['select']], ['Pan', ['hand']], ['Sticky note', ['sticky']], ['Shape', ['shape']], ['Text', ['text']], ['Table', ['table']], ['Mind map', ['mindmap']], ['Connector', ['connector']], ['Frame', ['frame']], ['Laser pointer', ['laser']], ['Pen', ['pen']]])
-	assert.deepEqual(g[0].rows.map((r) => r.keys[0].hint), TOOLS.map((x) => x.key.toUpperCase()))
+	assert.deepEqual(rowsOf(g[0]), [['Select', ['select']], ['Pan', ['hand']], ['Sticky note', ['sticky']], ['Shape', ['shape']], ['Text', ['text']], ['Table', ['table']], ['Mind map', ['mindmap']], ['Connector', ['connector']], ['Frame', ['frame']], ['Laser pointer', ['laser']], ['Pen', ['pen']], ['Insert a diagram', ['insert']]], 'job 532: and Z, the gallery')
+	assert.deepEqual(g[0].rows.map((r) => r.keys[0].hint), [...TOOLS.map((x) => x.key.toUpperCase()), 'Z'])
 	assert.deepEqual(namesOf([g[1]]), ['undo', 'redo', 'copy', 'cut', 'paste', 'paste-in-place', 'duplicate', 'delete', 'edit-text', 'group', 'ungroup', 'lock', 'neighbour'])
 	assert.deepEqual(namesOf([g[2]]), ['select-all', 'next-item', 'previous-item', 'deselect', 'nudge', 'nudge-big', 'context-menu'])
 	assert.deepEqual(namesOf([g[3]]), ['zoom-in', 'zoom-out', 'zoom-100', 'fit', 'zoom-selection', 'grid', 'cursors', 'stop-following', 'search', 'shortcuts'])
@@ -95,7 +98,7 @@ test('job 145 AK3: edit – Tools, Edit, Selection, View, While writing, With mo
 		['Italic', ['italic']],
 	])
 	// job 190 AK6: the marquee with Alt takes only locked items
-	assert.deepEqual(rowsOf(g[6]), [
+	assert.deepEqual(rowsOf(g[8]), [
 		['Drag: move the view', ['hold-space']],
 		['Click: add to or remove from the selection', ['hold-shift']],
 		['Selection frame: only locked items', ['hold-alt']],
@@ -129,10 +132,10 @@ test('job 145 AK3: every name of SHORTCUT_NAMES but unlock occurs in edit; every
 	await inGerman(() => {
 		check()
 		const g = shortcutGroups({ mode: 'edit' })
-		assert.deepEqual(g.map((x) => x.title), ['Werkzeuge', 'Bearbeiten', 'Auswahl', 'Ansicht', 'Beim Schreiben', 'Mindmap', 'Mit Maus oder Stift', 'Fingergesten'])
+		assert.deepEqual(g.map((x) => x.title), ['Werkzeuge', 'Bearbeiten', 'Auswahl', 'Ansicht', 'Beim Schreiben', 'Mindmap', 'Projektplan', 'Zeitstrahl', 'Mit Maus oder Stift', 'Fingergesten'])
 		const paste = g[1].rows.find((r) => r.keys[0].name === 'paste-in-place')
 		assert.deepEqual([paste.label, paste.keys[0].hint], ['An derselben Stelle einfügen', 'Strg+Umschalt+V'])
-		assert.equal(g[6].rows[0].keys[0].hint, 'Leertaste')
+		assert.equal(g[8].rows[0].keys[0].hint, 'Leertaste')
 	})
 	const mac = shortcutGroups({ mode: 'edit', apple: true })
 	assert.deepEqual(mac[4].rows[0].keys.map((k) => k.hint), ['Esc', '⌘↩'])
@@ -151,6 +154,59 @@ test('job 195 AK5: "Mind map" shows the keys at a focused node (Tab, Enter, the 
 		assert.deepEqual(de.rows.map((r) => r.label), ['Kind anhängen', 'Geschwister anhängen', 'Zum nächsten Knoten', 'Knoten bearbeiten', 'Ast löschen', 'Beim Schreiben: neue Zeile'])
 		assert.deepEqual(de.rows.map((r) => r.keys[0].hint), ['Tab', 'Enter', '←↑→↓', 'F2', 'Entf', 'Umschalt+Enter'])
 	})
+})
+
+test('job 610 AK1–AK4: "Project plan" and "Chronology" after "Mind map" show the keys of a selected plan and chronology, in edit only; German and Apple', async () => {
+	const hintsOf = (g) => g.rows.map((r) => [r.label, r.keys.map((k) => k.hint)])
+	const find = (o, id) => shortcutGroups(o).find((x) => x.id === id)
+	for (const touch of [false, true]) {
+		const ids = shortcutGroups({ mode: 'edit', touch }).map((x) => x.id)
+		assert.deepEqual(ids.slice(ids.indexOf('mindmap'), ids.indexOf('pointer') + 1), ['mindmap', 'plan', 'chrono', 'pointer'], 'touch ' + touch)
+	}
+	assert.deepEqual(hintsOf(find({ mode: 'edit' }, 'plan')), [
+		['Add bar', ['B']], ['Add milestone', ['M']], ['Place the milestone', ['Enter']],
+		['Move the bar or milestone by one unit', ['←→']], ['Change the bar\'s end, move the milestone by a day', ['Shift+←→']],
+		['Next or previous bar or milestone', ['Tab', 'Shift+Tab']], ['Drag: whole days', ['Alt']],
+	])
+	assert.deepEqual(rowsOf(find({ mode: 'edit' }, 'plan')).map((r) => r[1]), [['plan-bar'], ['plan-milestone'], ['plan-place'], ['plan-step'], ['plan-step-end'], ['plan-next', 'plan-previous'], ['hold-alt']])
+	assert.deepEqual(hintsOf(find({ mode: 'edit' }, 'chrono')), [
+		['Add event', ['E']], ['Add period', ['R']],
+		['Move the event or period by one unit', ['←→']], ['Change the end of the period', ['Shift+←→']],
+		['Next or previous event or period', ['Tab', 'Shift+Tab']], ['Click or drag on the line: the exact day', ['Alt']],
+	])
+	assert.deepEqual(rowsOf(find({ mode: 'edit' }, 'chrono')).map((r) => r[1]), [['chrono-event'], ['chrono-period'], ['chrono-step'], ['chrono-step-end'], ['chrono-next', 'chrono-previous'], ['hold-alt']])
+	// AK4: not where the board cannot be edited
+	for (const mode of ['vote', 'view']) {
+		for (const touch of [false, true]) {
+			assert.equal(shortcutGroups({ mode, touch }).some((x) => x.id === 'plan' || x.id === 'chrono'), false, mode)
+		}
+	}
+	// AK3: Apple
+	const keys = (o, id) => find(o, id).rows.flatMap((r) => r.keys.map((k) => k.hint))
+	assert.deepEqual(keys({ mode: 'edit', apple: true }, 'plan'), ['B', 'M', '↩', '←→', '⇧←→', 'Tab', '⇧Tab', '⌥'])
+	assert.deepEqual(keys({ mode: 'edit', apple: true }, 'chrono'), ['E', 'R', '←→', '⇧←→', 'Tab', '⇧Tab', '⌥'])
+	// AK3: German
+	await inGerman(() => {
+		assert.deepEqual([find({ mode: 'edit' }, 'plan').title, find({ mode: 'edit' }, 'chrono').title], ['Projektplan', 'Zeitstrahl'])
+		assert.deepEqual(hintsOf(find({ mode: 'edit' }, 'plan')), [
+			['Balken hinzufügen', ['B']], ['Meilenstein hinzufügen', ['M']], ['Meilenstein setzen', ['Enter']],
+			['Balken oder Meilenstein um eine Einheit verschieben', ['←→']], ['Ende des Balkens ändern, Meilenstein um einen Tag verschieben', ['Umschalt+←→']],
+			['Nächster oder voriger Balken oder Meilenstein', ['Tab', 'Umschalt+Tab']], ['Ziehen: ganze Tage', ['Alt']],
+		])
+		assert.deepEqual(hintsOf(find({ mode: 'edit' }, 'chrono')), [
+			['Ereignis hinzufügen', ['E']], ['Zeitraum hinzufügen', ['R']],
+			['Ereignis oder Zeitraum um eine Einheit verschieben', ['←→']], ['Ende des Zeitraums ändern', ['Umschalt+←→']],
+			['Nächstes oder voriges Ereignis oder Zeitraum', ['Tab', 'Umschalt+Tab']], ['Klicken oder Ziehen auf der Linie: der genaue Tag', ['Alt']],
+		])
+	})
+})
+
+test('job 610: a label of the overview wraps (white-space normal against the core rule for dt), its keys do not', () => {
+	const css = readFileSync(join(ROOT, 'src', 'styles', 'knorke.css'), 'utf8')
+	const rule = (sel) => css.match(new RegExp('\\n' + sel.replace('.', '\\.') + ' \\{([^}]*)\\}'))?.[1] ?? ''
+	assert.match(rule('.knorke-shortcuts__label'), /white-space:\s*normal;/)
+	assert.match(rule('.knorke-shortcuts__label'), /min-width:\s*0;/)
+	assert.match(rule('.knorke-shortcuts__keys'), /white-space:\s*nowrap;/)
 })
 
 test('job 174 AK5: "While writing" shows the cell keys (Tab / Shift+Tab, the arrows) in edit only, with German texts', async () => {
@@ -321,8 +377,14 @@ test('job 145: ShortcutsDialog renders the groups as headings and the keys as <k
 	assert.match(html, /data-knorke-dialog="shortcuts"/)
 	assert.match(html, /name="Keyboard shortcuts"/)
 	const s = sectionsOf(html)
-	assert.deepEqual(s.map((x) => x[0]), ['Tools', 'Edit', 'Selection', 'View', 'While writing', 'Mind map', 'With mouse or pen', 'Finger gestures'])
-	assert.deepEqual(s[0][1], ['V', 'H', 'N', 'S', 'T', 'B', 'M', 'L', 'F', 'K', 'P'])
+	assert.deepEqual(s.map((x) => x[0]), ['Tools', 'Edit', 'Selection', 'View', 'While writing', 'Mind map', 'Project plan', 'Chronology', 'With mouse or pen', 'Finger gestures'])
+	// job 610 AK6: the two sections with their hooks and keys
+	assert.match(html, /<section[^>]*data-knorke-shortcuts-group="plan"/)
+	assert.match(html, /<section[^>]*data-knorke-shortcuts-group="chrono"/)
+	assert.deepEqual(s[6][1], ['B', 'M', 'Enter', '←→', 'Shift+←→', 'Tab', 'Shift+Tab', 'Alt'])
+	assert.deepEqual(s[7][1], ['E', 'R', '←→', 'Shift+←→', 'Tab', 'Shift+Tab', 'Alt'])
+	assert.match(html, /<kbd[^>]*>Tab<\/kbd><span[^>]*> \/ <\/span><kbd[^>]*>Shift\+Tab<\/kbd>/)
+	assert.deepEqual(s[0][1], ['V', 'H', 'N', 'S', 'T', 'B', 'M', 'L', 'F', 'K', 'P', 'Z'])
 	assert.deepEqual(s.map((x) => x[1]), shortcutGroups({ mode: 'edit' }).map((g) => g.rows.flatMap((r) => r.keys.map((k) => k.hint))))
 	assert.deepEqual(s.at(-1)[1], [], 'the gestures have no keys')
 	assert.match(html, /<kbd[^>]*>Esc<\/kbd><span[^>]*> \/ <\/span><kbd[^>]*>Ctrl\+Enter<\/kbd>/)

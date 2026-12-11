@@ -85,7 +85,7 @@ test('menuEntries (T4-02, T4-03), job 230: on the empty canvas only "Mouse wheel
 		assert.ok(list.every((x) => MENU_ITEMS.includes(x)))
 		assert.equal(new Set(list).size, list.length)
 	}
-	assert.equal(MENU_ITEMS.length, 87, 'job 023: lock and unlock; job 026: group and ungroup; job 044: unlock-frame and unlock-all; job 062: unlock-by; job 139: sort-colors and sort-frame; job 144: only-<kind>; job 147: cursors; job 153: swap-direction; job 154: wheel; job 172: react; job 173: the seven table entries; job 178: export-png; job 179: export-csv; job 180: insert-template; job 182: save-template; job 189: comment; job 188: pad-here; job 191: tags; job 195: the five mind map entries; job 196: mm-rearrange; job 199: the six lane entries; job 200: export-svg and export-pdf; job 205: export-bpmn; job 208: the seven column entries; job 225: the six group entries; job 230: arrange; job 278: frame-around; job 291: tl-bar, tl-milestone, tl-csv; job 509: the six chronology entries')
+	assert.equal(MENU_ITEMS.length, 96, 'job 588: tl-table, ch-lanes, ch-vertical; job 023: lock and unlock; job 026: group and ungroup; job 044: unlock-frame and unlock-all; job 062: unlock-by; job 139: sort-colors and sort-frame; job 144: only-<kind>; job 147: cursors; job 153: swap-direction; job 154: wheel; job 172: react; job 173: the seven table entries; job 178: export-png; job 179: export-csv; job 180: insert-template; job 182: save-template; job 189: comment; job 188: pad-here; job 191: tags; job 195: the five mind map entries; job 196: mm-rearrange; job 199: the six lane entries; job 200: export-svg and export-pdf; job 205: export-bpmn; job 208: the seven column entries; job 225: the six group entries; job 230: arrange; job 278: frame-around; job 291: tl-bar, tl-milestone, tl-csv; job 509: the six chronology entries; job 526: the four units of a plan; job 542: detach; job 549: ch-lens')
 	assert.ok(!MENU_ITEMS.some((x) => x === 'paste'), 'no generic paste entry')
 })
 
@@ -119,8 +119,8 @@ test('labels (§6.11): the bar\'s texts where the bar has the action, the new on
 		'Create lane group', 'Rename lane group', 'Dissolve lane group',
 		'Add column', 'Rename column', 'Add column left', 'Add column right', 'Move column left', 'Move column right', 'Delete column',
 		'Create column group', 'Rename column group', 'Dissolve column group',
-		'Add bar', 'Add milestone', 'Export as CSV',
-		'Add event', 'Add period', 'Even spacing', 'Logarithmic spacing', 'Export as CSV', 'Move card to other side',
+		'Add bar', 'Add milestone', 'Table', 'Export as CSV', 'Day', 'Week', 'Month', 'Quarter',
+		'Add event', 'Add period', 'Even spacing', 'Spacing with magnifier', 'Logarithmic spacing', 'Lanes', 'Vertical', 'Export as CSV', 'Move card to other side', 'Detach as shape',
 		'Edit text', 'Swap direction', 'Connect', 'Arrange…', 'Sort by color', 'Sort notes by color', 'Group items', 'Ungroup', 'Frame around', 'Lock', 'Unlock',
 		'Unlock all locked by ', 'Unlock all in this frame', 'Zoom to selection', 'Save as image (PNG)', 'Save as SVG', 'Save as PDF…', 'Save as BPMN', 'Save as CSV', 'Suggest as template…', 'Comment',
 		'Only notes (0)', 'Only shapes (0)', 'Only text items (0)', 'Only connectors (0)', 'Only frames (0)', 'Only groups (0)',
@@ -956,7 +956,7 @@ test('menuEntries (019 AK6 a–c): grid-snap last after grid, only with the grid
 })
 
 test('grid-snap entry (019 AK6 d, e): fourth from last of MENU_ITEMS, after grid (job 062: unlock-all last; job 147: cursors before it; job 154: wheel before that), label "Snap to grid", no shortcut on any platform', () => {
-	assert.equal(MENU_ITEMS.length, 87)
+	assert.equal(MENU_ITEMS.length, 96)
 	assert.equal(MENU_ITEMS.at(-4), 'grid-snap')
 	assert.equal(MENU_ITEMS.at(-5), 'grid')
 	assert.equal(menuLabel('grid-snap'), 'Snap to grid')
@@ -1030,7 +1030,7 @@ const lockSel = (types, lock) => sel(types, { lockedBy: null, unlockBy: null, ..
 test('job 023 (AK9): MENU_ITEMS has lock and unlock after connect; labels, the unlock label names the locker', () => {
 	assert.deepEqual(MENU_ITEMS, ['cut', 'copy', 'duplicate', 'delete', 'front', 'back',
 		'react', 'tags', 'row-above', 'row-below', 'col-left', 'col-right', 'row-delete', 'col-delete', 'table-csv',
-		'mm-child', 'mm-sibling', 'mm-fold', 'mm-rearrange', 'mm-delete', 'mm-text', 'lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'lane-group', 'lane-group-rename', 'lane-ungroup', 'column-add', 'column-rename', 'column-left', 'column-right', 'column-move-left', 'column-move-right', 'column-delete', 'column-group', 'column-group-rename', 'column-ungroup', 'tl-bar', 'tl-milestone', 'tl-csv', 'ch-event', 'ch-period', 'ch-even', 'ch-log', 'ch-csv', 'ch-flip', 'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group', 'ungroup', 'frame-around', 'lock', 'unlock',
+		'mm-child', 'mm-sibling', 'mm-fold', 'mm-rearrange', 'mm-delete', 'mm-text', 'lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'lane-group', 'lane-group-rename', 'lane-ungroup', 'column-add', 'column-rename', 'column-left', 'column-right', 'column-move-left', 'column-move-right', 'column-delete', 'column-group', 'column-group-rename', 'column-ungroup', 'tl-bar', 'tl-milestone', 'tl-table', 'tl-csv', 'tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter', 'ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical', 'ch-csv', 'ch-flip', 'detach', 'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group', 'ungroup', 'frame-around', 'lock', 'unlock',
 		'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'save-template', 'comment', 'only-sticky', 'only-shape', 'only-text', 'only-connector', 'only-frame', 'only-group', 'paste-here', 'note-here', 'pad-here', 'insert-template', 'select-all', 'fit', 'grid', 'grid-snap', 'wheel', 'cursors', 'unlock-all'],
 	'job 044: unlock-frame and unlock-all; job 062: unlock-by, unlock-all last; job 139: sort-colors and sort-frame after connect; job 144: only-<kind> after zoom-selection; job 147: cursors; job 153: swap-direction after edit-text; job 154: wheel before cursors; job 172: react after back; job 173: the table entries after react (never shown with it: after back in the menu of a table); job 182: save-template after export-csv; job 189: comment after save-template; job 188: pad-here after note-here; job 191: tags after react; job 195: the mind map entries after the table entries (never shown together); job 196: mm-rearrange after mm-fold; job 230: arrange after connect')
 	assert.equal(menuLabel('lock'), 'Lock')
@@ -1152,7 +1152,7 @@ test('job 026 round 1 (code review 1, UX B1): the menu has no dead "Group items"
 // ---- Job 044: "Unlock all" and "Unlock all in this frame" for moderators -------
 
 test('job 044 (AK1), job 230: MENU_ITEMS has unlock-frame after unlock (job 062: after unlock-by) and unlock-all last (job 062); menuEntries only with a whole count > 0; unlock-all never on items; the board menu has the mass unlocks before "Show grid"; labels; no shortcut, never blocked', () => {
-	assert.equal(MENU_ITEMS.length, 87)
+	assert.equal(MENU_ITEMS.length, 96)
 	assert.deepEqual(MENU_ITEMS.slice(MENU_ITEMS.indexOf('unlock'), MENU_ITEMS.indexOf('unlock') + 9), ['unlock', 'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
 	assert.deepEqual(MENU_ITEMS.slice(-6), ['fit', 'grid', 'grid-snap', 'wheel', 'cursors', 'unlock-all'])
 	// the board menu (job 230: the mass unlocks, then the grid)
@@ -1242,13 +1242,13 @@ test('job 044 (AK7), job 062 (AK8), job 086: the German texts – "Alles entsper
 
 // ---- Job 062: unlock-by, the frame entry in the board menu, the mass unlocks last ----
 
-test('job 062 (AK1), job 230: MENU_ITEMS has 87 entries, unlock-all last after fit, grid, grid-snap, wheel, cursors; unlock-by, unlock-frame, zoom-selection after unlock; menuEntries of both menus; labels; no shortcut, never blocked', () => {
-	assert.equal(MENU_ITEMS.length, 87)
+test('job 062 (AK1), job 230: MENU_ITEMS has 96 entries (job 549: ch-lens; job 588: tl-table, ch-lanes, ch-vertical), unlock-all last after fit, grid, grid-snap, wheel, cursors; unlock-by, unlock-frame, zoom-selection after unlock; menuEntries of both menus; labels; no shortcut, never blocked', () => {
+	assert.equal(MENU_ITEMS.length, 96)
 	assert.equal(MENU_ITEMS.at(-1), 'unlock-all')
 	assert.deepEqual(MENU_ITEMS.slice(-6, -1), ['fit', 'grid', 'grid-snap', 'wheel', 'cursors'])
 	const u = MENU_ITEMS.indexOf('unlock')
 	assert.deepEqual(MENU_ITEMS.slice(u + 1, u + 9), ['unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
-	assert.equal(new Set(MENU_ITEMS).size, 87)
+	assert.equal(new Set(MENU_ITEMS).size, 96)
 	// the board menu: wheel and the mass unlocks first, the grid last
 	assert.deepEqual(menuEntries(null, null, { items: 3, unlockAll: 2 }), ['unlock-all'])
 	assert.deepEqual(menuEntries(null, null, { canPaste: true, items: 3, unlockAll: 4, unlockFrame: 1, grid: true, gridSnap: false, wheel: 'zoom' }), ['wheel', 'unlock-frame', 'unlock-all', 'grid', 'grid-snap'])
@@ -1700,4 +1700,35 @@ test('job 225 AK5: after lane-delete lane-group (no group) or lane-group-rename 
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
 	assert.deepEqual(['Create lane group', 'Dissolve lane group', 'Create column group', 'Rename column group'].map((x) => de[x]),
 		['Bahngruppe bilden', 'Bahngruppe auflösen', 'Spaltengruppe bilden', 'Spaltengruppe umbenennen'])
+})
+
+test('job 520 AK1: the menu of a spot\'s "⋮" has only that spot\'s entries, in one group; without spot the menu stays', () => {
+	const g = (kind, env, s = sel(['table'])) => menuGroups(s, 'id0', { ...env, spot: kind })
+	const tb = { table: { rows: 3, cols: 3, locked: false } }
+	assert.deepEqual(g('row', tb), [['row-above', 'row-below', 'row-delete']])
+	assert.deepEqual(g('col', tb), [['col-left', 'col-right', 'col-delete']])
+	assert.deepEqual(g('row', { table: { rows: 1, cols: 1, locked: false } }), [['row-above', 'row-below']], 'one row: no delete')
+	assert.deepEqual(g('col', { table: { rows: 1, cols: 1, locked: false } }), [['col-left', 'col-right']], 'one column: no delete')
+	const fr = sel(['frame'])
+	assert.deepEqual(g('lane', { lanes: { index: 1, count: 3, locked: false, group: false, cols: null } }, fr),
+		[['lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'lane-group', 'column-add']], 'no columns yet: "Add column" too')
+	assert.deepEqual(g('lane', { lanes: { index: 0, count: 3, locked: false, group: true, cols: {} } }, fr),
+		[['lane-rename', 'lane-above', 'lane-below', 'lane-down', 'lane-delete', 'lane-group-rename', 'lane-ungroup']], 'the first lane, in a group')
+	assert.deepEqual(g('lane', { lanes: { index: 2, count: 3, locked: false, group: false, cols: {} } }, fr),
+		[['lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-delete', 'lane-group']], 'the last lane')
+	assert.deepEqual(g('column', { lanes: { index: 0, count: 3, locked: false, group: false, cols: { index: 0, count: 2, group: false } } }, fr),
+		[['column-rename', 'column-left', 'column-right', 'column-move-right', 'column-delete', 'column-group']], 'the first column')
+	assert.deepEqual(g('column', { lanes: { index: 0, count: 3, locked: false, group: false, cols: { index: 1, count: 2, group: true } } }, fr),
+		[['column-rename', 'column-left', 'column-right', 'column-move-left', 'column-delete', 'column-group-rename', 'column-ungroup']], 'the last column, in a group')
+	const mm = sel(['mindmap'])
+	assert.deepEqual(g('node', { mindmap: { root: false, kids: 1, folded: false, locked: false, placed: true } }, mm),
+		[['mm-child', 'mm-sibling', 'mm-fold', 'mm-rearrange', 'mm-delete', 'mm-text']])
+	assert.deepEqual(g('node', { mindmap: { root: true, kids: 2, folded: false, locked: false, placed: false } }, mm), [['mm-child', 'mm-text']], 'the root')
+	// another spot's state gives nothing; no spot: the whole menu as before
+	assert.deepEqual(g('row', { mindmap: { root: true, kids: 0, locked: false } }, mm), [])
+	assert.deepEqual(menuGroups(sel(['table']), 'id0', { ...tb, spot: 'other' }), menuGroups(sel(['table']), 'id0', tb))
+	assert.ok(menuGroups(sel(['table']), 'id0', tb).flat().includes('delete'))
+	assert.equal(menuGroups(null, null, { spot: 'row', ...tb }).flat().includes('row-above'), false, 'never on the empty canvas')
+	const vue = readFileSync(new URL('../../../src/components/ContextMenu.vue', import.meta.url), 'utf8')
+	assert.match(vue, /spot: props\.menu\.spot \?\? null,/)
 })

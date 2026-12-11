@@ -27,4 +27,8 @@ export const LAZY_AREAS = Object.freeze({
 	ptext: Object.freeze(['src/board/processText.js', 'src/board/filesSave.js', 'src/components/ProcessTextDialog.vue']),
 	// (job 361: with the two previews the process text window shares)
 	ai: Object.freeze(['src/components/AiDiagramDialog.vue', 'src/components/aiPreview.js', 'src/board/aiFlow.js', 'src/board/aiChange.js', 'src/components/AiChangeDialog.vue', 'src/components/FlowPreview.vue', 'src/components/ChangePreview.vue']),
+	// factory job 532: the gallery "Insert" with its previews and the start card
+	insert: Object.freeze(['src/components/InsertGallery.vue', 'src/components/insertGallery.js', 'src/components/StartCard.vue']),
+	// factory job 534: the views of a project plan and a chronology
+	timeview: Object.freeze(['src/components/TimeView.vue', 'src/model/timeViews.js']),
 })

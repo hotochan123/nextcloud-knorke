@@ -10,6 +10,60 @@ All notable changes to Knorke are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-11
+
+Updating from 0.5.0 needs no database migration; existing boards keep every
+item. "Timeline" is now called "Project plan".
+
+### Added
+- Insert gallery (key Z) with six ready diagrams: project plan, chronology,
+  swimlanes, table, mind map and org chart.
+- Project plan: a head column with coloured rows, bars and milestones added
+  by hovering a row, a second lane when bars of a row overlap, zones at the
+  edge that grow the plan or add a row while you drag, a table view to type
+  tasks and dates, "Detach as shape", and an export as CSV, PNG, SVG or PDF.
+- Chronology: a click on the line adds an event, a drag a period; one row of
+  cards above and one below the line, a new scale "With magnifier" that
+  stretches dense spots and squeezes long empty stretches ("12 years
+  later"), an overview with a density strip when zoomed out, "Fit to
+  content", "Lanes" and "Vertical" views, a phone view, and an export.
+- Project plans and chronologies: toasts with "Undo" when a plan or a line
+  grows, arrow keys that move by units and rows, and a section of each in the
+  shortcuts overview ("?").
+- Tables, swimlanes and mind maps: a "⋮" button at each row and column to
+  move, add and delete them the same way.
+- An empty board tells viewers it is empty.
+
+### Changed
+- Chronologies on "Even" follow their content: a dense spot widens the line
+  only as far as needed (and never beyond what fits on a tablet), and the
+  line gets narrower again when the spot is gone; switching to a finer unit
+  (e.g. month to day) no longer makes the line huge.
+- Of overlapping periods the one created first lies on the line, and a long
+  period keeps its name in view while you pan.
+- Dates on the board and in the date fields follow the language (e.g.
+  "9.11.1989" in German), and each date field has one name.
+- Phones: the board title gets more room; "Outline" and "Search" are under
+  "More".
+- New swimlanes are titled "Swimlanes"; the centre of a new mind map and the
+  top card of an org chart show a grey placeholder.
+- "Show grid" and "Snap to grid" moved into the zoom menu (bottom right).
+- Dark theme: one blue in the top bar.
+
+### Fixed
+- Bars, milestones, events and periods no longer leave their plan or
+  chronology through arrow keys, Alt+arrow, groups, paste or duplicate, and a
+  locked plan keeps them in place.
+- Milestones keep their name and are no longer hidden behind bars; bar names
+  end with "…" before a milestone; dependencies keep out of labels; the
+  today line no longer cuts through month names.
+- A chronology with very many events no longer slows down hovering, tapping
+  or its list views.
+- At very small zoom, plans and chronologies show their overview instead of
+  empty boxes, without stray tabs, dots or strips.
+- The context bar of a connector no longer covers the shapes it joins.
+- On a week plan a typed Friday end no longer shortens the bar.
+
 ## [0.5.0] – 2026-12-05
 
 Updating from 0.4.0 needs no database migration; existing boards keep every

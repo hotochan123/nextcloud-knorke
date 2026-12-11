@@ -941,3 +941,170 @@ describe('job 234: turned lane names in the scene', () => {
 		assert.deepEqual([ta.style.getPropertyValue('width'), ta.style.getPropertyValue('height')], ['100px', '96px'])
 	})
 })
+
+describe('job 520 AK2/AK3: the "⋮" of lanes and columns', () => {
+	const C1 = 'c00000001'
+	const C2 = 'c00000002'
+	const withCols = () => frameItem({ h: 356, data: { ...frameItem().data, cols: { [C1]: { o: 'i0', w: 276, t: 'Plan' }, [C2]: { o: 'i1', w: 276 } } } })
+	const at = (n) => h.scene.handles().find((x) => x.name === n)
+
+	test('a lane\'s left outside at its middle; no columns: no column "⋮"', () => {
+		setup()
+		selectFrame()
+		const names = handleNames().filter((n) => n.startsWith('spot-'))
+		assert.deepEqual(names, [L1, L2, L3].map((k) => 'spot-lane:' + k))
+		for (const [i, k] of [L1, L2, L3].entries()) {
+			const s = at('spot-lane:' + k)
+			assert.ok(s.x < 100 - 20, 'left of the frame')
+			assert.ok(Math.abs(s.y - (100 + 100 * i + 50)) < 0.01, 'middle of lane ' + i)
+		}
+	})
+
+	test('with columns: a "⋮" in each column head at its right end; a click opens the column, a pen tap the lane', () => {
+		setup([withCols()])
+		h.scene.setSelection([F])
+		h.frame()
+		const names = handleNames().filter((n) => n.startsWith('spot-'))
+		assert.deepEqual(names.filter((n) => n.startsWith('spot-column:')), [C1, C2].map((k) => 'spot-column:' + k))
+		assert.equal(names.filter((n) => n.startsWith('spot-lane:')).length, 3)
+		const st = h.scene.stats().lanes[0]
+		for (const c of st.cols) {
+			const s = at('spot-column:' + c.key)
+			assert.ok(s.x < 100 + c.x + c.w && s.x > 100 + c.x + c.w - 24, 'at the right end of the column')
+			assert.ok(s.y > 100 && s.y < 100 + st.top, 'inside the head row')
+		}
+		const s = at('spot-column:' + C2)
+		h.pointer('pointerdown', s.x, s.y)
+		h.pointer('pointerup', s.x, s.y)
+		const l = at('spot-lane:' + L2)
+		h.pointer('pointerdown', l.x, l.y, { pointerType: 'pen', pointerId: 2 })
+		h.pointer('pointerup', l.x, l.y, { pointerType: 'pen', pointerId: 2 })
+		assert.deepEqual(h.intents('spotMenu'), [
+			{ type: 'spotMenu', id: F, kind: 'column', key: C2, at: [s.x, s.y] },
+			{ type: 'spotMenu', id: F, kind: 'lane', key: L2, at: [l.x, l.y] },
+		])
+		assert.deepEqual(h.intents('headDrag').length + h.intents('laneMove').length, 0, 'no drag of a head')
+		assert.deepEqual(h.scene.getSelection(), [F])
+	})
+
+	test('hover over a "⋮": the pointer cursor', () => {
+		setup()
+		selectFrame()
+		const s = at('spot-lane:' + L1)
+		h.pointer('pointermove', s.x, s.y)
+		h.frame()
+		assert.equal(cursor(), 'pointer')
+	})
+
+	test('none on a timeline, a locked frame, a frame without lane heads', () => {
+		setup([frameItem({ data: { ...frameItem().data, tl: { start: '2026-11-02', unit: 'week' } } })])
+		h.scene.setSelection([F])
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), [], 'timeline')
+		h.restore()
+		setup([frameItem({ lock: { by: 'x', name: 'X' } })])
+		h.scene.setSelection([F])
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), [], 'locked')
+		h.restore()
+		setup([frameItem({ data: { title: '', lanes: { [L1]: { o: 'i0', h: 300 } }, cols: { [C1]: { o: 'i0', w: 600 } } } })])
+		h.scene.setSelection([F])
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), ['spot-column:' + C1], 'one lane without a name: no lane head, only the column')
+	})
+})
+
+describe('job 522 AK2/AK5: drag a lane\'s or a column\'s "⋮"; Enter and Tab in their names', () => {
+	const at = (n) => h.scene.handles().find((x) => x.name === n)
+	const withCols = () => frameItem({ h: 356, data: { ...frameItem().data, cols: { [C1]: { o: 'i0', w: 276, t: 'Plan' }, [C2]: { o: 'i1', w: 276 } } } })
+	const key = (k, props = {}) => dispatch(editor(), 'keydown', { key: k, isComposing: false, ...props })
+	const name = () => editor()?.getAttribute('data-knorke-lane') ?? null
+
+	test('a lane\'s "⋮" dragged down sends laneMove; a column\'s "⋮" dragged right (pen) colMove; no spotMenu', () => {
+		setup([withCols()])
+		h.scene.setSelection([F])
+		h.frame()
+		const l = at('spot-lane:' + L1)
+		h.pointer('pointerdown', l.x, l.y)
+		h.pointer('pointermove', l.x, l.y + 30)
+		h.pointer('pointermove', l.x, 100 + 56 + 250)
+		assert.ok(callsOf('setNodeDragPreview').at(-1)[0].ghost, 'the ghost of the lane')
+		h.pointer('pointerup', l.x, 100 + 56 + 250)
+		const c = at('spot-column:' + C1)
+		const pen = { pointerType: 'pen', pointerId: 2 }
+		h.pointer('pointerdown', c.x, c.y, pen)
+		h.pointer('pointermove', c.x + 200, c.y, pen)
+		h.pointer('pointerup', c.x + 200, c.y, pen)
+		assert.deepEqual(h.intents('laneMove'), [{ type: 'laneMove', id: F, lane: L1, to: 2 }])
+		assert.deepEqual(h.intents('colMove'), [{ type: 'colMove', id: F, col: C1, to: 1 }])
+		assert.deepEqual(h.intents('spotMenu'), [])
+		assert.deepEqual(h.scene.getSelection(), [F])
+	})
+
+	test('Enter in a lane\'s name: its text, then laneAdd below it; in a column\'s name colAdd right of it', () => {
+		setup([withCols()])
+		h.scene.setSelection([F])
+		assert.equal(h.scene.openTextEditor(F, { cell: L2 }), true)
+		editor().value = 'Ops'
+		dispatch(editor(), 'input')
+		const e = key('Enter')
+		assert.equal(e.defaultPrevented, true)
+		const log = h.log.filter((x) => x[0] === 'onIntent').map((x) => x[1])
+		const iText = log.findIndex((i) => i.type === 'text' && i.final && i.value === 'Ops')
+		const iAdd = log.findIndex((i) => i.type === 'laneAdd')
+		assert.ok(iText >= 0 && iAdd > iText, 'the name first, then the lane')
+		assert.deepEqual(log[iAdd], { type: 'laneAdd', id: F, at: L2 })
+		h.scene.openTextEditor(F, { cell: C1 })
+		key('Enter')
+		assert.deepEqual(h.intents('colAdd'), [{ type: 'colAdd', id: F, at: C1 }])
+		h.scene.openTextEditor(F, { cell: L1 })
+		key('Enter', { shiftKey: true })
+		assert.equal(editor(), null, 'Shift+Enter only ends')
+		assert.equal(h.intents('laneAdd').length, 1)
+	})
+
+	test('Tab: the next lane\'s name, Shift+Tab the previous; after the last only the end; the same for columns', () => {
+		setup([withCols()])
+		h.scene.setSelection([F])
+		h.scene.openTextEditor(F, { cell: L1 })
+		let e = key('Tab')
+		assert.equal(e.defaultPrevented, true)
+		assert.equal(name(), L2)
+		key('Tab')
+		assert.equal(name(), L3)
+		key('Tab', { shiftKey: true })
+		assert.equal(name(), L2)
+		key('Tab')
+		key('Tab')
+		assert.equal(editor(), null, 'after the last lane: closed')
+		assert.equal(h.dom.doc.activeElement, h.container)
+		h.scene.openTextEditor(F, { cell: C1 })
+		key('Tab')
+		assert.equal(name(), C2)
+		key('Tab', { shiftKey: true })
+		assert.equal(name(), C1)
+		e = key('Tab', { shiftKey: true })
+		assert.equal(editor(), null, 'before the first column: closed')
+		assert.equal(h.intents('laneAdd').length + h.intents('colAdd').length, 0)
+	})
+
+	test('a timeline\'s row, a group\'s name and a notice: Enter and Tab only end, as before', () => {
+		setup([frameItem({ data: { ...frameItem().data, tl: { start: '2026-11-02', unit: 'week' } } })])
+		assert.equal(h.scene.openTextEditor(F, { cell: L1 }), true, 'a timeline row\'s name opens')
+		key('Enter')
+		assert.equal(editor(), null)
+		h.scene.openTextEditor(F, { cell: L1 })
+		key('Tab')
+		assert.equal(editor(), null, 'timeline: Tab ends')
+		h.restore()
+		setup([groupItem(), ...groupKids()])
+		assert.equal(h.scene.openTextEditor(F, { cell: G1 }), true, 'a group\'s name opens')
+		key('Enter')
+		assert.equal(editor(), null, 'a group: ends')
+		h.scene.openTextEditor(F, { cell: L1 })
+		h.scene.setEditorNotice(F, 'Not saved.', L1)
+		key('Enter')
+		assert.equal(editor(), null, 'notice: ends')
+		assert.equal(h.intents('laneAdd').length + h.intents('colAdd').length, 0)
+	})
+})

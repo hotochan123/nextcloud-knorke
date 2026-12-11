@@ -110,10 +110,13 @@ function has(el, name) {
 test('M1 toolbar: every button is named; tools are toggle buttons (pressed) with [data-knorke-tool]; (job 229) the variants and "More tools" are named dialogs of stateful tiles; undo and redo named in their island', () => {
 	const ast = template('src/components/Toolbar.vue')
 	const all = findAll(ast, (e) => e.tag === 'NcButton')
-	assert.equal(all.length, 2, 'one v-for button for all tools of the bar, (job 268) one for "Create with AI"')
+	assert.equal(all.length, 3, 'one v-for button for all tools of the bar, (job 268) one for "Create with AI", (job 532) one for "Insert"')
 	const ai = all.find((b) => prop(b, 'data-knorke-tool')?.value?.content === 'ai')
+	// job 532: "Insert" is named, opens a dialog and is no toggle
+	const ins = all.find((b) => prop(b, 'data-knorke-tool')?.value?.content === 'insert')
+	assert.ok(ins && has(ins, 'aria-label') && has(ins, 'title') && prop(ins, 'aria-haspopup')?.value?.content === 'dialog' && !has(ins, 'pressed'), 'job 532: Insert')
 	assert.ok(ai && has(ai, 'aria-label') && has(ai, 'title') && prop(ai, 'aria-haspopup')?.value?.content === 'dialog', 'job 268: the AI button is named and opens a dialog')
-	const buttons = all.filter((b) => b !== ai)
+	const buttons = all.filter((b) => b !== ai && b !== ins)
 	const on = (b, ev) => b.props.some((p) => p.type === 7 && p.name === 'on' && p.arg?.content === ev)
 	for (const b of buttons) {
 		assert.ok(has(b, 'aria-label'), 'NcButton without aria-label')
@@ -171,7 +174,7 @@ test('M1 context bar: a named toolbar; every button named and stateful (aria-pre
 		assert.ok(has(b, 'aria-label'), 'NcButton without aria-label')
 	}
 	// job 230: one NcButton for every toggle (TOGGLES), with its hook, its state and its panel
-	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates'])
+	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates', 'ch-event', 'ch-cats', 'tl-ms', 'tl-bar'])
 	const toggles = nc.filter((b) => b.props.some((p) => p.type === 7 && p.name === 'else-if' && p.exp?.content === 'TOGGLES[item]'))
 	assert.equal(toggles.length, 1)
 	for (const a of ['aria-expanded', 'aria-controls', 'pressed', 'aria-label', 'title']) {
@@ -251,7 +254,7 @@ test('018 AK6, job 230: the open panel follows the element that opened it (PANEL
 	assert.equal(prop(panel, 'role').value.content, 'group')
 	assert.equal(prop(panel, 'aria-label').exp.content, 'panelLabel')
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
-	assert.match(src, /const PANEL_AT = Object\.freeze\(\{\n\tcolor: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',\n\ttimeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates',\n\talign: 'align', filter: 'chip', arrange: 'more',\n\}\)/)
+	assert.match(src, /const PANEL_AT = Object\.freeze\(\{\n\tcolor: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',\n\ttimeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates', 'ch-event': 'ch-event', 'ch-cats': 'ch-cats', 'tl-ms': 'tl-ms', 'tl-bar': 'tl-bar',\n\talign: 'align', filter: 'chip', arrange: 'more',\n\}\)/)
 })
 
 test('M2 distribute (AK9): one v-for NcButton [data-knorke-distribute] over DISTRIBUTE_AXES, named, a command (no pressed) emitting distribute(axis, event), in a row of its own (v-if sections.distribute) inside the align panel; no toggle of its own; the board view wires @distribute', () => {
@@ -278,7 +281,7 @@ test('M2 distribute (AK9): one v-for NcButton [data-knorke-distribute] over DIST
 	assert.ok(branch[0].children.includes(row), 'a row of the align panel')
 	assert.ok(branch[0].children.indexOf(row) > branch[0].children.findIndex((c) => c.type === 1 && findAll(c, (x) => has(x, 'data-knorke-align')).length > 0), 'after the align rows')
 	// no toggle of its own: the panel toggles stay the same
-	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates'], 'job 230: the toggles of the bar')
+	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates', 'ch-event', 'ch-cats', 'tl-ms', 'tl-bar'], 'job 230: the toggles of the bar')
 	assert.ok(!nc.some((b) => /distribute/.test(prop(b, 'data-knorke-action')?.value?.content ?? '')))
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
 	assert.match(src, /defineEmits\(\[[^\]]*'distribute'/)
@@ -322,7 +325,7 @@ test('M2 tidy up (AK8): one named NcButton [data-knorke-action=tidy], a command 
 	const distributeRow = kids.findIndex((c) => findAll(c, (x) => has(x, 'data-knorke-distribute')).length > 0)
 	assert.ok(distributeRow >= 0 && kids.indexOf(row) > distributeRow, 'after the distribute row')
 	// no toggle of its own: the panel toggles stay the same
-	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates'], 'job 230: the toggles of the bar')
+	assert.deepEqual(barToggles(), ['align', 'color', 'kind', 'route', 'caps', 'header', 'mm-node', 'mm-layout', 'timeline', 'chrono', 'ch-dates', 'ch-event', 'ch-cats', 'tl-ms', 'tl-bar'], 'job 230: the toggles of the bar')
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
 	assert.match(src, /defineEmits\(\[[^\]]*'tidy'/)
 	// the board view runs the command (refocus after a pointer click)
@@ -682,7 +685,7 @@ test('M1 stage 3 moderation menu: every action closes the menu after the click (
 	const entries = findAll(mm, (e) => e.tag === 'NcActionButton')
 	const nav = entries.filter((e) => has(e, 'is-menu') || has(e, 'data-knorke-submenu-back'))
 	assert.equal(nav.length, 3, 'Export/Insert, Legal, the back entry')
-	assert.equal(entries.length - nav.length, 13, 'share, the three moderation entries, (job 272) "Present frames", (job 275) "Private writing …", (job 233) the three of "Running now" and (job 275) "Reveal notes", the board actions before and after the submenus and in a submenu (v-for)')
+	assert.equal(entries.length - nav.length, 14, 'share, the three moderation entries, (job 272) "Present frames", (job 521) "Unlock all", (job 275) "Private writing …", (job 233) the three of "Running now" and (job 275) "Reveal notes", the board actions before and after the submenus and in a submenu (v-for)')
 	for (const e of entries) {
 		assert.equal(has(e, 'close-after-click'), !nav.includes(e), val(e, 'data-knorke-action') ?? 'nav')
 	}

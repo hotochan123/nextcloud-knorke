@@ -174,3 +174,64 @@ describe('job 230 AK3: the panel gives way to the selection and never covers the
 		assert.match(src, /placePanel\([^)]*\{ W: r\.W, T: r\.T, U: r\.U, pw: ps\.w, ph: ps\.h, keep: props\.at\?\.keep \?\? props\.at\?\.box \?\? null \}\)/)
 	})
 })
+
+/*
+ * Job 604: a selected connector reports the boxes of the items it joins
+ * (avoid); the bar shares no area with them. The connector: box
+ * {480,400,140,140}, keep {460,380,180,180}; without avoid the bar stands at
+ * left 350, top 328. RECT is the shape it starts at (its bottom edge at 400),
+ * DIAMOND the one it ends at.
+ */
+describe('job 604: the bar of a connector keeps off the items it joins', () => {
+	const SEL = { box: r(480, 400, 140, 140), keep: r(460, 380, 180, 180) }
+	const RECT = r(380, 280, 200, 120)
+	const TALL = r(380, 120, 200, 280)
+	const DIAMOND = r(520, 560, 160, 160)
+	/** @return {boolean} the placed bar shares area with box a */
+	const covers = (p, a, w = ROOM.w) => p.left < a.x + a.w && a.x < p.left + w && p.top < a.y + a.h && a.y < p.top + ROOM.h
+
+	test('AK1: the shape under the old place: above it, top = its y − GAP − h', () => {
+		assert.deepEqual(placeBar(SEL, ROOM), { place: 'above', left: 350, top: 328 }, 'the old place covers the shape')
+		const p = placeBar({ ...SEL, avoid: [RECT, DIAMOND] }, ROOM)
+		assert.deepEqual(p, { place: 'above', left: 350, top: 280 - GAP - 44 })
+		assert.ok(!covers(p, RECT) && !covers(p, DIAMOND))
+	})
+
+	test('AK1: a second box above the first: over both', () => {
+		assert.deepEqual(placeBar({ ...SEL, avoid: [RECT, r(380, 200, 300, 60)] }, ROOM), { place: 'above', left: 350, top: 148 })
+	})
+
+	test('AK2: no room above the shapes (top < T): below the connector and below the shape in the way there', () => {
+		const p = placeBar({ ...SEL, avoid: [TALL, DIAMOND] }, ROOM)
+		assert.deepEqual(p, { place: 'below', left: 350, top: 560 + 160 + GAP })
+		assert.deepEqual(placeBar({ ...SEL, avoid: [TALL] }, ROOM), { place: 'below', left: 350, top: 380 + 180 + GAP }, 'nothing in the way: directly below the connector')
+	})
+
+	test('AK3: neither above nor below: beside the connector, right of keep, else left', () => {
+		const low = { ...ROOM, U: 692 }
+		const right = placeBar({ ...SEL, avoid: [TALL, DIAMOND] }, { ...low, w: 100 })
+		assert.deepEqual(right, { place: 'beside', left: 460 + 180 + GAP, top: 380 + 90 - 22 })
+		assert.ok(!covers(right, TALL, 100) && !covers(right, DIAMOND, 100))
+		const left = placeBar({ ...SEL, avoid: [TALL, DIAMOND] }, low)
+		assert.deepEqual(left, { place: 'beside', left: 460 - GAP - 400, top: 448 }, 'right would end beyond R')
+	})
+
+	test('AK3, risk: shapes that fill the screen: the old rule, never hidden', () => {
+		const p = placeBar({ ...SEL, avoid: [r(0, 120, 1000, 400), r(0, 560, 1000, 160)] }, { ...ROOM, U: 692 })
+		assert.deepEqual(p, { place: 'above', left: 350, top: 328 })
+	})
+
+	test('AK4: no avoid, an empty one and boxes the bar does not cover: as before', () => {
+		const old = placeBar(SEL, ROOM)
+		assert.deepEqual(placeBar({ ...SEL, avoid: [] }, ROOM), old)
+		assert.deepEqual(placeBar({ ...SEL, avoid: [r(0, 600, 100, 100), DIAMOND] }, ROOM), old)
+		assert.deepEqual(placeBar({ ...SEL, avoid: [r(5000, 300, 200, 200), r(350, -4000, 400, 200)] }, ROOM), old, 'risk: a joined item far outside the screen')
+		assert.equal(placeBar({ box: r(-300, 300, 200, 200), keep: r(-366, 234, 332, 332), avoid: [RECT] }, ROOM).place, 'hidden')
+	})
+
+	test('the panel of a bar beside opens downwards when it fits, else upwards (rule d)', () => {
+		const bar = { place: 'beside', left: 52, top: 448, w: 400, h: 44 }
+		assert.equal(placePanel(bar, { W, T: 100, U: 792, pw: 300, ph: 200 }).side, 'below')
+		assert.equal(placePanel(bar, { W, T: 100, U: 600, pw: 300, ph: 200 }).side, 'above')
+	})
+})

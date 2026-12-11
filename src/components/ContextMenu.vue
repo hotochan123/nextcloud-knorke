@@ -54,7 +54,10 @@
  * §6.12; stage 4, R19 T4-02/T4-03), opened by the scene's intent
  * contextMenu (right click, macOS Ctrl+click, the context-menu key or
  * Shift+F10 with the canvas focus; mode edit only, never on touch except a
- * finger held on a cell of the one selected table, job 173).
+ * finger held on a cell of the one selected table, job 173). (Job 588) The
+ * menu of views of a project plan or chronology (menu.spot tl-read or
+ * ch-read: its views and exports, contextbar.js READ_SPOTS) opens in every
+ * mode and role, by a right click or a held finger.
  *
  * - Place: a sibling of .knorke-canvas in .knorke-board, never inside the
  *   scene container (the canvas's pointer and key logic must not see it).
@@ -165,7 +168,7 @@ const props = defineProps({
 const emit = defineEmits(['action', 'close'])
 
 /** The check box entries and the key of their state in the menu payload. */
-const CHECKS = Object.freeze({ grid: 'grid', 'grid-snap': 'gridSnap', cursors: 'cursors', 'ch-even': 'chEven', 'ch-log': 'chLog' })
+const CHECKS = Object.freeze({ grid: 'grid', 'grid-snap': 'gridSnap', cursors: 'cursors', 'ch-even': 'chEven', 'ch-lens': 'chLens', 'ch-log': 'chLog' })
 
 const root = ref(null)
 const active = ref(0)
@@ -189,6 +192,8 @@ const groups = computed(() => menuGroups(props.selection, props.menu.id ?? null,
 	chEvent: props.menu.chEvent ?? null,
 	// job 182: save-template on items with a template right
 	templateRight: props.templateRight,
+	// job 520: the menu of a spot's "⋮" (row, col, lane, column, node): only that spot's entries
+	spot: props.menu.spot ?? null,
 }))
 const items = computed(() => groups.value.flatMap((g, gi) => g.map((name, k) => {
 	// Ctrl/⌘+Shift+L locks while something can be locked: no hint at unlock then (M2, R20)

@@ -29,9 +29,13 @@ const ALLOWED_TEXTS = Object.freeze([
 	'Add title…',
 	// job 262: the word of the "+" for a new lane (nodes/plusButton.js)
 	'+ Lane',
+	'+ Row',
 	// job 267: the header of an AI card (nodes/ai.js)
 	'AI summary',
 	'AI summary · {frame}',
+	// job 608: the placeholder of a mind map root without text (nodes/mindmap.js)
+	'Central topic',
+	'Name',
 ])
 
 const files = DIRS.flatMap((d) => walk(join(ROOT, d), /\.(m?js|vue)$/))

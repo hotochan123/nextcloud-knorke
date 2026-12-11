@@ -751,3 +751,162 @@ describe('job 198 AK5: org chart and tree in the scene', () => {
 		assert.ok(!editor().placeholder, 'a mind map: none')
 	})
 })
+
+describe('job 520 AK2/AK3: the "⋮" of the focused node', () => {
+	test('none without a focus; beside the focused node; a click sends spotMenu, the focus stays', () => {
+		setup()
+		h.scene.setSelection([M])
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), [], 'no focus')
+		click(...mid(A))
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), ['spot-node:' + A])
+		const s = h.scene.handles().find((x) => x.name === 'spot-node:' + A)
+		const b = box(A)
+		// round 1: beside its inner edge (towards the root), within its height (off the sibling's "+")
+		assert.ok(s.x < b.x && s.x > b.x - 20, 'left of the node')
+		assert.ok(s.y >= b.y && s.y <= b.y + b.h, 'within its height')
+		h.pointer('pointerdown', s.x, s.y)
+		h.pointer('pointerup', s.x, s.y)
+		h.frame()
+		assert.deepEqual(h.intents('spotMenu'), [{ type: 'spotMenu', id: M, kind: 'node', key: A, at: [s.x, s.y] }])
+		assert.equal(stat().focus, A)
+		assert.deepEqual(h.scene.getSelection(), [M])
+	})
+})
+
+describe('job 520 round 1: the "⋮" of the focused node lies on no other node', () => {
+	const laidOut = (layout) => {
+		const it = mm({}, { layout })
+		const l = mindmapLayout(it)
+		return { ...it, w: l.w, h: l.h }
+	}
+	for (const [layout, key] of [['both', B], ['right', B], ['right', L], ['both', A1], ['org', A1], ['org', B], ['tree', B], ['both', R]]) {
+		test(`layout ${layout}, focus ${key}: present, beside the node, off every other node box and every "+"`, () => {
+			setup([laidOut(layout)])
+			click(...mid(key))
+			assert.equal(stat().focus, key)
+			const hs = h.scene.handles()
+			const s = hs.find((x) => x.name === 'spot-node:' + key)
+			assert.ok(s, 'there is room for it')
+			const r = 12
+			for (const n of stat().nodes) {
+				const cx = Math.max(n.x, Math.min(s.x, n.x + n.w))
+				const cy = Math.max(n.y, Math.min(s.y, n.y + n.h))
+				const d = Math.hypot(s.x - cx, s.y - cy)
+				if (n.key === key) assert.ok(d >= r && d <= r + 8, 'right beside the focused node: ' + d)
+				else assert.ok(d >= r, 'off node ' + n.key + ': ' + d)
+			}
+			for (const p of hs.filter((x) => x.name.startsWith('mm-'))) {
+				assert.ok(Math.hypot(p.x - s.x, p.y - s.y) >= 2 * r - 0.01, 'off ' + p.name + ': ' + Math.hypot(p.x - s.x, p.y - s.y))
+			}
+			// a click on the node's own edge next to it still hits the node, a click on the "⋮" opens its menu
+			click(s.x, s.y)
+			assert.deepEqual(h.intents('spotMenu').at(-1), { type: 'spotMenu', id: M, kind: 'node', key, at: [s.x, s.y] })
+		})
+	}
+})
+
+describe('job 520 round 2: a middle leaf of the second level gets its "⋮" at 100 % and 75 %', () => {
+	const X1 = 'n50000000'
+	const X2 = 'n60000000'
+	const X3 = 'n70000000'
+	const deep = (layout, long = false) => {
+		const it = mm({}, { layout })
+		const add = (k, o, text) => {
+			it.data.nodes[bucketOf(k)] = { ...(it.data.nodes[bucketOf(k)] ?? {}), [k]: { o, p: A } }
+			it.data.texts[bucketOf(k)] = { ...(it.data.texts[bucketOf(k)] ?? {}), [k]: text }
+		}
+		add(X1, 'i1', long ? 'Erster Punkt der Liste' : 'Erster Punkt')
+		add(X2, 'i2', 'x2')
+		add(X3, 'i3', 'Dritter Punkt')
+		const l = mindmapLayout(it)
+		return { ...it, w: l.w, h: l.h }
+	}
+	for (const layout of ['both', 'right']) {
+		for (const scale of [1, 0.75]) {
+			for (const long of [false, true]) {
+				test(`layout ${layout}, zoom ${scale}${long ? ', long sibling' : ''}: present, on no other box and no "+", its click opens x2's menu`, () => {
+					setup([deep(layout, long)])
+					h.scene.setCamera({ x: 0, y: 0, scale })
+					h.frame()
+					const b0 = box(X2)
+					click((b0.x + b0.w / 2) * scale, (b0.y + b0.h / 2) * scale)
+					assert.equal(stat().focus, X2)
+					const hs = h.scene.handles()
+					const s = hs.find((x) => x.name === 'spot-node:' + X2)
+					assert.ok(s, 'there is a "⋮"')
+					const r = 12
+					const toWorld = (p) => ({ x: p.x / scale, y: p.y / scale })
+					const w = toWorld(s)
+					for (const n of stat().nodes) {
+						const cx = Math.max(n.x, Math.min(w.x, n.x + n.w))
+						const cy = Math.max(n.y, Math.min(w.y, n.y + n.h))
+						const d = Math.hypot(w.x - cx, w.y - cy) * scale
+						if (n.key !== X2) assert.ok(d >= r, 'off node ' + n.key + ': ' + d)
+					}
+					for (const p of hs.filter((x) => x.name.startsWith('mm-'))) assert.ok(Math.hypot(p.x - s.x, p.y - s.y) >= 2 * r - 0.01, 'off ' + p.name + ': ' + Math.hypot(p.x - s.x, p.y - s.y))
+					click(s.x, s.y)
+					assert.deepEqual(h.intents('spotMenu').at(-1), { type: 'spotMenu', id: M, kind: 'node', key: X2, at: [s.x, s.y] })
+				})
+			}
+		}
+	}
+})
+
+describe('job 520 round 3: the "⋮" lies clearly nearer its own node than any other, every node at 100 %', () => {
+	// Thema → Ast 1 (Punkt 10 → x; Punkt 11 → Unter 0, Unter 1; Punkt 12), Ast 2, Links
+	const big = (layout) => {
+		const nodes = {}
+		const texts = {}
+		const add = (k, p, o, text, d) => {
+			nodes[bucketOf(k)] = { ...(nodes[bucketOf(k)] ?? {}), [k]: { o, ...(p ? { p } : {}), ...(d ? { d } : {}) } }
+			texts[bucketOf(k)] = { ...(texts[bucketOf(k)] ?? {}), [k]: text }
+		}
+		add('n00000000', null, 'i0', 'Thema')
+		add('n10000000', 'n00000000', 'i0', 'Ast 1')
+		add('n20000000', 'n00000000', 'i1', 'Ast 2')
+		add('n30000000', 'n00000000', 'i2', 'Links', 'l')
+		add('n40000000', 'n10000000', 'i0', 'Punkt 10')
+		add('n50000000', 'n10000000', 'i1', 'Punkt 11')
+		add('n60000000', 'n10000000', 'i2', 'Punkt 12')
+		add('n70000000', 'n50000000', 'i0', 'Unter 0')
+		add('n80000000', 'n50000000', 'i1', 'Unter 1')
+		add('n90000000', 'n40000000', 'i0', 'x')
+		const it = { id: M, t: 'mindmap', x: 100, y: 100, w: 0, h: 0, r: 0, z: 'a5', parent: null, data: { nodes, texts }, style: { layout } }
+		const l = mindmapLayout(it)
+		return { ...it, w: l.w, h: l.h }
+	}
+	for (const layout of ['both', 'right', 'tree', 'org']) {
+		for (const scale of [0.5, 0.75, 1]) {
+			test(`layout ${layout}, zoom ${scale}: each node focused in turn`, () => {
+				setup([big(layout)])
+				h.scene.setCamera({ x: 0, y: 0, scale })
+				h.frame()
+				let shown = 0
+				for (const n of stat().nodes) {
+					click((n.x + n.w / 2) * scale, (n.y + n.h / 2) * scale)
+					assert.equal(stat().focus, n.key)
+					const hs = h.scene.handles()
+					const s = hs.find((x) => x.name === 'spot-node:' + n.key)
+					if (!s) {
+						assert.notEqual(scale, 1, 'at 100 % every node has its "⋮": ' + n.key)
+						continue
+					}
+					shown++
+					const w = { x: s.x / scale, y: s.y / scale }
+					// screen px from the circle's centre to a box
+					const dist = (b) => Math.hypot(w.x - Math.max(b.x, Math.min(w.x, b.x + b.w)), w.y - Math.max(b.y, Math.min(w.y, b.y + b.h))) * scale
+					const own = dist(n)
+					for (const o of stat().nodes.filter((x) => x.key !== n.key)) {
+						assert.ok(dist(o) >= own + 4 - 0.01, `${n.key}: nearer its own box (${own}) than ${o.key} (${dist(o)})`)
+					}
+					for (const p of hs.filter((x) => x.name.startsWith('mm-'))) assert.ok(Math.hypot(p.x - s.x, p.y - s.y) >= 24 - 0.01, 'off ' + p.name)
+					click(s.x, s.y)
+					assert.deepEqual(h.intents('spotMenu').at(-1), { type: 'spotMenu', id: M, kind: 'node', key: n.key, at: [s.x, s.y] })
+					h.key('Escape')
+				}
+				assert.ok(shown >= stat().nodes.length - 2, 'all but a crowded node or two have one: ' + shown)
+			})
+		}
+	}
+})

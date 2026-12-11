@@ -42,9 +42,7 @@
  */
 import { HttpError } from '../sync/http.js'
 import { t } from '../util/l10n.js'
-import { CHANGE_MAX, diagramOf, fingerprint, offerChange } from './aiChangeBase.js'
-// a cycle: sessionAi.js holds this module; aiMessage is read at the call only
-import { aiMessage } from './sessionAi.js'
+import { CHANGE_MAX, aiMessage, diagramOf, fingerprint, offerChange } from './aiChangeBase.js'
 
 /** Most code points of the prompt (AiLayout::PROMPT_MAX). */
 const PROMPT_MAX = 1000

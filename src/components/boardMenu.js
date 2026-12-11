@@ -56,6 +56,12 @@
  * keyboard-shortcuts ("Keyboard shortcuts", the overview of job 145; the round
  * "?" button has [data-knorke-action=shortcuts]). The labels inside
  * a submenu leave out what its name says ("As SVG" under "Export").
+ *
+ * Job 621 (phone top bar): with bar (the narrow layout, whose bar has no list
+ * button and no magnifier) the root starts with outline ("Outline", or
+ * "Board" while the outline shows: it leads back) and search ("Search on the
+ * board"), once the board is loaded, for everyone. The top bar sends them on
+ * as its events view('toggle') and search (menuEvent), not as board actions.
  */
 import { t } from '../util/l10n.js'
 import { icons } from './icons.js'
@@ -65,7 +71,7 @@ import { legalLinks } from './legal.js'
 export const TEMPLATE_RIGHTS = Object.freeze(['suggest', 'save'])
 
 /** The action keys of the board menu, in menu order. */
-export const BOARD_ACTIONS = Object.freeze(['filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'])
+export const BOARD_ACTIONS = Object.freeze(['outline', 'search', 'filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'])
 
 /** (Job 228) The submenus of "More", in menu order. */
 export const BOARD_SUBMENUS = Object.freeze(['export', 'insert', 'legal'])
@@ -88,11 +94,20 @@ export const BOARD_SUBMENUS = Object.freeze(['export', 'insert', 'legal'])
  *   on the root right after filter-tags, for the owner and facilitators of a board opened by an account (board/history.js
  *   mayUseHistory); (job 366) diagram: the board holds a diagram (checkOffer.js boardCheckable), with ready and
  *   without edit check-board ("Check diagram") and process-text-board ("Process text") on the root after history
+ *   (job 621) bar: the narrow layout (outline and search first on the root); view: 'board' or 'outline', the view shown
  * @return {BoardMenuItem[]}
  */
-export function boardMenuItems({ ready = false, canEdit = false, edit = false, templateRight = null, guest = false, legal = null, tags = false, shortcuts = false, history = false, diagram = false } = {}) {
+export function boardMenuItems({ ready = false, canEdit = false, edit = false, templateRight = null, guest = false, legal = null, tags = false, shortcuts = false, history = false, diagram = false, bar = false, view = 'board' } = {}) {
 	const out = []
 	const action = (group, key, label, icon) => out.push({ kind: 'action', key, label, icon, group })
+	if (ready === true && bar === true) {
+		if (view === 'outline') {
+			action('root', 'outline', t('knorke', 'Board'), icons.board)
+		} else {
+			action('root', 'outline', t('knorke', 'Outline'), icons.viewList)
+		}
+		action('root', 'search', t('knorke', 'Search on the board'), icons.search)
+	}
 	if (ready === true && tags === true) {
 		action('root', 'filter-tags', t('knorke', 'Filter by tags…'), icons.tag)
 	}
@@ -135,6 +150,19 @@ export function boardMenuItems({ ready = false, canEdit = false, edit = false, t
 		out.push({ kind: 'link', key: l.key, label: l.label, href: l.href, group: 'legal' })
 	}
 	return out
+}
+
+/**
+ * (Job 621) The top bar's event for an entry of the narrow overflow menu.
+ *
+ * @param {string} key the entry's key
+ * @return {string[]} the event and its arguments: outline → view('toggle'), search → search, else board-action(key)
+ */
+export function menuEvent(key) {
+	if (key === 'outline') {
+		return ['view', 'toggle']
+	}
+	return key === 'search' ? ['search'] : ['board-action', key]
 }
 
 /**

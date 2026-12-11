@@ -145,6 +145,20 @@ describe('AK6 the look of the handles and the "+" buttons', () => {
 		assert.equal(onStructPlus('lane-add', w / 2 + 1, 13), true)
 		assert.equal(onStructPlus('lane-add', w / 2 + 3, 0), false)
 	})
+
+	test('(design round 6) a timeline\'s "+" is the pill "+ Row" (row-add); it adds a row like lane-add', async () => {
+		const { readFileSync } = await import('node:fs')
+		const s = structPlusSize('row-add')
+		assert.equal(s.label, '+ Row')
+		assert.ok(s.w > STRUCT_PLUS_PX)
+		assert.equal(handleLook('row-add').label, '+ Row')
+		const sm = readFileSync(new URL('../../../src/scene/SceneManager.js', import.meta.url), 'utf8')
+		// (job 526) a timeline's "+ Row" lies below it at all times (nodes/planControls.js), not among the handles
+		assert.match(sm, /if \(!isTimeline\(this\.#model\.get\(one\)\)\) list\.push\(\{ name: 'lane-add'/)
+		const ic = readFileSync(new URL('../../../src/scene/InputController.js', import.meta.url), 'utf8')
+		assert.match(ic, /p\.handle === LANE_ADD \|\| p\.handle === ROW_ADD/)
+		assert.match(ic, /handle === LANE_ADD \|\| handle === ROW_ADD \|\| handle === COL_ADD/)
+	})
 })
 
 const T = '01JA00000000000000000000T1'
@@ -221,5 +235,23 @@ describe('AK5 the tab tint', () => {
 		const tab = frameTabFill('#ffffff')
 		assert.equal(tab, '#d1d1ce')
 		assert.equal(mixColor(SELECTION_COLOR, tab, 0.22), '#a3c0cd')
+	})
+})
+
+describe('job 520: the "⋮" buttons', () => {
+	test('names, look and drawing: the round button with three white dots instead of the plus', async () => {
+		const { isSpotHandle, spotOf, spotHandle } = await import('../../../src/scene/nodes/plusButton.js')
+		assert.equal(spotHandle('row', 'r00000001'), 'spot-row:r00000001')
+		assert.deepEqual(spotOf('spot-column:c00000001'), { kind: 'column', key: 'c00000001' })
+		assert.equal(spotOf('spot-x:c00000001'), null)
+		assert.equal(isSpotHandle('table-col'), false)
+		const m = handleLook('spot-lane:l00000001', false, '#123456')
+		assert.deepEqual([m.size, m.w, m.fill, m.stroke, m.plus, m.label], [STRUCT_PLUS_PX, 24, '#123456', '#ffffff', true, ''])
+		assert.equal(onStructPlus('spot-node:n00000001', 10, 0), true)
+		const c = recorder()
+		drawStructPlus(c, { w: 24, h: 24, px: 1, fill: '#123456', ring: '#ffffff', label: '', dots: true })
+		const arcs = c.ops.filter((o) => o[0] === 'arc').slice(-3)
+		assert.deepEqual(arcs.map((o) => [o[1], o[2], o[3]]), [[12, 6, 2], [12, 12, 2], [12, 18, 2]], 'three dots, 6 apart')
+		assert.equal(c.ops.filter((o) => o[0] === 'moveTo').length, 1, 'no plus bars (only the outline\'s moveTo)')
 	})
 })

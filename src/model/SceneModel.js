@@ -59,6 +59,15 @@
  *   new, removed, frame cascade) re-routes the elbow connectors whose watch
  *   it touches before or after, so a route never depends on the history:
  *   it equals the route of a model loaded fresh with the same items
+ * - (job 591) a dependency of a project plan (planView.js) that leaves a
+ *   bar with its text beside it routes around that text (connectors.js
+ *   `beside`); #beside holds the box each route was made with, and every
+ *   change in a plan routes anew the dependencies whose box differs now
+ *   (a bar renamed, a neighbour in its row moved), so the route still
+ *   equals that of a model loaded fresh; (job 619) it keeps out of every
+ *   label of its plan too (planView.js `labels`, `besideEnd`), and #beside
+ *   holds the labels within the route's `reach` as well: a label outside
+ *   it cannot change the route
  * - local states that never touch the stored data ([S]-internal, while the
  *   scene drags): a shift of the free ends (moveLocal of a connector id),
  *   end overrides (setEndsLocal: retarget preview, free ends in a transform
@@ -75,6 +84,10 @@
  * Items returned by get() are the model's own objects: read, never mutate.
  */
 import RBush from 'rbush'
+import { localToday } from './chrono.js'
+import { chronoLine, eventSize, isChrono } from './chronoFrame.js'
+import { CARD_STEP, LABEL_STEP } from './chronoZoom.js'
+import { denseEvents, eventGeometry } from './chronoView.js'
 import { capSize, labelBox, normalizeEndpoint, routeConnector } from './connectors.js'
 import { distToPolyline, pointInPolygon, rotatedBBox, toLocal } from './geometry.js'
 import { fieldValue, layerRank, textPathOf, typeInfo } from './registry.js'
@@ -82,11 +95,18 @@ import { canon } from './paths.js'
 import { mindmapLayout, nodeAtLayout } from './mindmap.js'
 import { padExtent, padPartAt } from './pad.js'
 import { distToStroke, pointsOf } from './ink.js'
-import { colTop, hasLanes, laneHeadW } from './lanes.js'
+import { colTop, hasLanes, isTimeline, laneHeadW } from './lanes.js'
+import { planOf, planViews } from './planView.js'
+import { isTlShape } from './timeline.js'
 import { hasLabel, isImageKind, outlinePoints, shapeOf, symbolLabelBox } from './shapes.js'
 import { isCovered } from './privateWriting.js'
 import { isValidKey } from './zorder.js'
 import { FRAME_EDGE_HIT_PX, FRAME_TITLE_BAND, FRAME_TITLE_SIZE, NOTE_SHADOWS } from './tokens.js'
+
+/** (Job 528) The radius around an event's point on the line that hits the event (its largest point, 9, and a little). */
+const EVENT_POINT_HIT = 12
+// (job 551) the anchor of an event below the card step, screen px (it is drawn 3.5 px)
+const ANCHOR_HIT_PX = 6
 
 /**
  * @typedef {{id:string, t:string, x:number, y:number, w:number, h:number, r:number, z:string,
@@ -467,6 +487,37 @@ export class SceneModel {
 	#watch = new RBush(16)
 	/** (job 197) connector → its entry in #watch @type {Map<string, IndexEntry>} */
 	#watchEntries = new Map()
+	/**
+	 * (job 577) what the hit test of an event needs of its whole chronology (#chronoEventHit), kept until the
+	 * next change of the model: every method that changes #items or #abs clears it
+	 * @type {Map<string, {today: string, line: object, dense: Set<string>|null}>}
+	 */
+	#chronoHit = new Map()
+	/**
+	 * (Job 620) The stored x and w of the items a local preview moved or sized (moveLocal, setBoxesLocal), until
+	 * their upsert, their removal, load() or the preview taking them back: a chronology reads from them whether it
+	 * was laid with squeezed gaps (chronoFrame.js laidWithGaps), which a drag must not change.
+	 */
+	#storedBox = new Map()
+	/**
+	 * (job 591) the text boxes each dependency's route was made with (#labelKey; none: no entry)
+	 * @type {Map<string, string>}
+	 */
+	#beside = new Map()
+	/**
+	 * (job 591) the views of the project plans asked while routing (planView.js), kept for one load or #recompute
+	 * @type {Map<string, object|null>}
+	 */
+	#planViews = new Map()
+
+	/**
+	 * (Job 615) plan id → its top bar {z, id} by (z, id), or null for a plan
+	 * without bars; dropped by load() and apply(), the only places where z,
+	 * parent and kind change.
+	 *
+	 * @type {Map<string, {z:string, id:string}|null>}
+	 */
+	#topBar = new Map()
 
 	/**
 	 * Bulk load (snapshot or resync): replaces everything (local connector
@@ -475,6 +526,11 @@ export class SceneModel {
 	 * @param {WireItem[]} items wire items, any order
 	 */
 	load(items) {
+		this.#chronoHit.clear()
+		this.#storedBox.clear()
+		this.#beside.clear()
+		this.#planViews.clear()
+		this.#topBar.clear()
 		this.#items.clear()
 		this.#abs.clear()
 		this.#kids.clear()
@@ -546,15 +602,21 @@ export class SceneModel {
 	 * @return {ChangeSummary}
 	 */
 	apply({ upserts = [], removes = [] } = {}) {
+		this.#chronoHit.clear()
+		this.#topBar.clear()
 		const summary = { added: [], removed: [], updated: new Map(), geometry: new Set(), reordered: false }
 		const dirty = new Set()
 		const added = new Set()
 		const touched = new Set()
 		const goneEntries = []
+		// (job 591) the containers a change happens in: a plan's dependencies follow the texts of its bars
+		const plans = new Set()
 		for (const id of removes) {
 			const it = this.#items.get(id)
 			if (!it) continue
+			plans.add(it.parent)
 			this.#items.delete(id)
+			this.#storedBox.delete(id)
 			this.#unlinkKid(it.parent, id)
 			this.#unlinkEnds(id, it)
 			this.#unlinkGroup(it.group, id)
@@ -578,6 +640,7 @@ export class SceneModel {
 			if (!src || typeof src.id !== 'string') continue
 			const it = normalize(src)
 			const old = this.#items.get(it.id)
+			this.#storedBox.delete(it.id)
 			if (!old) {
 				this.#items.set(it.id, it)
 				this.#linkKid(it.parent, it.id)
@@ -595,9 +658,12 @@ export class SceneModel {
 			}
 			if (fields.size === 0) continue
 			this.#items.set(it.id, it)
+			plans.add(old.parent).add(it.parent).add(it.id)
 			if (fields.has('parent')) {
 				this.#unlinkKid(old.parent, it.id)
 				this.#linkKid(it.parent, it.id)
+				// (job 591) a bar that leaves or joins a plan: its dependencies route anew
+				for (const c of this.#links.get(it.id) ?? []) if (this.#items.has(c)) dirty.add(c)
 			}
 			if (fields.has('data') || fields.has('type')) {
 				this.#unlinkEnds(it.id, old)
@@ -618,8 +684,10 @@ export class SceneModel {
 			else if (isRouted(it.t)) dirty.add(it.id)
 			if (fields.has('type') && isRouted(old.t) && !isRouted(it.t)) this.#dropConnState(it.id)
 			if (fields.has('z') || fields.has('type') || (fields.has('parent') && typeInfo(it.t).container)) summary.reordered = true
+			// (job 615) a bar or milestone that joins or leaves a plan or changes its kind moves the plan's milestones
+			if ((fields.has('parent') || fields.has('data')) && (isTlShape(old) || isTlShape(it))) summary.reordered = true
 		}
-		this.#recompute(dirty, added, summary.geometry, touched, goneEntries)
+		this.#recompute(dirty, added, summary.geometry, touched, goneEntries, plans)
 		return summary
 	}
 
@@ -635,6 +703,7 @@ export class SceneModel {
 	 * @return {Set<string>} ids whose absolute box or route changed
 	 */
 	moveLocal(ids, dx, dy) {
+		this.#chronoHit.clear()
 		const geometry = new Set()
 		if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
 			return geometry
@@ -649,8 +718,10 @@ export class SceneModel {
 				if (next.dx === 0 && next.dy === 0) this.#shift.delete(id)
 				else this.#shift.set(id, next)
 			} else {
+				this.#keepStored(id, it)
 				it.x += dx
 				it.y += dy
+				this.#dropStored(id, it)
 			}
 			dirty.add(id)
 		}
@@ -672,14 +743,17 @@ export class SceneModel {
 	 *   plus the connectors attached to them whose route changed
 	 */
 	setBoxesLocal(map) {
+		this.#chronoHit.clear()
 		const geometry = new Set()
 		const dirty = new Set()
 		for (const [id, b] of map ?? []) {
 			const it = this.#items.get(id)
 			if (!it || !b || typeof b !== 'object' || isRouted(it.t)) continue
+			this.#keepStored(id, it)
 			for (const f of NUM_FIELDS) {
 				if (typeof b[f] === 'number' && Number.isFinite(b[f])) it[f] = b[f]
 			}
+			this.#dropStored(id, it)
 			if (Object.prototype.hasOwnProperty.call(b, 'fontSize')) {
 				const fs = b.fontSize
 				const cur = it.style.fontSize
@@ -700,6 +774,32 @@ export class SceneModel {
 	}
 
 	/**
+	 * @param {string} id an item about to change locally
+	 * @param {object} it the item
+	 */
+	#keepStored(id, it) {
+		if (!this.#storedBox.has(id)) this.#storedBox.set(id, { x: it.x, w: it.w })
+	}
+
+	/**
+	 * @param {string} id an item changed locally
+	 * @param {object} it the item: back at its stored x and w, it is no longer kept
+	 */
+	#dropStored(id, it) {
+		const s = this.#storedBox.get(id)
+		if (s && Math.abs(it.x - s.x) < 1e-6 && Math.abs(it.w - s.w) < 1e-6) this.#storedBox.delete(id)
+	}
+
+	/**
+	 * @param {string} id an item
+	 * @return {{x: number, w: number}|null} (job 620) its stored x and w while a local preview holds it elsewhere
+	 *   (moveLocal, setBoxesLocal), null when it lies as stored
+	 */
+	storedBox(id) {
+		return this.#storedBox.get(id) ?? null
+	}
+
+	/**
 	 * Local end overrides of connectors ([S]-internal: retarget preview, free
 	 * ends in a transform preview): an end given here is routed instead of
 	 * the stored one, null removes that end's override. The stored data stays
@@ -709,6 +809,7 @@ export class SceneModel {
 	 * @return {Set<string>} connectors whose route changed
 	 */
 	setEndsLocal(map) {
+		this.#chronoHit.clear()
 		const geometry = new Set()
 		const dirty = new Set()
 		for (const [id, ends] of map ?? []) {
@@ -737,6 +838,7 @@ export class SceneModel {
 	 * @return {Set<string>} connectors whose route changed
 	 */
 	clearLocal(ids = null) {
+		this.#chronoHit.clear()
 		const list = ids === null ? new Set([...this.#shift.keys(), ...this.#localEnds.keys()]) : new Set(ids)
 		const dirty = new Set()
 		for (const id of list) {
@@ -945,11 +1047,15 @@ export class SceneModel {
 	 * 188) 'pad' = (0, 0)–(w, h + 12) of a note pad (model/pad.js, job 263); (job
 	 * 195) 'tree' = a node or a fold dot of a mind map (treeLayoutOf); (job 273)
 	 * 'ink' = the line of a pen stroke (model/ink.js distToStroke).
+	 * (Job 616) A dependency of a project plan (a connector that starts at a
+	 * bar or milestone of it) that is the topmost hit yields to a milestone of that
+	 * plan whose diamond (not the label box below it) the point hits with the
+	 * same tolerance.
 	 *
 	 * @param {number} wx world x
 	 * @param {number} wy world y
 	 * @param {number} [tolWorld] tolerance in world units (4 px / scale for a mouse, 12 px / scale for touch)
-	 * @param {{edgeWorld?:number, accept?:((id:string) => boolean), hollow?:boolean,
+	 * @param {{edgeWorld?:number, accept?:((id:string) => boolean), hollow?:boolean, scale?:number,
 	 *          textRect?:((id:string) => ({x:number, y:number, w:number, h:number}|null)),
 	 *          tabWidth?:((id:string) => (number|null))}} [opts] width of the frame
 	 *   border band in world units (the scene passes FRAME_EDGE_HIT_PX / scale; default
@@ -962,7 +1068,8 @@ export class SceneModel {
 	 *   tolerance on every side (its text zone) hits the shape too; tabWidth (job 252): the
 	 *   width of the tab a frame shows above its top edge (null or ≤ 0: none); then above the
 	 *   frame only that tab, widened by the tolerance (at most the frame's width), hits, not
-	 *   the whole title band
+	 *   the whole title band; scale (job 551): the camera scale, below the card step (chronoZoom.js
+	 *   CARD_STEP) an event of a chronology hits only by its anchor, below the label step not at all
 	 * @return {string|null} item id
 	 */
 	hitTest(wx, wy, tolWorld = 0, opts = {}) {
@@ -972,6 +1079,7 @@ export class SceneModel {
 		const hollow = opts.hollow === true
 		const textRect = hollow && typeof opts.textRect === 'function' ? opts.textRect : null
 		const tabWidth = typeof opts.tabWidth === 'function' ? opts.tabWidth : null
+		const scale = Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : null
 		const pad = tol + edge
 		const cands = this.#tree.search({ minX: wx - pad, minY: wy - pad, maxX: wx + pad, maxY: wy + pad })
 		if (cands.length === 0) {
@@ -982,9 +1090,38 @@ export class SceneModel {
 			// job 275: a covered note (private writing) is never picked: clicks pass through it
 			if (isCovered(this.get(e.id))) continue
 			if (accept !== null && !accept(e.id)) continue
-			if (this.#hitItem(e.id, wx, wy, tol, edge, hollow, textRect, tabWidth)) {
-				return e.id
+			if (this.#hitItem(e.id, wx, wy, tol, edge, hollow, textRect, tabWidth, scale)) {
+				// (job 616) a dependency of a project plan yields to a milestone of that plan hit there too:
+				// the line starts under the diamond at the end of its bar, and a finger's tolerance took it
+				return this.#milestoneUnder(e.id, cands, wx, wy, tol, accept) ?? e.id
 			}
+		}
+		return null
+	}
+
+	/**
+	 * (Job 616) The milestone a dependency yields to at a point.
+	 *
+	 * @param {string} id the topmost hit
+	 * @param {IndexEntry[]} cands the candidates at the point, topmost first
+	 * @param {number} wx world x
+	 * @param {number} wy world y
+	 * @param {number} tol tolerance in world units
+	 * @param {((id:string) => boolean)|null} accept hitTest's option
+	 * @return {string|null} when id is a dependency of a project plan (a connector that starts at a bar or
+	 *   milestone of it): the topmost accepted milestone of that plan whose diamond the point hits (not the label box
+	 *   #hitItem counts too: the dependency runs through it and stays to be hit there); else null
+	 */
+	#milestoneUnder(id, cands, wx, wy, tol, accept) {
+		// a connector's plan is that of the bar or milestone it starts at (planView.js planOf)
+		const plan = this.#items.get(id).t === 'connector' ? planOf(this, id) : null
+		if (plan === null) return null
+		for (const c of cands) {
+			const m = this.#items.get(c.id)
+			if (m.data?.kind !== 'tlMilestone' || m.parent !== plan || (accept && !accept(c.id))) continue
+			const a = this.#abs.get(c.id)
+			const [lx, ly] = toLocal(wx, wy, a.x, a.y, a.w, a.h, a.r)
+			if (hitShape(m.data.kind, lx, ly, a.w, a.h, tol + halfStroke(m))) return c.id
 		}
 		return null
 	}
@@ -1140,10 +1277,49 @@ export class SceneModel {
 		const ib = this.#items.get(b)
 		const za = ia && typeof ia.z === 'string' ? ia.z : ''
 		const zb = ib && typeof ib.z === 'string' ? ib.z : ''
+		// (job 615) a milestone below the top bar of its plan counts directly above that bar
+		const la = this.#liftOf(a, ia, za)
+		const lb = this.#liftOf(b, ib, zb)
+		if (la !== null || lb !== null) {
+			const ka = la ?? { z: za, id: a }
+			const kb = lb ?? { z: zb, id: b }
+			if (ka.z !== kb.z) return ka.z < kb.z ? -1 : 1
+			if (ka.id !== kb.id) return ka.id < kb.id ? -1 : 1
+			// the same slot: the bar itself below the milestones lifted onto it, those by their own (z, id)
+			if ((la !== null) !== (lb !== null)) return la !== null ? 1 : -1
+		}
 		if (za !== zb) {
 			return za < zb ? -1 : 1
 		}
 		return a < b ? -1 : 1
+	}
+
+	/**
+	 * (Job 615) A milestone always draws above the bars of its plan: when it
+	 * lies below the plan's top bar by (z, id), that bar's key is its place.
+	 *
+	 * @param {string} id item id
+	 * @param {object|undefined} it its item
+	 * @param {string} z its own key ('' for none)
+	 * @return {{z:string, id:string}|null} the top bar it is lifted onto, null for no lift
+	 */
+	#liftOf(id, it, z) {
+		if (!it || it.t !== 'shape' || it.data?.kind !== 'tlMilestone' || typeof it.parent !== 'string') return null
+		let top = this.#topBar.get(it.parent)
+		if (top === undefined) {
+			top = null
+			if (isTimeline(this.#items.get(it.parent))) {
+				for (const k of this.#kids.get(it.parent) ?? []) {
+					const c = this.#items.get(k)
+					if (!c || c.t !== 'shape' || c.data?.kind !== 'tlBar') continue
+					const cz = typeof c.z === 'string' ? c.z : ''
+					if (top === null || cz > top.z || (cz === top.z && k > top.id)) top = { z: cz, id: k }
+				}
+			}
+			this.#topBar.set(it.parent, top)
+		}
+		if (top === null) return null
+		return z < top.z || (z === top.z && id < top.id) ? top : null
 	}
 
 	/**
@@ -1354,6 +1530,7 @@ export class SceneModel {
 	/** @param {string} id connector that is gone or no connector any more */
 	#dropConnState(id) {
 		this.#dropWatch(id)
+		this.#beside.delete(id)
 		this.#conn.delete(id)
 		this.#last.delete(id)
 		this.#shift.delete(id)
@@ -1401,8 +1578,10 @@ export class SceneModel {
 	 * @param {Set<string>} geometry collects ids whose box or route changed
 	 * @param {Set<string>} [gone] items removed in this change (their connectors route anew)
 	 * @param {IndexEntry[]} [goneEntries] (job 197) the index entries of the removed items
+	 * @param {Set<string|null>} [plans] (job 591) containers the change happened in (besides the dirty items' own)
 	 */
-	#recompute(dirty, added, geometry, gone = new Set(), goneEntries = []) {
+	#recompute(dirty, added, geometry, gone = new Set(), goneEntries = [], plans = new Set()) {
+		this.#planViews.clear()
 		const all = new Set()
 		for (const id of dirty) {
 			if (all.has(id)) continue
@@ -1451,6 +1630,19 @@ export class SceneModel {
 				if (this.#items.has(w.id)) routed.add(w.id)
 			}
 		}
+		// (job 591) the dependencies of the plans changed in, whose bar's text beside it stands elsewhere now
+		for (const id of all) plans.add(id).add(this.#items.get(id)?.parent ?? null)
+		for (const p of plans) {
+			if (!isTimeline(this.#items.get(p))) continue
+			for (const k of this.#kids.get(p) ?? []) {
+				for (const c of this.#links.get(k) ?? []) {
+					const it = this.#items.get(c)
+					if (!it || routed.has(c)) continue
+					const now = this.#labelKey(this.#besideOf(c, it), this.#conn.get(c)?.geom?.reach)
+					if (now !== (this.#beside.get(c) ?? '')) routed.add(c)
+				}
+			}
+		}
 		for (const id of routed) {
 			const before = this.#conn.get(id) ?? null
 			const route = this.#route(id)
@@ -1491,10 +1683,62 @@ export class SceneModel {
 			ends.push({ box: null, ep, point: null })
 		}
 		const route = fieldValue(it, 'data.route')
-		const geom = routeConnector(ends[0], ends[1], route, route === 'elbow' ? { obstacles: this.obstaclesFor(targets) } : {})
+		// (job 591) a dependency keeps out of the text beside the bar it leaves, (job 619) and of every label of its plan
+		const texts = this.#besideOf(id, it)
+		const geom = routeConnector(ends[0], ends[1], route, route === 'elbow' ? { obstacles: this.obstaclesFor(targets), ...(texts ?? {}) } : {})
+		const key = geom ? this.#labelKey(texts, geom.reach) : ''
+		if (key !== '') this.#beside.set(id, key)
+		else this.#beside.delete(id)
 		if (!geom) return null
 		this.#last.set(id, { start: { x: geom.start.x, y: geom.start.y }, end: { x: geom.end.x, y: geom.end.y } })
 		return { geom, label: labelBox(fieldValue(it, 'data.label'), geom.labelAt) }
+	}
+
+	/**
+	 * (Job 619) What a dependency's route was made with: the texts beside its bars and the labels its reach touches.
+	 *
+	 * @param {{beside: (number[]|null), besideEnd: (number[]|null), labels: number[][]}|null} texts #besideOf
+	 * @param {number[]|undefined} reach the route's reach (connectors.js); without one every label counts
+	 * @return {string} '' for none
+	 */
+	#labelKey(texts, reach) {
+		if (!texts) return ''
+		const near = Array.isArray(reach)
+			? texts.labels.filter((r) => r[0] <= reach[2] && r[2] >= reach[0] && r[1] <= reach[3] && r[3] >= reach[1])
+			: texts.labels
+		return (texts.beside ?? []).join() + '|' + (texts.besideEnd ?? []).join() + '|' + near.map((r) => r.join()).sort().join(';')
+	}
+
+	/**
+	 * (Job 591) The text beside the bar a dependency leaves (planView.js `beside`), (job 619) the text beside
+	 * the bar it enters and every label of its plan.
+	 *
+	 * @param {string} id connector id
+	 * @param {object} it its item (a connector)
+	 * @return {{beside: (number[]|null), besideEnd: (number[]|null), labels: number[][]}|null} the boxes to keep
+	 *   out of; null for any other connector, a route that is no elbow, an end held locally (retarget preview)
+	 *   and a bar shown elsewhere than its box (remote drag preview)
+	 */
+	#besideOf(id, it) {
+		const from = it.data?.start?.item
+		if (it.data?.route !== 'elbow' || this.#localEnds.has(id)) return null
+		const plan = this.#items.get(from)?.parent
+		if (!isTimeline(this.#items.get(plan))) return null
+		const a = this.#abs.get(from)
+		const b = this.#targetBox(from)
+		if (!a || !b || !sameBox(a, b)) return null
+		let views = this.#planViews.get(plan)
+		if (views === undefined) {
+			views = planViews(this, plan)
+			this.#planViews.set(plan, views)
+		}
+		if (!views?.deps?.has(id)) return null
+		// the bar it enters, shown elsewhere than its box: its own text does not count
+		const to = it.data?.end?.item
+		const ea = this.#abs.get(to)
+		const eb = this.#targetBox(to)
+		const there = ea && eb && sameBox(ea, eb)
+		return { beside: views.beside.get(id) ?? null, besideEnd: there ? (views.besideEnd.get(id) ?? null) : null, labels: views.labels.map((l) => l.rect) }
 	}
 
 	/**
@@ -1646,7 +1890,46 @@ export class SceneModel {
 	 *   hits; null: the whole title band
 	 * @return {boolean}
 	 */
-	#hitItem(id, wx, wy, tol, edge, hollow, textRect, tabWidth) {
+	/**
+	 * (Job 528) The hit of an event of a chronology: its card (chronoView.js
+	 * eventGeometry) and a circle of EVENT_POINT_HIT around its point on the
+	 * line. Its box also holds the stem, which on an outer floor reaches over the
+	 * cards of the inner floors: there the click goes on to them.
+	 *
+	 * @param {object} it the event
+	 * @param {number} lx x in its box
+	 * @param {number} ly y in its box
+	 * @param {number} tol tolerance (world)
+	 * @return {boolean|null} null: no chronology around it (the box counts)
+	 */
+	#chronoEventHit(it, lx, ly, tol, scale = null) {
+		const f = typeof it.parent === 'string' ? this.#items.get(it.parent) : null
+		const fa = f ? this.#abs.get(f.id) : null
+		if (!fa || !isChrono(f)) return null
+		// (job 577) the line and its dense spots once per change of the model, not per event under the pointer
+		const today = localToday()
+		let k = this.#chronoHit.get(f.id)
+		if (!k || k.today !== today) {
+			// (job 549) the line with its magnifiers
+			k = { today, line: chronoLine(this, f.id), dense: null }
+			this.#chronoHit.set(f.id, k)
+		}
+		// (job 547) a card in a dense spot is a compact card
+		let dense = false
+		if (eventSize(it.data).kind === 'card') {
+			k.dense ??= denseEvents(this, f.id, today)
+			dense = k.dense.has(it.id)
+		}
+		const { card, point } = eventGeometry(k.line, fa.w, it, today, dense)
+		// (job 551) below the card step the card is hidden: only its anchor on the line (the label: the scene's
+		// chronoLabelAt); in the overview nothing of the event is drawn, nothing hits
+		if (scale !== null && scale < LABEL_STEP) return false
+		if (scale !== null && scale < CARD_STEP) return Math.hypot(lx - point.x, ly - point.y) <= ANCHOR_HIT_PX / scale + tol
+		if (inRect(lx, ly, card, tol)) return true
+		return Math.hypot(lx - point.x, ly - point.y) <= EVENT_POINT_HIT + tol
+	}
+
+	#hitItem(id, wx, wy, tol, edge, hollow, textRect, tabWidth, scale = null) {
 		const it = this.#items.get(id)
 		const mode = typeInfo(it.t).hit
 		if (mode === 'line') {
@@ -1656,6 +1939,11 @@ export class SceneModel {
 		const [lx, ly] = toLocal(wx, wy, a.x, a.y, a.w, a.h, a.r)
 		if (mode === 'shape') {
 			const kind = fieldValue(it, 'data.kind')
+			// (job 528) an event of a chronology: its card and its point, not the stem between them
+			if (kind === 'chEvent') {
+				const ev = this.#chronoEventHit(it, lx, ly, tol, scale)
+				if (ev !== null) return ev
+			}
 			const half = halfStroke(it)
 			// (job 211) the label below a symbol, BPMN event or gateway, filled or not
 			if (inRect(lx, ly, shapeLabelOf(it, a), tol)) return true

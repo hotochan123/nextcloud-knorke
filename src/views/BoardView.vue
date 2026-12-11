@@ -5,13 +5,13 @@
 <template>
 	<div ref="boardEl"
 		class="knorke-board"
-		:class="{ 'knorke-board--guest': mode === 'guest', 'knorke-board--viewonly': uiMode !== 'edit', 'knorke-board--narrow': narrow, 'knorke-board--votebar': showSessionBar, 'knorke-board--sessionlines': showSessionBar && sessionLines, 'knorke-board--comments': commentsOpen && ready, 'knorke-board--presenting': !!slides, 'knorke-board--outline': outlineShown }"
+		:class="{ 'knorke-board--guest': mode === 'guest', 'knorke-board--viewonly': uiMode !== 'edit', 'knorke-board--narrow': narrow, 'knorke-board--votebar': showSessionBar, 'knorke-board--sessionlines': showSessionBar && sessionLines, 'knorke-board--comments': commentsOpen && ready, 'knorke-board--presenting': !!slides, 'knorke-board--outline': outlineShown || timeShown }"
 		@pointerdown.capture="onPointerDown"
 		@keydown.capture="onKeyDown">
 		<div ref="host"
 			class="knorke-canvas"
 			tabindex="0"
-			:inert="outlineShown || null"
+			:inert="outlineShown || timeShown || null"
 			role="application"
 			:aria-label="t('knorke', 'Canvas')" />
 		<div v-if="startTiles" class="knorke-start" data-knorke="start-templates">
@@ -24,6 +24,9 @@
 				@insert-own="insertOwnTemplate"
 				@blank="startBlank" />
 		</div>
+		<p v-if="emptyNote" class="knorke-emptynote" data-knorke-empty="board">
+			{{ t('knorke', 'This board is still empty') }}
+		</p>
 		<CommentBubbles v-if="ready && comments.bubbles && openThreadCount > 0"
 			:places="commentPlaces"
 			:active="threadOpen ? threadOpen.id : null"
@@ -52,6 +55,22 @@
 			:hold="reactNames.hold"
 			@react="(e) => session && session.react(reactNames.id, e)"
 			@close="closeReactionNames" />
+		<ChronoList v-if="chronoListSpot && ready"
+			:key="chronoListSpot.key"
+			:spot="chronoListSpot"
+			@pick="(id) => session && session.chronoPick(id)"
+			@enter="session && session.chronoListPointer(true)"
+			@leave="session && session.chronoListPointer(false)"
+			@close="session && session.closeChronoList()" />
+		<button v-if="chronoBackShown && ready"
+			type="button"
+			class="knorke-chback"
+			data-knorke-action="chrono-back"
+			:style="chronoBackStyle"
+			@click="chronoBackClick">
+			<NcIconSvgWrapper :path="icons.back" :size="20" />
+			<span>{{ t('knorke', 'Back to overview') }}</span>
+		</button>
 		<TagPanels v-if="ready" :view="tagView" @action="tagAction" />
 		<PresentationLayer v-if="slides && ready"
 			:state="slides"
@@ -62,7 +81,7 @@
 			@end="endSlides"
 			@look-around="() => session && session.lookAround()"
 			@insets="(x) => session && session.setSlideInsets(x)" />
-		<ContextMenu v-if="menu && ready && uiMode === 'edit' && !frozen"
+		<ContextMenu v-if="menu && ready && ((uiMode === 'edit' && !frozen) || READ_SPOTS.includes(menu.spot))"
 			:menu="menu"
 			:selection="selection"
 			:host="host"
@@ -114,6 +133,7 @@
 			:presenting="presenting"
 			:summon-active="summonActive"
 			:can-present="hasFrames"
+			:unlock-all="unlockCount"
 			:max-title="limits.maxTitle || 200"
 			:legal="legal"
 			:link-badge="linkBadge"
@@ -137,7 +157,8 @@
 			@summon="moderate((s) => s.summon())"
 			@summon-end="moderate((s) => s.endSummon())"
 			@present="startSlides"
-			@menu-open="readHasFrames"
+			@menu-open="readMenuState"
+			@unlock-all="act(null, (s) => s.unlockAll())"
 			@vote-end="askVoteEnd"
 			@timer-end="timerAction('stop')"
 			@follow="onFollowParticipant"
@@ -157,6 +178,16 @@
 			:narrow="narrow"
 			@jump="outlineJump"
 			@close="() => setView('escape')" />
+		<TimeView v-if="timeShown"
+			:id="timeView.id"
+			:view="timeView.view"
+			:rev="timeRev"
+			:top="outlineTop"
+			:source="timeSource"
+			:set-field="(id, f, v) => session?.setPlanField?.(id, f, v) === true"
+			:rename="(id, v) => session?.planRename?.(id, v) === true"
+			@view="(v) => openTimeView(v, timeView.id, timeView.readOnly)"
+			@close="closeTimeView" />
 		<CheckPanel v-if="checkView && ready"
 			:view="checkView"
 			:narrow="narrow"
@@ -180,6 +211,7 @@
 			:ai="!!(aiView && aiView.available)"
 			:ai-busy="!!((aiView && aiView.working) || (aiDiagram && aiDiagram.working))"
 			@ai="openAiDiagram"
+			@insert="() => openInsert('table')"
 			@tool="pickTool"
 			@options="(tl, o, e) => act(e ?? null, (s) => s.setToolOptions(tl, o))"
 			@shapes="toggleShapes"
@@ -267,10 +299,13 @@
 				@away="focusCanvasHost"
 				@style="(p, v, e) => act(e, (s) => s.setStyle(p, v))"
 				@mindmap="(w, v, e) => act(e, (s) => s.mindmapStyle(w, v))"
-				@timeline="(f, v, e) => f === 'start' ? session?.setTimeline(session.selection[0], f, v) : act(e, (s) => s.setTimeline(s.selection[0], f, v))"
-				@chrono="(f, v, e) => f === 'unit' ? act(e, (s) => s.setChrono(s.selection[0], f, v)) : session?.setChrono(session.selection[0], f, v)"
+				@timeline="onTimeline"
+				@tl-field="(f, v) => session?.setPlanField(session.selection[0], f, v)"
+				@chrono="(f, v, e) => f === 'export' ? openExportList('ch-export', e) : f === 'view' ? openTimeView(v, session?.selection?.[0] ?? null) : f === 'unit' ? act(e, (s) => s.setChrono(s.selection[0], f, v)) : session?.setChrono(session.selection[0], f, v)"
 				@ch-date="(f, v) => session?.setChronoDate(session.selection[0], f, v)"
 				@ch-flip="(e) => act(e, (s) => s.chronoFlip(s.selection[0]))"
+				@ch-edit="(op, a, b, e) => e ? act(e, (s) => s.chronoEdit(s.selection[0], op, a, b)) : session?.chronoEdit(session.selection[0], op, a, b)"
+				@tl-all-rows="(e) => act(e, (s) => s.milestoneAllRows(s.selection[0]))"
 				@kind="(k, e) => act(e, (s) => s.setShapeKind(k))"
 				@swap-direction="(e) => act(e, (s) => s.swapDirection())"
 				@label-side="(side, e) => act(e, (s) => s.setLabelSide(side))"
@@ -295,8 +330,10 @@
 				@group="(e) => groupAct(e, (s) => s.groupSelection())"
 				@ungroup="(e) => groupAct(e, (s) => s.ungroupSelection())"
 				@frame-around="(e) => frameAct(e)"
+				@detach="(e) => act(e, (s) => s.detachBar())"
 				@lock="() => lockAct((s) => s.lockSelection())"
 				@unlock="() => lockAct((s) => s.unlockSelection())"
+				@unlock-frame="() => lockAct((s) => s.unlockFrame(s.selection[0]))"
 				@filter="(k) => lockAct((s) => s.filterSelection(k))"
 				@filter-tag="(id) => lockAct((s) => s.filterSelectionByTag(id))"
 				@select-locked="() => lockAct((s) => s.selectLockedOffer())"
@@ -314,6 +351,13 @@
 			:frames="frameList"
 			:has-selection="selection.count > 0"
 			:apple="apple"
+			:view="zoomView"
+			:edit="uiMode === 'edit'"
+			@open="readView"
+			@grid="viewSwitch((s) => s.toggleGrid())"
+			@grid-snap="viewSwitch((s) => s.toggleGridSnap())"
+			@cursors="viewSwitch((s) => s.toggleCursors())"
+			@wheel="(stage) => act(null, (s) => s.setWheel(stage))"
 			@frames="readFrames"
 			@zoom-to="(id) => act(null, (s) => s.zoomToItem(id))"
 			@zoom-selection="(e) => act(e, (s) => s.zoomToSelection())"
@@ -488,6 +532,18 @@
 			:busy="modBusy"
 			@extend="extendVote"
 			@close="voteEditOpen = false" />
+		<InsertGallery v-if="insertGallery && uiMode === 'edit' && !frozen"
+			:start="insertGallery.start"
+			@pick="pickInsert"
+			@close="closeInsert" />
+		<StartCard v-if="startCard && selBox && uiMode === 'edit' && !frozen"
+			:key="startCard.id"
+			:card="startCard"
+			:at="selBox"
+			:view="startView()"
+			:top="room ? room.T : 0"
+			:apply="applyStartCard"
+			@skip="skipStartCard" />
 		<ShortcutsDialog v-if="shortcuts"
 			:mode="frozen ? 'view' : uiMode"
 			:apple="apple"
@@ -862,6 +918,14 @@
  * and may insert: empty, the template goes in (as from a tile); not empty,
  * the pick is dropped.
  *
+ * Factory job 614 (an empty board says so to those who only view): outside
+ * mode edit (a phone or tablet without a fine pointer, the roles view and
+ * vote) the start tiles never show, so the empty canvas looked like a board
+ * that did not load. There the note [data-knorke-empty=board] "This board is
+ * still empty" stands in the middle of the canvas while the session reports
+ * an empty board (never before its first report, never over a saved state
+ * of the history). Plain text, lets every press through to the canvas.
+ *
  * Factory job 181 (board as a file): the board menu's "Download board" runs
  * session.exportBoardFile. "Insert board file…" (canInsert) calls click()
  * on the hidden file field input[data-knorke-board-file] (no accept
@@ -968,12 +1032,16 @@ import { addRescue, rescueDialog } from '../components/rescue.js'
 import ConnectionBanner from '../components/ConnectionBanner.vue'
 import ContextBar from '../components/ContextBar.vue'
 import ContextMenu from '../components/ContextMenu.vue'
+import { READ_SPOTS } from '../components/contextbar.js'
 import CommentBubbles from '../components/CommentBubbles.vue'
 import CommentThread from '../components/CommentThread.vue'
 import CommentsPanel from '../components/CommentsPanel.vue'
 import NoticeClose from '../components/NoticeClose.vue'
 import PrivacyInfo from '../components/PrivacyInfo.vue'
 import ReactionNames from '../components/ReactionNames.vue'
+import ChronoList from '../components/ChronoList.vue'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import { icons } from '../components/icons.js'
 import ReactionPicker from '../components/ReactionPicker.vue'
 import { accountInfoDue, aiNoticeText, linkOpen, markAccountSeen } from '../components/privacy.js'
 import FollowBanner from '../components/FollowBanner.vue'
@@ -1120,6 +1188,10 @@ const slides = ref(null)
 const slideRect = ref(null)
 /** (Job 272) The board has a frame: "Present frames" (read when the moderation menu opens). */
 const hasFrames = ref(false)
+/** (Job 521) Items "Unlock all" of the moderation menu would unlock (read when a menu of the top bar opens). */
+const unlockCount = ref(0)
+/** (Job 521) The zoom menu's view settings (session.viewSettings, read when it opens and after each switch) or null. */
+const zoomView = ref(null)
 /** (Job 272) This tab asked for full screen when it started presenting. */
 let slidesFullscreen = false
 /** Server time of the display tick (countdowns). */
@@ -1163,12 +1235,20 @@ const sortLabelsEl = ref(null)
 const touchTip = ref(false)
 /** Job 145: the open shortcuts overview ({via: 'key'|'pointer'|'button', touch}) or null. */
 const shortcuts = ref(null)
+/** (job 532) the open gallery "Insert" {start: the key of its first focused tile}, else null */
+const insertGallery = ref(null)
+/** (job 532) the open start card {id, kind, values} (session ui.onStartCard), else null */
+const startCard = shallowRef(null)
 /** Job 145: the zoom controls (focusShortcuts). */
 const zoomControls = ref(null)
 /** Job 172: the session's reaction picker ({id, rect, mine}) or null. */
 const reactPicker = shallowRef(null)
 /** Job 172: the session's names or list of a note's reactions ({kind, id, rect, entries, canReact, hold}) or null. */
 const reactNames = shallowRef(null)
+/** Job 552: the list of a chronology's dense spot (session ui.onChronoList) and "Back to overview" (ui.onChronoBack). */
+const chronoListSpot = shallowRef(null)
+const chronoBackShown = ref(false)
+const chronoBackStyle = ref({})
 /** Job 191: what the session says about the tags (tagsView). */
 const tagView = shallowRef({ tags: [], mayEdit: false, edit: false, filter: [], busy: false, panel: null })
 /** Job 189: what the session says about the comments (commentsView). */
@@ -1194,6 +1274,9 @@ const commentsOpen = ref(false)
 const SearchPanel = partComponent('search')
 /** (Job 271) The shortcuts overview, a lazy part since job 271 (room in the main bundle for the search). */
 const ShortcutsDialog = partComponent('shortcuts')
+// job 532: the gallery "Insert" and the start card of a new project plan or chronology (lazy part insert)
+const InsertGallery = partComponent('insertGallery')
+const StartCard = partComponent('startCard')
 // (job 275) the moderators' dialogs are one lazy part (util/parts.js): each opens once loaded
 const PrivateWritingDialog = partComponent('privateDialog')
 // job 287: the board history (lazy part moderate)
@@ -1216,6 +1299,14 @@ const outlineRev = ref(0)
 /** (Job 274, round 1) board px where the outline's page starts (measureOutlineTop); null: its CSS default */
 const outlineTop = ref(null)
 const outlineShown = computed(() => view.value === 'outline' && ready.value)
+/**
+ * (Job 534) The view of a plan or chronology (components/TimeView.vue, a lazy part): {view, id} or null; it
+ * covers the board like the outline, only this tab's choice; timeRev grows with every change of the model.
+ */
+const TimeView = partComponent('timeView')
+const timeView = ref(null)
+const timeRev = ref(0)
+const timeShown = computed(() => timeView.value !== null && ready.value)
 /** (Job 274) the item an outline jump framed (the next press on the canvas takes the frame away) */
 let outlineHit = null
 const commentsTab = ref('open')
@@ -1418,6 +1509,8 @@ watch(canInsert, (may) => {
  * creating tool's click in the middle never lands on a tile.
  */
 const startTiles = computed(() => canInsert.value && boardEmpty.value === true && !startPick.value && !startDone.value && (tool.value === 'select' || tool.value === 'hand'))
+/** Job 614: the note of an empty board for those who only view (mode view or vote); edit has the start tiles. */
+const emptyNote = computed(() => ready.value && boardEmpty.value === true && uiMode.value !== 'edit' && !props.historyState)
 // job 232: the template of "New board", once the session may insert and has said whether the board is empty
 watch([canInsert, boardEmpty], ([may, empty]) => {
 	const p = startPick.value
@@ -1843,13 +1936,28 @@ onMounted(async () => {
 			onSortLabels: (x) => { sortLabels.value = Array.isArray(x) && x.length > 0 ? x : null },
 			onTouchTip: (x) => { touchTip.value = x === true },
 			onReactionPicker: (x) => { reactPicker.value = x && typeof x.id === 'string' ? x : null },
+			onChronoList: (x) => { chronoListSpot.value = x && typeof x.key === 'string' && Array.isArray(x.entries) ? x : null },
+			onChronoBack: (x) => {
+				chronoBackShown.value = x === true
+				if (x === true) {
+					// the top right corner of the part the bars leave free
+					const v = viewInsets() || {}
+					chronoBackStyle.value = { top: ((v.top || 0) + 12) + 'px', right: ((v.right || 0) + 12) + 'px' }
+				}
+			},
 			onReactionNames: (x) => { reactNames.value = x && typeof x.id === 'string' && Array.isArray(x.entries) ? x : null },
 			onShortcuts: () => openShortcuts('key'),
+			// job 532: the key Z opens the gallery at the project plan; the start card of a new plan or chronology
+			onInsert: (at) => openInsert(typeof at === 'string' ? at : 'table'),
+			// job 534: below 600 px a tap on a chronology opens its vertical view
+			onTimeView: (x) => openTimeView(x?.view, x?.id, x?.readOnly === true),
+			onStartCard: (x) => { startCard.value = x && typeof x.id === 'string' ? x : null },
 			// job 271: Ctrl/⌘+F, and the model changed (the search counts again)
 			onSearch: () => openSearch(),
 			onItems: () => {
 				if (searchOpen.value) searchRev.value++
 				if (outlineShown.value) outlineRev.value++
+				if (timeView.value !== null) timeRev.value++
 			},
 			onEmpty: (x) => { boardEmpty.value = x === true },
 			onDiagram: (x) => { boardDiagram.value = x === true },
@@ -1926,6 +2034,55 @@ function reload() {
  * @param {Event|null} e activation event (null: decide by the last pointerdown)
  * @param {(s: BoardSession) => void} fn command
  */
+/**
+ * (Job 526) The context bar's "Timeline": the start (stays in its field), a unit, "Bar" (a bar at the spot
+ * of the key B), "Milestone" (its mode) and "Export" (the plan's export list at the button).
+ *
+ * @param {string} f start, unit, bar, milestone, table, export or (job 561) grid
+ * @param {string|null} v the start or unit
+ * @param {Event} e the event
+ */
+function onTimeline(f, v, e) {
+	const s = session.value
+	const id = s?.selection?.[0] ?? null
+	if (!s || id === null) {
+		return
+	}
+	if (f === 'start') {
+		s.setTimeline(id, f, v)
+	} else if (f === 'unit') {
+		act(e, (x) => x.setTimeline(id, f, v))
+	} else if (f === 'bar') {
+		s.timelineKeyAdd(id, 'tlBar', null)
+	} else if (f === 'milestone') {
+		act(e, (x) => x.timelineMilestoneMode(id))
+	} else if (f === 'grid') {
+		// job 561: a plan of the old grid moves to the new one
+		act(e, (x) => x.regridTimeline(id))
+	} else if (f === 'table') {
+		openTimeView('table', id)
+	} else if (f === 'export') {
+		openExportList('tl-export', e)
+	}
+}
+
+/**
+ * "Export" of the context bar of the one selected project plan (job 526) or chronology (job 590): its export
+ * list opens at the button.
+ *
+ * @param {string} kind tl-export or ch-export
+ * @param {Event} e the event of the button
+ */
+function openExportList(kind, e) {
+	const s = session.value
+	const id = s?.selection?.[0] ?? null
+	const r = e?.currentTarget?.getBoundingClientRect?.()
+	const b = host.value?.getBoundingClientRect?.()
+	if (s && id !== null && r && b) {
+		s.openSpotMenu({ id, kind, key: id, at: [r.left - b.left, r.bottom - b.top] })
+	}
+}
+
 function act(e, fn) {
 	const s = session.value
 	if (!s) {
@@ -2048,6 +2205,14 @@ function closeReactionPicker() {
 	s.focusCanvas()
 }
 
+/** Job 552: "Back to overview": the camera of before; the canvas takes the focus again. */
+function chronoBackClick() {
+	const s = session.value
+	if (!s) return
+	s.chronoBackNow()
+	s.focusCanvas()
+}
+
 /** Job 172: the names or the list closed themselves (Esc, a click beside them). */
 function closeReactionNames() {
 	const s = session.value
@@ -2090,6 +2255,68 @@ async function openShortcuts(via) {
 	if (await loadPart('shortcuts') && shortcuts.value === null) {
 		shortcuts.value = { via, touch: hasTouchScreen() }
 	}
+}
+
+/**
+ * (Job 532) Opens the gallery "Insert" (the toolbar's button, the key Z) with the focus on the tile start;
+ * a lazy part: it opens once loaded, unless it opened meanwhile. Only where the board may be edited.
+ *
+ * @param {string} start a gallery key
+ */
+async function openInsert(start) {
+	if (insertGallery.value !== null || uiMode.value !== 'edit' || frozen.value) return
+	if (await loadPart('insertGallery') && insertGallery.value === null) {
+		// the start card's part too, so it opens without waiting after a pick
+		loadPart('startCard')
+		insertGallery.value = { start }
+	}
+}
+
+/**
+ * (Job 532) A tile of the gallery: it closes and the session inserts the diagram in the middle of the view.
+ *
+ * @param {string} key a gallery key
+ */
+async function pickInsert(key) {
+	insertGallery.value = null
+	await loadPart('startCard')
+	const id = session.value?.insertDiagram(key) ?? null
+	if (id === null || (key !== 'plan' && key !== 'chrono')) nextTick(() => { if (!startCard.value && !editingNow()) focusCanvasHost() })
+}
+
+/** @return {boolean} a text editor of the scene is open (a new table's cell, a mind map's root) */
+function editingNow() {
+	return !!boardEl.value?.querySelector?.('textarea:focus, [contenteditable="true"]:focus')
+}
+
+/** (Job 532) The gallery closed without a pick: the focus back to the canvas. */
+function closeInsert() {
+	insertGallery.value = null
+	nextTick(() => focusCanvasHost())
+}
+
+/** @return {{w: number, h: number}} (job 532) the board's size for the start card */
+function startView() {
+	const el = boardEl.value
+	return room.value ? { w: room.value.W, h: room.value.H } : { w: el?.clientWidth ?? 1024, h: el?.clientHeight ?? 768 }
+}
+
+/**
+ * (Job 532) "Finish" of the start card (BoardSession.applyStartCard); the canvas gets the focus when it closed.
+ *
+ * @param {object} v the typed and picked values
+ * @return {object} the session's answer
+ */
+function applyStartCard(v) {
+	const r = session.value?.applyStartCard(v) ?? { error: 'closed' }
+	if (r.ok) nextTick(() => focusCanvasHost())
+	return r
+}
+
+/** (Job 532) "Skip" or Esc on the start card. */
+function skipStartCard() {
+	session.value?.closeStartCard()
+	nextTick(() => focusCanvasHost())
 }
 
 /** The overview closed (Esc, ×, ?, a click beside it): the focus to the canvas, after a keyboard activation of the button back to it. */
@@ -2444,10 +2671,11 @@ function savePdf(page) {
  * opens once its lazy part is loaded. Failing (the toast part-load-failed),
  * nothing opens and the canvas gets the focus.
  *
- * @param {{scope: string, page: string}|null} x what to save and the page to start with
+ * @param {{scope: (string|string[]), page: string}|null} x what to save ((job 588) or the items named: the plan or
+ *   chronology of the menu of views) and the page to start with
  */
 async function openPdfDialog(x) {
-	if (!x || (x.scope !== 'board' && x.scope !== 'selection')) {
+	if (!x || (x.scope !== 'board' && x.scope !== 'selection' && !Array.isArray(x.scope))) {
 		pdfExport.value = null
 		return
 	}
@@ -2683,6 +2911,7 @@ async function setView(event) {
 		return
 	}
 	if (next === 'outline') {
+		timeView.value = null
 		if (!(await loadPart('outline')) || nextView(view.value, event) !== 'outline') {
 			return
 		}
@@ -2696,6 +2925,49 @@ async function setView(event) {
 	if (event === 'escape' || event === 'board' || event === 'toggle') {
 		nextTick(focusCanvasHost)
 	}
+}
+
+/**
+ * (Job 534) Shows the view of a plan or chronology (its part loads first; a
+ * failed load keeps the board): the outline and the search close.
+ *
+ * @param {string} v 'table', 'lanes' or 'vertical'
+ * @param {string|null} id the plan or chronology
+ * @param {boolean} [readOnly] (job 588) opened from the menu of views or by a tap on a phone: the table takes no typing
+ * @return {Promise<void>}
+ */
+async function openTimeView(v, id, readOnly = false) {
+	if (typeof id !== 'string' || !['table', 'lanes', 'vertical'].includes(v)) {
+		return
+	}
+	if (!(await loadPart('timeView'))) {
+		return
+	}
+	if (searchOpen.value) {
+		closeSearch()
+	}
+	if (view.value === 'outline') {
+		view.value = 'board'
+	}
+	timeView.value = { view: v, id, readOnly }
+}
+
+/**
+ * @param {string} id the plan or chronology shown
+ * @return {object|null} (job 588) what the view reads (BoardSession.timeViewSource), never editable when it opened read-only
+ */
+function timeSource(id) {
+	const x = session.value?.timeViewSource?.(id) ?? null
+	return x && timeView.value?.readOnly === true ? { ...x, editable: false } : x
+}
+
+/** (Job 534) Back on the board: the canvas takes the focus. */
+function closeTimeView() {
+	if (timeView.value === null) {
+		return
+	}
+	timeView.value = null
+	nextTick(focusCanvasHost)
 }
 
 /** @return {object|null} (job 274) what the outline reads (BoardSession.outlineSource) */
@@ -3504,6 +3776,32 @@ async function extendVote(minutes) {
 /** (Job 272) The moderation menu opens: does the board have a frame? */
 function readHasFrames() {
 	hasFrames.value = (session.value?.frames() ?? []).length > 0
+}
+
+/** (Job 521) A menu of the top bar opens: whether frames exist, and what "Unlock all" would unlock. */
+function readMenuState() {
+	readHasFrames()
+	unlockCount.value = session.value?.unlockAllIds?.().length ?? 0
+}
+
+/** (Job 521) The zoom menu opens: the view settings of this browser as they are now. */
+function readView() {
+	zoomView.value = session.value?.viewSettings?.() ?? null
+}
+
+/**
+ * (Job 521) A switch of the zoom menu's view group: runs it and reads the
+ * settings again (the menu stays open, its check marks follow).
+ *
+ * @param {(s: object) => unknown} fn the session call
+ */
+function viewSwitch(fn) {
+	const s = session.value
+	if (!s) {
+		return
+	}
+	fn(s)
+	readView()
 }
 
 /**

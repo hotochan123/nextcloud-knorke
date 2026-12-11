@@ -43,6 +43,7 @@
 import { isLocked } from './locks.js'
 import { canBeChildOf, isGroupable, typeInfo } from './registry.js'
 import { DEPTH_MAX, depthOf, frameMayLieIn, heightOf, holds } from './nesting.js'
+import { ownerOf } from './objectItems.js'
 
 /**
  * @param {object} model SceneModel
@@ -302,7 +303,10 @@ export const FRAME_AROUND_MARGIN = 40
 
 /**
  * (Job 278) What "Frame around" would do with a selection:
- * - ids: expandGroups(ids), only items the model knows (whole groups)
+ * - (job 544) a bar, milestone, event or period in its project plan or
+ *   chronology counts as that whole object (model/objectItems.js ownerOf),
+ *   as a group member stands for its group
+ * - ids:expandGroups(ids), only items the model knows (whole groups)
  * - frames: the selected frames among them
  * - movers: the items that get the new frame as their parent: every item of
  *   ids that may be a frame's child and does not lie in a selected frame
@@ -325,7 +329,8 @@ export const FRAME_AROUND_MARGIN = 40
  *   parent: (string|null), blocked: (null|'locked'|'parent'|'depth')}}
  */
 export function frameAroundPlan(model, ids) {
-	const known = model ? expandGroups(model, ids).filter((id) => model.has(id)) : []
+	const own = model ? (ids ?? []).map((id) => ownerOf(model, id) ?? id) : []
+	const known = model ? expandGroups(model, own).filter((id) => model.has(id)) : []
 	const frames = known.filter((id) => typeInfo(model.get(id).t).container)
 	const inFrame = new Set(frames)
 	// (job 290) below a selected frame at any depth: it stays with that frame

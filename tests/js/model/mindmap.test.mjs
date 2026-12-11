@@ -826,3 +826,29 @@ describe('mindmap palette', () => {
 		}
 	})
 })
+
+test('job 520 round 3: spotPlace touching the node, clearly nearer it than any other node, off the points to avoid and fold dots; null without such a place', async () => {
+	const { spotPlace } = await import('../../../src/model/mindmap.js')
+	const node = (key, x, y, o = {}) => ({ key, x, y, w: 80, h: 30, parent: 'p', side: 1, ...o })
+	const p = node('p', -200, 0, { parent: null, side: 0 })
+	const a = node('a', 0, -40)
+	const b = node('b', 0, 0)
+	const c = node('c', 0, 40)
+	const map = (...ns) => ({ layout: 'right', nodes: ns, byKey: new Map(ns.map((n) => [n.key, n])) })
+	const l = map(p, a, b, c)
+	assert.deepEqual(spotPlace(l, 'b', 12, 0), { x: 92, y: 15 }, 'beside the outer edge at its middle')
+	assert.deepEqual(spotPlace(l, 'b', 12, 0, [{ x: 92, y: 15 }]), { x: -12, y: 15 }, 'a "+" there: beside the inner edge')
+	// the inner side holds a "+" too; above and below lie the siblings: none
+	assert.equal(spotPlace(l, 'b', 12, 0, [{ x: 92, y: 15 }, { x: -12, y: 15 }]), null)
+	// (round 3) a place nearer another node than its own is never taken: a 20 above, "above" 8 from a, 12 from b
+	const a2 = node('a', 0, -50)
+	assert.equal(spotPlace(map(p, a2, b, c), 'b', 12, 0, [{ x: 92, y: 15 }, { x: -12, y: 15 }]), null)
+	// a node far above: "above" is clearly b's
+	const a3 = node('a', 0, -80)
+	assert.deepEqual(spotPlace(map(p, a3, b, c), 'b', 12, 0, [{ x: 92, y: 15 }, { x: -12, y: 15 }]), { x: 40, y: -12 })
+	// a fold dot: the circle keeps off it
+	const e = node('b', 0, 0, { dot: { x: 88, y: 15 } })
+	assert.deepEqual(spotPlace(map(p, a, e, c), 'b', 12, 0), { x: -12, y: 15 }, 'not over its own dot')
+	assert.equal(spotPlace(l, 'nope', 12, 0), null)
+})
+

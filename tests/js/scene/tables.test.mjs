@@ -158,7 +158,8 @@ describe('job 173 AK5: handles table-col and table-row', () => {
 	test('one selected, unlocked table in mode edit: table-col right, table-row below; never the connector "+"', () => {
 		setup()
 		selectTable()
-		assert.deepEqual(handleNames().sort(), ['table-col', 'table-row'])
+		// job 520: plus the "⋮" of each row and column
+		assert.deepEqual(handleNames().sort(), [...C.map((c) => 'spot-col:' + c), ...R.map((r) => 'spot-row:' + r), 'table-col', 'table-row'].sort())
 		const [col] = h.scene.handles().filter((x) => x.name === 'table-col')
 		const [row] = h.scene.handles().filter((x) => x.name === 'table-row')
 		assert.ok(col.x > 580 && Math.abs(col.y - 154) < 0.01, 'right middle, outside the box')
@@ -184,7 +185,7 @@ describe('job 173 AK5: handles table-col and table-row', () => {
 		assert.deepEqual(handleNames(), [], 'another tool')
 		h.scene.setTool('select')
 		h.frame()
-		assert.equal(handleNames().length, 2)
+		assert.equal(handleNames().length, 8, 'job 520: the two "+" and six "⋮"')
 		setStubLod(2)
 		h.scene.setCamera({ x: 0, y: 0, scale: 0.05 })
 		h.frame()
@@ -769,5 +770,187 @@ describe('job 185 AK2: ↑/↓ from the first and last line of a cell\'s text (t
 			delete FakeElement.prototype.getClientRects
 			delete window.getComputedStyle
 		}
+	})
+})
+
+describe('job 520 AK2/AK3: the "⋮" of rows and columns', () => {
+	test('places: a row\'s left outside at its middle, a column\'s above at its middle', () => {
+		setup()
+		selectTable()
+		const at = (n) => h.scene.handles().find((x) => x.name === n)
+		for (let i = 0; i < 3; i++) {
+			const r = at('spot-row:' + R[i])
+			assert.ok(r.x < 100 - 20, 'left of the table')
+			assert.ok(Math.abs(r.y - (100 + 36 * i + 18)) < 0.01, 'middle of row ' + i)
+			const c = at('spot-col:' + C[i])
+			assert.ok(Math.abs(c.x - (100 + 160 * i + 80)) < 0.01, 'middle of column ' + i)
+			assert.ok(c.y < 100 - 20, 'above the table')
+		}
+	})
+
+	test('a click with the mouse and a tap with the pen send ONE spotMenu each; no transform, the selection stays', () => {
+		setup()
+		selectTable()
+		const r = h.scene.handles().find((x) => x.name === 'spot-row:' + R[1])
+		h.pointer('pointerdown', r.x, r.y)
+		h.pointer('pointerup', r.x, r.y)
+		const c = h.scene.handles().find((x) => x.name === 'spot-col:' + C[2])
+		h.pointer('pointerdown', c.x, c.y, { pointerType: 'pen', pointerId: 2 })
+		h.pointer('pointerup', c.x, c.y, { pointerType: 'pen', pointerId: 2 })
+		assert.deepEqual(h.intents('spotMenu'), [
+			{ type: 'spotMenu', id: T, kind: 'row', key: R[1], at: [r.x, r.y] },
+			{ type: 'spotMenu', id: T, kind: 'col', key: C[2], at: [c.x, c.y] },
+		])
+		assert.deepEqual(h.scene.getSelection(), [T])
+		assert.equal(h.intents('transform').length + h.intents('move').length, 0)
+	})
+
+	test('a drag from a "⋮" sends no spotMenu', () => {
+		setup()
+		selectTable()
+		const r = h.scene.handles().find((x) => x.name === 'spot-row:' + R[0])
+		h.pointer('pointerdown', r.x, r.y)
+		h.pointer('pointermove', r.x + 40, r.y + 40)
+		h.pointer('pointerup', r.x + 40, r.y + 40)
+		assert.deepEqual(h.intents('spotMenu'), [])
+		assert.deepEqual(h.scene.getSelection(), [T])
+	})
+
+	test('none locked, at a zoom where a row is narrower than 28 px, nor in mode view', () => {
+		setup([tableItem({ lock: { by: 'x', name: 'X' } })])
+		h.scene.setSelection([T])
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), [], 'locked')
+		h.restore()
+		setup()
+		selectTable()
+		h.scene.setCamera({ x: 0, y: 0, scale: 0.7 })
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-row:')), [], 'rows 36 · 0.7 < 28: no row "⋮"')
+		assert.equal(handleNames().filter((n) => n.startsWith('spot-col:')).length, 3, 'columns 160 · 0.7: still there')
+		h.restore()
+		setup([tableItem()], { scene: { mode: 'view' } })
+		h.scene.setSelection([T])
+		h.frame()
+		assert.deepEqual(handleNames().filter((n) => n.startsWith('spot-')), [], 'mode view')
+	})
+})
+
+describe('job 522 AK2/AK4: drag a "⋮" to move a row or a column; Enter in a cell', () => {
+	const R4 = 'r00000004'
+	const spot = (n) => h.scene.handles().find((x) => x.name === n)
+	const key = (k, props = {}) => dispatch(editor(), 'keydown', { key: k, isComposing: false, ...props })
+	const at = () => editor()?.getAttribute('data-knorke-cell') ?? null
+
+	test('a row\'s "⋮" dragged down (mouse) shows ghost and bar and sends ONE tableMove at the release; the selection stays', () => {
+		setup()
+		selectTable()
+		const r = spot('spot-row:' + R[0])
+		h.pointer('pointerdown', r.x, r.y)
+		h.pointer('pointermove', r.x, r.y + 20)
+		h.pointer('pointermove', r.x, 100 + 36 * 2 + 10)
+		const prev = callsOf('setNodeDragPreview').at(-1)[0]
+		assert.ok(prev.ghost && prev.target, 'ghost and bar')
+		assert.equal(prev.ghost.w, 480, 'the ghost spans the table')
+		assert.equal(h.scene.stats().headDrag.to, 2)
+		h.pointer('pointerup', r.x, 100 + 36 * 2 + 10)
+		assert.deepEqual(h.intents('tableMove'), [{ type: 'tableMove', id: T, axis: 'row', key: R[0], to: 2 }])
+		assert.deepEqual(h.intents('spotMenu'), [])
+		assert.deepEqual(callsOf('setNodeDragPreview').at(-1), [null])
+		assert.deepEqual(h.scene.getSelection(), [T])
+		assert.equal(h.intents('transform').length + h.intents('move').length, 0)
+	})
+
+	test('a column\'s "⋮" dragged left with the pen sends tableMove (col); back to its own place nothing', () => {
+		setup()
+		selectTable()
+		const c = spot('spot-col:' + C[2])
+		const pen = { pointerType: 'pen', pointerId: 2 }
+		h.pointer('pointerdown', c.x, c.y, pen)
+		h.pointer('pointermove', 120, c.y, pen)
+		h.pointer('pointerup', 120, c.y, pen)
+		assert.deepEqual(h.intents('tableMove'), [{ type: 'tableMove', id: T, axis: 'col', key: C[2], to: 0 }])
+		const c2 = spot('spot-col:' + C[1])
+		h.pointer('pointerdown', c2.x, c2.y)
+		h.pointer('pointermove', c2.x + 30, c2.y)
+		h.pointer('pointerup', c2.x + 30, c2.y)
+		assert.equal(h.intents('tableMove').length, 1, 'the same column: no intent')
+	})
+
+	test('a pen trembling within the tap slop opens the menu, never a move; Esc and pointercancel end a drag without one', () => {
+		setup()
+		selectTable()
+		const r = spot('spot-row:' + R[1])
+		const pen = { pointerType: 'pen', pointerId: 3 }
+		h.pointer('pointerdown', r.x, r.y, pen)
+		h.pointer('pointermove', r.x + 2, r.y + 2, pen)
+		h.pointer('pointerup', r.x + 2, r.y + 2, pen)
+		assert.equal(h.intents('spotMenu').length, 1, '2 px: a tap')
+		assert.equal(h.intents('tableMove').length, 0)
+		h.pointer('pointerdown', r.x, r.y)
+		h.pointer('pointermove', r.x, r.y + 60)
+		dispatch(h.container, 'keydown', { key: 'Escape' })
+		h.pointer('pointerup', r.x, r.y + 60)
+		h.pointer('pointerdown', r.x, r.y, pen)
+		h.pointer('pointermove', r.x, r.y + 60, pen)
+		h.pointer('pointercancel', r.x, r.y + 60, pen)
+		assert.equal(h.intents('tableMove').length, 0)
+		assert.deepEqual(callsOf('setNodeDragPreview').at(-1), [null])
+	})
+
+	test('the table removed by someone else during the drag: no intent, no throw', () => {
+		setup()
+		selectTable()
+		const r = spot('spot-row:' + R[0])
+		h.pointer('pointerdown', r.x, r.y)
+		h.pointer('pointermove', r.x, r.y + 60)
+		h.model.apply({ removes: [T] })
+		h.scene.update({ added: [], removed: [T], updated: new Map(), geometry: new Set(), reordered: false })
+		h.pointer('pointerup', r.x, r.y + 60)
+		assert.equal(h.intents('tableMove').length, 0)
+	})
+
+	test('Enter in a cell: the final text, then the cell below; Shift+Enter is the browser\'s (a line break)', () => {
+		setup()
+		h.scene.setSelection([T])
+		h.scene.openTextEditor(T, { cell: cell(1, 0) })
+		editor().value = 'x'
+		dispatch(editor(), 'input')
+		let e = key('Enter')
+		assert.equal(e.defaultPrevented, true)
+		assert.deepEqual(h.intents('text').filter((i) => i.final).map((i) => [i.cell, i.value]), [[cell(1, 0), 'x']])
+		assert.equal(at(), cell(1, 1), 'the cell below, same column')
+		e = key('Enter', { shiftKey: true })
+		assert.equal(e.defaultPrevented, false, 'Shift+Enter breaks the line')
+		assert.equal(at(), cell(1, 1))
+		h.scene.setEditorNotice(T, 'Not saved.', cell(1, 1))
+		e = key('Enter')
+		assert.equal(e.defaultPrevented, false, 'under a notice: a line break as before')
+		assert.equal(at(), cell(1, 1))
+		assert.equal(h.intents('tableAppend').length, 0)
+	})
+
+	test('Enter in the last row: tableAppend (row, open, the same column); its cell opens; no row (50 rows): closed, canvas focus', () => {
+		setup([tableItem()], {
+			on: {
+				onIntent: (i) => {
+					if (i.type !== 'tableAppend' || h.model.get(T).data.rows[R4]) return
+					const it = h.model.get(T)
+					h.model.apply({ upserts: [{ ...it, h: 144, data: { ...it.data, rows: { ...it.data.rows, [R4]: { o: 'i3' } } } }] })
+					h.scene.update({ added: [], removed: [], updated: new Map([[T, new Set(['data', 'h'])]]), geometry: new Set([T]), reordered: false })
+					h.scene.openTextEditor(T, { cell: i.col + '.' + R4 })
+				},
+			},
+		})
+		h.scene.setSelection([T])
+		h.scene.openTextEditor(T, { cell: cell(1, 2) })
+		key('Enter')
+		assert.deepEqual(h.intents('tableAppend'), [{ type: 'tableAppend', id: T, axis: 'row', open: true, col: C[1] }])
+		assert.equal(at(), C[1] + '.' + R4, 'the new row\'s cell in the same column')
+		h.scene.openTextEditor(T, { cell: C[2] + '.' + R4 })
+		key('Enter')
+		assert.equal(h.intents('tableAppend').length, 2, 'asked again, the session adds none')
+		assert.equal(editor(), null)
+		assert.equal(h.dom.doc.activeElement, h.container, 'focus on the canvas')
 	})
 })

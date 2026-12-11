@@ -44,6 +44,13 @@
  *   their (rotated) box once it is decoded and the box is at least
  *   COARSE_PICTURE_MIN_PX wide and high on screen, else their bounding box
  *   in PLACEHOLDER_FILL
+ * - (job 568) with the plan views (the renderer's planViews): a chronology
+ *   paints its overview after its frame, the line (at least LINE_MIN screen
+ *   px), the periods on it as bands and the brackets as 1-px strokes, and the
+ *   density strip of chronoZoom.js overviewLayout; its events and periods
+ *   paint nothing of their own (no empty boxes, round 6b step 9). A project
+ *   plan paints its rows as strips in their palette tone after its frame and
+ *   its bars and milestones as boxes in their strong tone (at least 1 px)
  * No node.cache(), no bitmaps (iOS canvas memory). Hit testing and selection
  * stay with the model (SceneManager, InputController), with one addition
  * (R14-13, rule (d)): paintCoarse records the rectangle of every title it
@@ -55,18 +62,24 @@
  * around LOD_COARSE_SCALE); planCoarse() and paintCoarse() are pure (model
  * and a 2D context in, canvas calls out) and unit tested in Node.
  */
+import { isChShape, lineEnd, padOf } from '../../model/chrono.js'
+import { halfBand, lineAt } from '../../model/chronoZoom.js'
 import { capSize } from '../../model/connectors.js'
+import { isTimeline, laneBands } from '../../model/lanes.js'
+import { rowColor } from '../../model/planView.js'
+import { isTlShape } from '../../model/timeline.js'
 import { MARKER_OPACITY, pointsOf, tracePath } from '../../model/ink.js'
 import { rotatedBBox } from '../../model/geometry.js'
 import { fieldValue, typeInfo } from '../../model/registry.js'
 import {
 	FONT_FAMILY, FRAME_TITLE_COLOR, LOD2_ENTER, LOD2_LEAVE, LOD_TEXT_SCALE, MM_COARSE, PLACEHOLDER_FILL, PLACEHOLDER_STROKE,
-	TAG_FADE_OPACITY, TEXT_BAR_COLOR, frameStroke, shownColor, shownLine,
+	CH_LINE, TAG_FADE_OPACITY, TEXT_BAR_COLOR, frameStroke, shownColor, shownLine,
 } from '../../model/tokens.js'
 import { isImageKind, shownBorder } from '../../model/shapes.js'
 import { imageFor, pictureOf } from '../imageCache.js'
 import { SHAPE_BASE, str } from './common.js'
 import { drawCap } from './connector.js'
+import { CH_LINE_W } from './frame.js'
 import { branchesOf } from './mindmap.js'
 import { addLines, addOutline, withAlpha } from './shape.js'
 
@@ -211,6 +224,9 @@ export function coarseOrder(model) {
  * @param {{ids:string[], rank:Map<string, number>}} order coarseOrder of the model
  * @param {((id:string) => boolean)|null} [fade] (job 191) ids the tag filter fades (a #rrggbb colour gets TAG_FADE_OPACITY)
  * @param {number} [scale] (job 202) camera scale of the painting; 0 paints every shape and mind map as a box
+ * @param {((id:string) => object|null)|null} [views] (job 568) the views of a project plan or chronology
+ *   (planView.js planViews, cached by the caller); with them and a scale a chronology paints its overview and a
+ *   plan its rows (frame entry: chrono, rows), their children no box of their own
  * @return {{frames:Array<{id:string, x:number, y:number, w:number, h:number, fill:string, title:string}>,
  *           groups:Map<string, number[]>, shapes:Map<string, object[]>, colors:string[],
  *           lines:Map<string, {color:string, px:number, list:object[]}>, caps:object[], painted:string[],
@@ -221,7 +237,7 @@ export function coarseOrder(model) {
  *   {branches, dx, dy}); the caps; the painted ids in paint order; (job 203) the own shapes in order;
  *   null when an id has no rank (the order is stale: renew it and plan again)
  */
-export function planCoarse(model, hits, skip, order, fade = null, scale = 0) {
+export function planCoarse(model, hits, skip, order, fade = null, scale = 0, views = null) {
 	const ranks = new Uint32Array(hits.length)
 	let k = 0
 	for (const e of hits) {
@@ -233,10 +249,27 @@ export function planCoarse(model, hits, skip, order, fade = null, scale = 0) {
 	const sorted = ranks.subarray(0, k).sort()
 	const plan = { frames: [], groups: new Map(), shapes: new Map(), colors: [], lines: new Map(), caps: [], painted: [], images: [] }
 	const s = Number.isFinite(scale) && scale > 0 ? scale : 0
+	// (job 568) the plans and chronologies by id: their views (null: none)
+	const held = new Map()
+	const holder = (pid) => {
+		if (typeof views !== 'function' || s === 0 || typeof pid !== 'string') return null
+		if (!held.has(pid)) held.set(pid, holderOf(model, pid, views))
+		return held.get(pid)
+	}
 	for (let i = 0; i < k; i++) {
 		const id = order.ids[sorted[i]]
 		const it = model.get(id)
 		if (!it) continue
+		// (job 568) a chronology's events and periods: its overview only; a plan's bars and milestones: strong boxes
+		const h = it.t === 'shape' ? holder(it.parent) : null
+		if (h?.kind === 'chrono' && isChShape(it)) continue
+		if (h?.kind === 'plan' && isTlShape(it)) {
+			const a = model.abs(id)
+			if (!a) continue
+			plan.painted.push(id)
+			boxesOf(plan, h.views.items.get(id)?.strong ?? rowStrong(h, a)).push(a.x, a.y, Math.max(a.w, 1 / s), Math.max(a.h, 1 / s))
+			continue
+		}
 		const look = coarseLook(it)
 		if (look.cls === 'skip') continue
 		if (look.cls === 'line') {
@@ -252,7 +285,11 @@ export function planCoarse(model, hits, skip, order, fade = null, scale = 0) {
 			continue
 		}
 		if (look.cls === 'frame') {
-			plan.frames.push({ id, x: a.x, y: a.y, w: a.w, h: a.h, fill: look.color, stroke: look.stroke, title: look.title })
+			const f = { id, x: a.x, y: a.y, w: a.w, h: a.h, fill: look.color, stroke: look.stroke, title: look.title }
+			const fh = holder(id)
+			if (fh?.kind === 'chrono') f.chrono = chronoPart(model, id, fh.views, a, s, skip)
+			if (fh?.kind === 'plan') f.rows = fh.bands.map((b, j) => ({ x: a.x, y: a.y + b.y, w: a.w, h: Math.max(0, b.h - 1 / s), color: rowColor(j).light }))
+			plan.frames.push(f)
 			continue
 		}
 		if (look.cls === 'image') {
@@ -277,6 +314,81 @@ export function planCoarse(model, hits, skip, order, fade = null, scale = 0) {
 		}
 	}
 	return plan
+}
+
+/**
+ * (Job 568) A plan or chronology with its views.
+ *
+ * @param {object} model SceneModel
+ * @param {string} id a frame
+ * @param {(id:string) => object|null} views planViews by id
+ * @return {{kind:'chrono'|'plan', views:object, bands:Array<{y:number, h:number}>}|null}
+ */
+function holderOf(model, id, views) {
+	const it = model.get(id)
+	if (!it || it.t !== 'frame') return null
+	const v = views(id)
+	if (!v?.items) return null
+	if (v.items.get(id)?.kind === 'chrono') return { kind: 'chrono', views: v, bands: [] }
+	if (!isTimeline(it)) return null
+	const a = model.abs(id)
+	return a ? { kind: 'plan', views: v, bands: laneBands(it, a.h), y: a.y } : null
+}
+
+/**
+ * @param {object} h holder of a plan
+ * @param {{y:number, h:number}} a a milestone's box
+ * @return {string} (job 568) the strong tone of the row its middle lies in (the first row's outside them)
+ */
+function rowStrong(h, a) {
+	const cy = a.y + a.h / 2 - h.y
+	const j = h.bands.findIndex((b) => cy >= b.y && cy < b.y + b.h)
+	return rowColor(Math.max(0, j)).strong
+}
+
+/**
+ * (Job 568) What LOD 2 paints of a chronology (absolute world units): its line, the periods on it as bands, the
+ * brackets as strokes, the density strip.
+ *
+ * @param {object} model SceneModel
+ * @param {string} id the chronology
+ * @param {{items: Map<string, object>}} views its views (chronoView.js chronoViews)
+ * @param {{x:number, y:number, w:number, h:number}} a its box
+ * @param {number} s the camera scale (> 0)
+ * @param {(id:string) => boolean} skip ids left out
+ * @return {{line:{x:number, y:number, w:number, h:number}, bands:object[], brackets:object[], strip:object[]}}
+ */
+function chronoPart(model, id, views, a, s, skip) {
+	const v = views.items.get(id)
+	const ch = v.line
+	const k = 1 / s
+	const ly = a.y + v.lineY
+	const lw = lineAt(s, CH_LINE_W, 'over')
+	const hb = halfBand(s, 'over')
+	const x0 = a.x + padOf(ch)
+	const line = { x: x0, y: ly - lw / 2, w: Math.max(0, a.x + lineEnd(ch, a.w) - x0), h: lw }
+	const bands = []
+	const brackets = []
+	for (const cid of model.childrenOf(id) ?? []) {
+		const pv = views.items.get(cid)
+		if (pv?.kind !== 'chPeriod' || skip(cid)) continue
+		const b = model.abs(cid)
+		if (!b) continue
+		if (pv.bracket) brackets.push({ x: b.x, y: b.y, w: b.w, h: k, color: pv.strong })
+		else bands.push({ x: b.x, y: ly - hb, w: b.w, h: 2 * hb, color: pv.light })
+	}
+	const strip = []
+	const ov = typeof v.overview === 'function' ? v.overview(s) : null
+	for (const bin of ov?.bins ?? []) {
+		let yy = ly - hb - ov.gap * k
+		const bw = Math.max(k, bin.x1 - bin.x0 - k)
+		for (const color of bin.boxes) {
+			yy -= ov.bh * k
+			strip.push({ x: a.x + bin.x0 + 0.5 * k, y: yy, w: bw, h: ov.bh * k, color })
+			yy -= k
+		}
+	}
+	return { line, bands, brackets, strip }
 }
 
 /**
@@ -457,6 +569,7 @@ export function paintCoarse(ctx, plan, scale, titles = new Map(), rects = null) 
 		ctx.lineWidth = COARSE_BORDER_PX * px
 		ctx.strokeStyle = f.stroke
 		ctx.strokeRect(f.x, f.y, f.w, f.h)
+		paintParts(ctx, f)
 		const wPx = f.w * scale
 		if (f.title === '' || wPx < COARSE_TITLE_MIN_PX) continue
 		if (!font) {
@@ -524,6 +637,25 @@ export function paintCoarse(ctx, plan, scale, titles = new Map(), rects = null) 
 		}
 	}
 	for (const c of plan.caps ?? []) drawCap(ctx, c.cap, c.x, c.y, c.angle, c.size, c.sw, c.color)
+}
+
+/**
+ * (Job 568) Paints a frame's plan rows or chronology overview over its fill: rows; the line, the bands on it,
+ * the brackets, the strip.
+ *
+ * @param {object} ctx 2D context
+ * @param {object} f frame entry of planCoarse
+ */
+function paintParts(ctx, f) {
+	const rects = []
+	if (f.rows) rects.push(...f.rows)
+	if (f.chrono) {
+		rects.push({ ...f.chrono.line, color: CH_LINE }, ...f.chrono.bands, ...f.chrono.brackets, ...f.chrono.strip)
+	}
+	for (const r of rects) {
+		ctx.fillStyle = r.color
+		ctx.fillRect(r.x, r.y, r.w, r.h)
+	}
 }
 
 /**

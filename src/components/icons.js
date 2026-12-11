@@ -155,6 +155,8 @@ export const ICON_SOURCE = Object.freeze({
 	exportTo: 'phosphor:tray-arrow-down',
 	insertFrom: 'phosphor:tray-arrow-up',
 	moreTools: 'phosphor:plus-square',
+	// job 532: the toolbar's "Insert" (the gallery of diagrams)
+	insert: 'phosphor:squares-four',
 	importShapes: 'phosphor:folder-simple-plus',
 	zoom100: 'phosphor:magnifying-glass',
 	// job 271: search on the board

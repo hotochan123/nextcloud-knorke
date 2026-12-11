@@ -49,12 +49,14 @@ export function setImageFactory(fn) {
 
 /**
  * @param {object} item WireItem
- * @return {string|null} the picture of a shape of kind image, else null
+ * @return {string|null} the picture of a shape of kind image ((job 528) or of a chronology's picture card or key event), else null
  */
 export function pictureOf(item) {
 	if (!item || typeof item !== 'object') return null
 	if (pictures.has(item)) return pictures.get(item)
-	const uri = item.t === 'shape' && isImageKind(item.data?.kind) ? joinImage(item.data?.img) : null
+	// (job 528) also the picture of a picture card or key event of a chronology
+	const uri = item.t === 'shape' && (isImageKind(item.data?.kind) || (item.data?.kind === 'chEvent' && (item.data?.evKind === 'image' || item.data?.evKind === 'big')))
+		? joinImage(item.data?.img) : null
 	pictures.set(item, uri)
 	return uri
 }

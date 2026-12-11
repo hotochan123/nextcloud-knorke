@@ -149,13 +149,14 @@ describe('Konva usage', () => {
 		assert.match(read(join(ROOT, 'src/scene/nodes/common.js')), /SHAPE_BASE = Object\.freeze\(\{ listening: false, perfectDrawEnabled: false \}\)/)
 	})
 
-	test('the builder context is {Group, Rect, Text, Shape, Line, shadows, measureCell, measureNode, measureTitle, tags}', () => {
+	test('the builder context is {Group, Rect, Text, Shape, Line, shadows, measureCell, measureNode, measureTitle, tags, viewLeft}', () => {
 		const m = code.match(/this\.#ctx = \{([^}]*)\}/)
 		assert.ok(m, 'ctx assignment')
 		const keys = m[1].split(',').map((x) => x.trim().split(':')[0].trim())
 		// job 173: measureCell, the renderer's text measurement of a table cell; job 191: tags, the board's tag map;
-		// job 195: measureNode, the text size of a mind map node; job 243: measureTitle, the width of a frame title (its tab)
-		assert.deepEqual(keys, ['Group', 'Rect', 'Text', 'Shape', 'Line', 'shadows', 'measureCell', 'measureNode', 'measureTitle', 'tags'])
+		// job 195: measureNode, the text size of a mind map node; job 243: measureTitle, the width of a frame title (its tab);
+		// job 567: viewLeft, the left edge of the visible part of the view (a period's name stays in it)
+		assert.deepEqual(keys, ['Group', 'Rect', 'Text', 'Shape', 'Line', 'shadows', 'measureCell', 'measureNode', 'measureTitle', 'tags', 'viewLeft'])
 	})
 
 	test('transform preview: the activeGroup gets exactly one setAttrs per call; no other node transform API', () => {
@@ -186,7 +187,8 @@ describe('Konva usage', () => {
 		assert.equal([...code.matchAll(/getImageData\(/g)].length, 2, 'two getImageData, in exportRasterText and exportRasterImage')
 		assert.ok(raster.includes('getImageData(') && pictures.includes('getImageData('))
 		// job 203: drawImage only for the decoded pictures of own shapes: the shape node, the coarse painting and the PDF
-		const drawsPictures = { 'KonvaRenderer.js': 2, 'shape.js': 1, 'coarse.js': 2 }
+		// (job 528) and the picture of a chronology's picture card or key event (chronoParts.js); (job 551) its preview in a label
+		const drawsPictures = { 'KonvaRenderer.js': 2, 'shape.js': 1, 'coarse.js': 2, 'chronoParts.js': 2 }
 		for (const p of [...sceneFiles, ...modelFiles]) {
 			const c = stripComments(read(p))
 			const name = p.split('/').pop()

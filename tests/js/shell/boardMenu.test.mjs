@@ -39,7 +39,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BOARD_ACTIONS, BOARD_SUBMENUS, boardMenuItems } from '../../../src/components/boardMenu.js'
+import { BOARD_ACTIONS, BOARD_SUBMENUS, boardMenuItems, menuEvent } from '../../../src/components/boardMenu.js'
 import { icons } from '../../../src/components/icons.js'
 import { n, t } from '../../../src/util/l10n.js'
 import { useSfc } from './sfc.mjs'
@@ -127,6 +127,7 @@ const hooks = (html) => [...html.matchAll(/data-knorke-(action|legal|submenu)="(
 
 /** @param {object} props TopBar props @return {string[]} the root level of "More" for those props (wide: with shortcuts) */
 const rootOf = (props, { narrow = false } = {}) => [
+	...(narrow ? ['action:outline', 'action:search'] : []),
 	...(props.hasTags ? ['action:filter-tags'] : []),
 	'submenu:export',
 	...(props.edit ? ['submenu:insert'] : []),
@@ -136,7 +137,7 @@ const rootOf = (props, { narrow = false } = {}) => [
 ]
 
 test('AK6 boardMenuItems (job 228 groups): the groups and their order; the action keys', () => {
-	assert.deepEqual(BOARD_ACTIONS, ['filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'], 'audit point 9: leave-board last; job 182: save-template after download-board; job 191: filter-tags first; job 287: history after it; job 228: keyboard-shortcuts last (the round "?" button has [data-knorke-action=shortcuts]); job 361: insert-process-text after insert-bpmn-file; job 366: check-board and process-text-board after history')
+	assert.deepEqual(BOARD_ACTIONS, ['outline', 'search', 'filter-tags', 'history', 'check-board', 'process-text-board', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'download-board', 'save-template', 'insert-template', 'insert-board-file', 'insert-bpmn-file', 'insert-process-text', 'import-csv', 'keyboard-shortcuts', 'leave-board'], 'audit point 9: leave-board last; job 182: save-template after download-board; job 191: filter-tags first; job 287: history after it; job 228: keyboard-shortcuts last (the round "?" button has [data-knorke-action=shortcuts]); job 361: insert-process-text after insert-bpmn-file; job 366: check-board and process-text-board after history; job 621: outline and search first (the narrow layout)')
 	assert.deepEqual(BOARD_SUBMENUS, ['export', 'insert', 'legal'])
 	assert.deepEqual(boardMenuItems(), [])
 	assert.deepEqual(boardMenuItems({ ready: true }), [PNG, SVG, PDF, BPMN, DOWNLOAD])
@@ -156,7 +157,7 @@ test('AK6 boardMenuItems (job 228 groups): the groups and their order; the actio
 	assert.deepEqual(keysIn(all, 'insert'), INSERTS)
 	assert.deepEqual(keysIn(all, 'legal'), ['imprint', 'privacy'])
 	// job 366: check-board and process-text-board only without edit (viewerCheck.test.mjs)
-	assert.deepEqual(all.filter((e) => e.kind === 'action').map((e) => e.key), BOARD_ACTIONS.filter((k) => k !== 'check-board' && k !== 'process-text-board'), 'BOARD_ACTIONS in list order')
+	assert.deepEqual(all.filter((e) => e.kind === 'action').map((e) => e.key), BOARD_ACTIONS.filter((k) => !['check-board', 'process-text-board', 'outline', 'search'].includes(k)), 'BOARD_ACTIONS in list order')
 })
 
 for (const [role, props] of Object.entries(ROLES)) {
@@ -187,8 +188,39 @@ for (const [role, props] of Object.entries(ROLES)) {
 		]
 		assert.deepEqual(hooks(menu), want)
 		assert.match(menu, /data-stub="NcActions"[^>]*aria-label="More"/)
+		// job 621: the two entries that left the bar, first of the board entries; in the outline the first leads back
+		assert.match(menu, /data-knorke-action="outline"[^>]*>[\s\S]*?Outline[\s\S]*?data-knorke-action="search"[^>]*>[\s\S]*?Search on the board\s*</)
+		assert.doesNotMatch(menu, /Ctrl\+F/, 'no shortcut hint in the menu')
+		const back = menuOf(await render({ ...props, narrow: true, view: 'outline' }), 'overflow')
+		const entry = back.slice(back.indexOf('data-knorke-action="outline"'), back.indexOf('data-knorke-action="search"'))
+		assert.ok(entry.includes('path="' + icons.board + '"') && /Board\s*</.test(entry) && !entry.includes('Outline'), 'the outline shows: "Board" with the board icon')
+		assert.deepEqual(hooks(menuOf(await render({ ...props, narrow: true, hasTags: true }), 'overflow')).filter((h) => /outline|search|filter-tags|submenu:export/.test(h)), ['action:outline', 'action:search', 'action:filter-tags', 'submenu:export'], 'before "Filter by tags…" and "Export"')
 	})
 }
+
+test('job 621 AK2: boardMenuItems with bar starts with outline and search on the root once the board is loaded; in the outline the first is "Board"', () => {
+	const OUTLINE = item('root', 'outline', 'Outline', icons.viewList)
+	const SEARCH = item('root', 'search', 'Search on the board', icons.search)
+	assert.deepEqual(boardMenuItems({ ready: true, bar: true }), [OUTLINE, SEARCH, PNG, SVG, PDF, BPMN, DOWNLOAD])
+	assert.deepEqual(boardMenuItems({ ready: true, bar: true, view: 'board', tags: true }).slice(0, 3).map((e) => e.key), ['outline', 'search', 'filter-tags'])
+	assert.deepEqual(boardMenuItems({ ready: true, bar: true, view: 'outline' }).slice(0, 2), [item('root', 'outline', 'Board', icons.board), SEARCH])
+	assert.deepEqual(boardMenuItems({ bar: true }), [], 'not before the board is loaded')
+	assert.deepEqual(boardMenuItems({ ready: true, view: 'outline' }), [PNG, SVG, PDF, BPMN, DOWNLOAD], 'wide: the bar has them')
+	for (const bar of [undefined, 'yes', 1]) assert.deepEqual(boardMenuItems({ ready: true, bar }), [PNG, SVG, PDF, BPMN, DOWNLOAD], String(bar))
+	const all = boardMenuItems({ ready: true, bar: true, canEdit: true, edit: true, templateRight: 'suggest', tags: true, shortcuts: true, history: true, guest: true }).map((e) => e.key)
+	assert.deepEqual(all, BOARD_ACTIONS.filter((k) => all.includes(k)), 'BOARD_ACTIONS in list order')
+})
+
+test('job 621 AK3: the narrow overflow menu sends outline on as view(toggle) and search as search, every other entry as board-action', () => {
+	assert.deepEqual(menuEvent('outline'), ['view', 'toggle'])
+	assert.deepEqual(menuEvent('search'), ['search'])
+	for (const k of BOARD_ACTIONS.filter((x) => x !== 'outline' && x !== 'search')) assert.deepEqual(menuEvent(k), ['board-action', k])
+	const bar = read('src/components/TopBar.vue')
+	assert.match(bar, /<ModerationMenu overflow[\s\S]*?:board-items="boardItems"\s+@board-action="onMenuAction"/)
+	assert.match(bar, /function onMenuAction\(key\) \{\s+emit\(\.\.\.menuEvent\(key\)\)\s+\}/)
+	assert.match(bar, /bar: props\.narrow, view: props\.view, /)
+	assert.match(read('src/components/ModerationMenu.vue'), /const ROOT_FIRST = Object\.freeze\(\['outline', 'search', 'filter-tags'\]\)/)
+})
 
 test('AK6 before the board is loaded: no menu for accounts without legal links, the guest keeps "Legal ▸"', async () => {
 	assert.equal(menuOf(await render({ ready: false }), 'board'), null)
@@ -201,7 +233,8 @@ test('AK6 wiring: every board action closes the menu and emits board-action with
 	assert.match(menu, /<NcActionButton v-else\s+close-after-click\s+:data-knorke-action="e\.key"\s+@click="\$emit\('board-action', e\.key\)">/, 'in a submenu')
 	assert.equal([...menu.matchAll(/close-after-click\s+:data-knorke-action="e\.key"\s+@click="\$emit\('board-action', e\.key\)"/g)].length, 3, 'root before, root after, submenu')
 	const bar = read('src/components/TopBar.vue')
-	assert.equal([...bar.matchAll(/:board-items="boardItems"\s+@board-action="\(k\) => \$emit\('board-action', k\)"/g)].length, 2, 'the overflow and the board menu pass it on')
+	assert.equal([...bar.matchAll(/:board-items="boardItems"\s+@board-action="\(k\) => \$emit\('board-action', k\)"/g)].length, 1, 'the board menu passes it on')
+	assert.match(bar, /:board-items="boardItems"\s+@board-action="onMenuAction"/, 'job 621: the overflow menu through menuEvent')
 	assert.match(bar, /<ModerationMenu v-if="boardItems\.length > 0"\s+board\s/)
 	const view = read('src/views/BoardView.vue')
 	assert.match(view, /:ready="ready"\s+:can-edit="mayEdit"\s+@board-action="boardAction"/)

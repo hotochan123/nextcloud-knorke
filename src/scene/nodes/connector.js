@@ -48,6 +48,47 @@ import {
 } from '../../model/tokens.js'
 import { SHAPE_BASE, makeGroup, positive, str } from './common.js'
 import { dashFor } from './shape.js'
+import { iconCommands } from '../../model/shapes.js'
+import { traceCommands } from '../../model/svgPath.js'
+import { WARN_SIZE } from '../../model/planView.js'
+
+/** (Job 524) The colour of a dependency whose successor starts too early (coral, strong). */
+export const CONFLICT_COLOR = '#c43e45'
+
+/**
+ * (Job 524) sceneFunc of a conflict's warning sign: the symbol "warning"
+ * (shapes.js iconWarning, its 24 grid) WARN_SIZE wide, centred on the node's origin.
+ *
+ * @param {object} ctx Konva context
+ * @param {object} shape the sign node
+ */
+function drawWarn(ctx, shape) {
+	const cmds = iconCommands('iconWarning')
+	if (!cmds) return
+	const s = WARN_SIZE / 24
+	ctx.beginPath()
+	traceCommands(ctx, cmds, s, s, -WARN_SIZE / 2, -WARN_SIZE / 2)
+	ctx.setAttr('fillStyle', shape.fill())
+	ctx.fill()
+}
+
+/**
+ * @param {object|null} route its route ((job 524) with the plan view: route.plan)
+ * @return {object} (job 524) the attributes of the warning sign: at route.plan.warn while the dependency is in conflict
+ */
+function warnAttrs(route) {
+	const w = route?.plan?.conflict === true ? route.plan.warn : null
+	return { x: w ? w.x : 0, y: w ? w.y : 0, visible: w !== null }
+}
+
+/**
+ * @param {object} entry node entry
+ * @param {object|null} route its route
+ */
+function placeWarn(entry, route) {
+	// (job 524) only with the text of LOD 0, like the label
+	entry.parts.warn?.setAttrs({ ...warnAttrs(route), visible: entry.lod === 0 && warnAttrs(route).visible })
+}
 
 /** The caps drawCap draws (ENUMS.caps but none; an unknown cap draws nothing). */
 const CAPS_DRAWN = new Set(['arrow', 'triangle', 'diamond', 'dot', 'circleOpen', 'triangleOpen'])
@@ -273,6 +314,8 @@ export function lineAttrs(item, route) {
 		dashEnabled: dash !== null,
 		lineCap: dashName === 'dotted' ? 'round' : 'butt',
 		lineJoin: 'round',
+		// (job 524) a dependency whose successor starts too early: coral and dashed (drawn only, the stored style stays)
+		...(route?.plan?.conflict === true ? { stroke: CONFLICT_COLOR, dash: dashFor('dashed', sw), dashEnabled: true, lineCap: 'butt' } : {}),
 	}
 }
 
@@ -394,10 +437,14 @@ export const connector = {
 		})
 		line.transformsEnabled('position')
 		root.add(line)
+		// (job 524) the warning sign of a dependency in conflict
+		const wa = warnAttrs(route)
+		const warn = new ctx.Shape({ ...SHAPE_BASE, ...wa, visible: lod === 0 && wa.visible, fill: CONFLICT_COLOR, sceneFunc: drawWarn })
+		root.add(warn)
 		// job 363: the label group (world coordinates, at (0, 0) like the root)
 		const labels = makeGroup(ctx)
 		labels.transformsEnabled('position')
-		const entry = { root, labels, parts: { line, bg: null, text: null }, lod, transforms: 'position', textHidden }
+		const entry = { root, labels, parts: { line, warn, bg: null, text: null }, lod, transforms: 'position', textHidden }
 		if (lod === 0 && route?.label) addLabel(ctx, entry, item, route)
 		return entry
 	},
@@ -428,6 +475,7 @@ export const connector = {
 	 */
 	place(ctx, entry, item, route) {
 		entry.parts.line.setAttrs(lineAttrs(item, route))
+		placeWarn(entry, route)
 		if (entry.lod === 0 && route?.label) {
 			if (entry.parts.text) {
 				const a = labelAttrs(item, route)

@@ -223,7 +223,7 @@ const PHOSPHOR_OF = {
 	upload: 'upload-simple', image: 'image', timer: 'timer', vote: 'check-square', facilitate: 'flag',
 	zoomSelection: 'scan', dice: 'dice-five', star: 'star', starOutline: 'star', sort: 'funnel-simple',
 	chevronLeft: 'caret-left', keyboard: 'keyboard', legal: 'scales', exportTo: 'tray-arrow-down',
-	insertFrom: 'tray-arrow-up', moreTools: 'plus-square', importShapes: 'folder-simple-plus',
+	insertFrom: 'tray-arrow-up', moreTools: 'plus-square', insert: 'squares-four', importShapes: 'folder-simple-plus',
 	zoom100: 'magnifying-glass', search: 'magnifying-glass', caretUp: 'caret-up', caretDown: 'caret-down', dotsHorizontal: 'dots-three', routes: 'path', tips: 'arrow-right', headerRow: 'browser',
 	branch: 'git-branch', viewGrid: 'squares-four', viewList: 'list',
 }
@@ -323,6 +323,24 @@ test('job 244 AK5: a switched-on button is filled with the accent and draws in i
 	assert.doesNotMatch(surfaces.body, /--k-on|--knorke-primary|--color-primary/)
 	// the tool bar: a tool whose popover is open counts as switched on
 	assert.match(read('src/components/Toolbar.vue'), /function highlighted\(id\) \{\n\treturn pressed\(id\) \|\| \(id === 'shape' && props\.shapesOpen\) \|\| openFor\(id\)\n\}/)
+})
+
+test('job 611 AK2: in dark mode (b) the top bar\'s "Share" takes the pair of a switched-on button through Nextcloud\'s variables, a touch lighter under the pointer', () => {
+	const selector = "[data-knorke-dark='b'] .knorke-topbar [data-knorke-action='share']"
+	const found = rules().filter((r) => parts(r.selector).some((s) => s.includes("[data-knorke-action='share']")))
+	assert.equal(found.length, 1, 'one rule only')
+	const rule = found[0]
+	assert.equal(rule.selector, selector)
+	assert.equal(declOf(rule.body, '--color-primary-element'), 'var(--k-on)')
+	assert.equal(declOf(rule.body, '--color-primary-element-text'), 'var(--k-on-text)')
+	assert.match(declOf(rule.body, '--color-primary-element-hover'), /var\(--k-on\)/)
+	assert.equal(declOf(rule.body, 'border-color'), 'var(--k-on)')
+	assert.doesNotMatch(rule.body, /!important/)
+	// the button the rule reaches: the one primary NcButton of the bar
+	const bar = read('src/components/TopBar.vue')
+	assert.equal(bar.match(/data-knorke-action="share"/g).length, 1)
+	assert.match(bar, /variant="primary"\s+data-knorke-action="share"/)
+	assert.match(bar, /<header class="knorke-topbar"/)
 })
 
 test('job 244 AK8: every NcActions of Knorke brings its own icon (Phosphor\'s "⋯" where it showed Nextcloud\'s); the zoom menu hides its icon', () => {

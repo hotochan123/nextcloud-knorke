@@ -91,6 +91,11 @@ export const ENUMS = deepFreeze({
 	labelSides: ['below', 'above', 'right', 'left', 'belowRight'],
 	// job 509: the side of a chronology's event card (data.side)
 	chSides: ['above', 'below'],
+	// job 528: an event's kind and a period's look (model/chrono.js)
+	chEvKinds: ['point', 'card', 'image', 'big'],
+	chDisplays: ['line', 'bracket'],
+	// job 530: the symbol of an event's card (Phosphor names, model/phosphor.js)
+	chIcons: ['circle', 'star', 'flag', 'warning', 'info', 'lightbulb', 'heart', 'users', 'house', 'map-pin', 'calendar-blank', 'check-circle'],
 })
 
 /** (job 273) Most numbers in a stroke's data.points: 500 points (= ItemRegistry::POINTS_MAX). */
@@ -140,6 +145,13 @@ export const TYPES = deepFreeze({
 			'data.labelShift': ['int', -20000, 20000],
 			// job 509: the dates of an event and a period, the side of an event's card (model/chrono.js)
 			'data.at': ['chdate'], 'data.from': ['chdate'], 'data.to': ['chdate'], 'data.side': ['enum', ENUMS.chSides],
+			// job 524: a bar's progress (per cent) and a milestone's line across all rows of its plan
+			'data.progress': ['int', 0, 100], 'data.allRows': ['enum', ENUMS.headers],
+			// job 528: an event's kind, category and picture shape (height per width in thousandths), a period's look
+			'data.evKind': ['enum', ENUMS.chEvKinds], 'data.cat': ['text', 16], 'data.imgR': ['int', 200, 5000],
+			'data.display': ['enum', ENUMS.chDisplays],
+			// job 530: an event's symbol and its source (a text, a link when it starts with http(s)://)
+			'data.icon': ['enum', ENUMS.chIcons], 'data.src': ['text', 300],
 		},
 	},
 	text: {
@@ -262,6 +274,12 @@ const FIELD_DEFAULTS = deepFreeze({
 		'data.labelShift': null,
 		// job 509: missing = no date (no chronology's child), the card above
 		'data.at': null, 'data.from': null, 'data.to': null, 'data.side': null,
+		// job 524: missing = no progress, no line across the rows
+		'data.progress': null, 'data.allRows': null,
+		// job 528: missing = a card without category, picture shape CH_IMGR_DEFAULT, a period's look automatic
+		'data.evKind': null, 'data.cat': null, 'data.imgR': null, 'data.display': null,
+		// job 530: missing = the circle, no source
+		'data.icon': null, 'data.src': null,
 	},
 	text: { 'data.text': '', 'style.fontSize': 24, 'style.color': SHAPE_STROKE, 'style.align': 'left' },
 	connector: {

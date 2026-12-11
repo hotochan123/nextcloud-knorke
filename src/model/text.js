@@ -452,3 +452,14 @@ function sum(ws, a, b) {
 	for (let i = a; i < b; i++) s += ws[i]
 	return s
 }
+
+/**
+ * @param {string} text one line
+ * @param {number} fs font size
+ * @return {number} its estimated width in regular weight (labelGlyphWidth)
+ */
+export function lineWidth(text, fs) {
+	let w = 0
+	for (const ch of String(text)) w += labelGlyphWidth(ch.codePointAt(0), fs)
+	return w
+}

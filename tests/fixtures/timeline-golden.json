@@ -25,6 +25,59 @@
 			"ok": true
 		},
 		{
+			"name": "quarter (job 524)",
+			"tl": {
+				"start": "2026-11-30",
+				"unit": "quarter"
+			},
+			"ok": true
+		},
+		{
+			"name": "v 2 (job 524)",
+			"tl": {
+				"start": "2026-11-30",
+				"unit": "week",
+				"v": 2
+			},
+			"ok": true
+		},
+		{
+			"name": "v 1",
+			"tl": {
+				"start": "2026-11-30",
+				"unit": "week",
+				"v": 1
+			},
+			"ok": false
+		},
+		{
+			"name": "v as string",
+			"tl": {
+				"start": "2026-11-30",
+				"unit": "week",
+				"v": "2"
+			},
+			"ok": false
+		},
+		{
+			"name": "v 2.5",
+			"tl": {
+				"start": "2026-11-30",
+				"unit": "week",
+				"v": 2.5
+			},
+			"ok": false
+		},
+		{
+			"name": "v null",
+			"tl": {
+				"start": "2026-11-30",
+				"unit": "week",
+				"v": null
+			},
+			"ok": false
+		},
+		{
 			"name": "leap day 2028-02-29",
 			"tl": {
 				"start": "2028-02-29",

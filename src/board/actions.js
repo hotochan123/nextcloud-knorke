@@ -92,8 +92,10 @@
 import { FLOWS, normalizeEndpoint, anchorPoint, anchorsFor, plusEndCap, remapEndpoint } from '../model/connectors.js'
 import { rotatedBBox } from '../model/geometry.js'
 import { frameAroundPlan, groupOf, groupPlan, heldGroup, isOneGroup, ungroupPlan, wholeGroups } from '../model/groups.js'
+import { fitsOwner, ownerOf } from '../model/objectItems.js'
 import { ULID_RE, ulid } from '../model/ids.js'
 import { isLocked, lockValue, mayUnlock } from '../model/locks.js'
+import { pastedInPlan, planGeo } from '../model/planEdit.js'
 import { getPath, setPath } from '../model/paths.js'
 import { withoutReactions } from '../model/reactions.js'
 import { remapTagIds, usedTags } from '../model/tags.js'
@@ -104,8 +106,9 @@ import { POINTS_MAX, canBeChildOf, checkField, fieldRule, fieldValue, isBindable
 import { checkTable, gridRows, hasHtmlTable, newTableData } from '../model/table.js'
 import { LANE_FRAME_H, LANE_FRAME_MIN_H, LANE_FRAME_MIN_W, LANE_FRAME_W, LANE_HEAD_W, LANE_MIN_H, isTimeline, newLanes, resizeLanes } from '../model/lanes.js'
 import { FLAT_STYLE, flatBox, isFlatNote } from '../model/flatNote.js'
-import { TL_AXIS_H, TL_ROW_H, TL_UNITS_MIN, TL_UNITS_NEW, TL_UNIT_W, checkTimeline } from '../model/timeline.js'
-import { CH_DECS_NEW, CH_DEC_W, CH_H, CH_UNITS_MIN, CH_UNITS_NEW, CH_UNIT_W, checkChrono } from '../model/chrono.js'
+import { TL_AXIS_H, TL_HEAD_W, TL_ROW_H, TL_UNITS_MIN, TL_UNITS_NEW, TL_UNIT_W, TL_Z1_AXIS_H, TL_Z1_ROW_H, checkTimeline, isTlShape, isZ1 } from '../model/timeline.js'
+import { CH_DECS_NEW, CH_H, CH_H2, CH_UNITS_MIN, CH_UNITS_NEW, CH_UNIT_W, checkChrono, decW, isChShape, padOf } from '../model/chrono.js'
+import { isChrono } from '../model/chronoFrame.js'
 import { checkMindmap, estimateNodeSize, mindmapFromOutline, mindmapLayout, newMindmapData } from '../model/mindmap.js'
 import { LABEL_SIDES, fillBorder, hasLabel, isImageKind, isTextless, shapeOf, squareOn } from '../model/shapes.js'
 import { isCovered } from '../model/privateWriting.js'
@@ -226,7 +229,8 @@ function mergeFields(t, root, base, extra) {
  *   LANE_MIN_H per row; its rows share the height below the axis
  * - (job 509) a chronology (ch: data.ch, model/chrono.js): CH_UNITS_NEW units
  *   (logarithmic: CH_DECS_NEW powers of ten) wide and CH_H high without rect;
- *   from rect whole units (at least CH_UNITS_MIN), always CH_H high
+ *   from rect whole units (at least CH_UNITS_MIN), always CH_H high; (job 528) a
+ *   version-2 one (data.ch.v) plus its margin at both ends, CH_H2 high
  * - (job 201) a shape of a kind with its own look (model/shapes.js create):
  *   its size without rect, its style always (the intent's style on top); a
  *   symbol opens no editor (edit false)
@@ -267,14 +271,16 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	// (job 199) a frame with lanes: its own default and least size
 	const laned = t === 'frame' && Array.isArray(lanes) && lanes.length > 0
 	const timed = laned && checkTimeline(tl)
+	// (job 524) the grid of a plan: Z1 (v 2) or that of job 291
+	const g = timed && isZ1(tl) ? { head: TL_HEAD_W, axis: TL_Z1_AXIS_H, row: TL_Z1_ROW_H } : { head: LANE_HEAD_W, axis: TL_AXIS_H, row: TL_ROW_H }
 	if (laned) {
 		const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
 		let w = rect ? Math.max(LANE_FRAME_MIN_W, box.w) : LANE_FRAME_W
 		let h = rect ? Math.max(LANE_FRAME_MIN_H, box.h) : LANE_FRAME_H
 		if (timed) {
 			// (job 291) a timeline: the head column and whole units wide, the axis above its rows
-			w = LANE_HEAD_W + TL_UNIT_W * (rect ? Math.max(TL_UNITS_MIN, Math.round((box.w - LANE_HEAD_W) / TL_UNIT_W)) : TL_UNITS_NEW)
-			h = rect ? Math.max(TL_AXIS_H + lanes.length * LANE_MIN_H, box.h) : TL_AXIS_H + lanes.length * TL_ROW_H
+			w = g.head + TL_UNIT_W * (rect ? Math.max(TL_UNITS_MIN, Math.round((box.w - g.head) / TL_UNIT_W)) : TL_UNITS_NEW)
+			h = rect ? Math.max(g.axis + lanes.length * LANE_MIN_H, box.h) : g.axis + lanes.length * g.row
 		}
 		box = rect ? { x: box.x, y: box.y, w, h } : { x: c.x - w / 2, y: c.y - h / 2, w, h }
 	}
@@ -282,9 +288,13 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	const chrono = t === 'frame' && !laned && checkChrono(ch)
 	if (chrono) {
 		const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-		const w = ch.scale === 'log' ? (rect ? Math.max(CH_DEC_W * 2, box.w) : CH_DEC_W * CH_DECS_NEW)
-			: CH_UNIT_W * (rect ? Math.max(CH_UNITS_MIN, Math.round(box.w / CH_UNIT_W)) : CH_UNITS_NEW)
-		box = rect ? { x: box.x, y: box.y, w, h: CH_H } : { x: c.x - w / 2, y: c.y - CH_H / 2, w, h: CH_H }
+		// (job 528) a version-2 line keeps its margin at both ends and is CH_H2 high
+		const pad = padOf(ch)
+		const dw = decW(ch)
+		const H = ch.v === 2 ? CH_H2 : CH_H
+		const w = 2 * pad + (ch.scale === 'log' ? (rect ? Math.max(dw * 2, box.w - 2 * pad) : dw * CH_DECS_NEW)
+			: CH_UNIT_W * (rect ? Math.max(CH_UNITS_MIN, Math.round((box.w - 2 * pad) / CH_UNIT_W)) : CH_UNITS_NEW))
+		box = rect ? { x: box.x, y: box.y, w, h: H } : { x: c.x - w / 2, y: c.y - H / 2, w, h: H }
 	}
 	box.w = clampSize(t, box.w)
 	box.h = clampSize(t, box.h)
@@ -322,7 +332,7 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	}
 	if (laned) {
 		put.p.data = timed
-			? { ...put.p.data, lanes: newLanes(put.p.h - TL_AXIS_H, lanes, rand), tl: { start: tl.start, unit: tl.unit } }
+			? { ...put.p.data, lanes: newLanes(put.p.h - g.axis, lanes, rand), tl: isZ1(tl) ? { start: tl.start, unit: tl.unit, v: 2 } : { start: tl.start, unit: tl.unit } }
 			: { ...put.p.data, lanes: newLanes(put.p.h, lanes, rand) }
 	}
 	if (chrono) {
@@ -342,6 +352,10 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 			const parentId = it.parent ?? null
 			// (job 290) the items with the frame's own parent (the root, or the frame it lies in)
 			if ((parentId !== null && model.has(parentId) ? parentId : null) !== parent || 1 + heightOf(model, cid) > room) {
+				return false
+			}
+			// (job 544) a bar, milestone, event or period stays in its project plan or chronology
+			if (ownerOf(model, cid) !== null) {
 				return false
 			}
 			// a frame inside a new plain frame lies in it too, never in one with lanes
@@ -492,6 +506,11 @@ function madeFlat(r, style) {
  * a whole); a member of a group that is not fully in ids keeps its parent
  * (only x/y change).
  *
+ * (Job 603) A bar or milestone that lies in its project plan and an event or
+ * period that lies in its chronology (objectItems.js ownerOf) keep that
+ * parent whatever the move, also as members of a fully dragged group; the
+ * other members of the group get the group's parent as before.
+ *
  * (Job 293) A note that is not flat and in no group, dropped onto a timeline
  * from another parent, becomes flat in the same patch: NOTE_FLAT_W × NOTE_FLAT_H
  * around its dropped centre, style.fontSize NOTE_SIZE_S, style.flat 'on'; the
@@ -566,7 +585,10 @@ export function moveItems(model, { ids, dx, dy, origin }) {
 		const absPos = { x: at.x, y: at.y }
 		const g = groupOf(model, id)
 		let parent
-		if (g !== null && whole.has(g)) {
+		if (oParent !== null && ownerOf(model, id) === oParent) {
+			// (job 603) a bar or milestone keeps its plan, an event or period its chronology, in a group too
+			parent = oParent
+		} else if (g !== null && whole.has(g)) {
 			parent = groupParent.get(g) ?? null
 		} else if (g !== null) {
 			// a member of a group that is not fully dragged keeps its parent
@@ -1407,6 +1429,10 @@ function membership(model, id, b, a, kept, inList, late, lateInverse, touched, o
 		if ((parentId !== null && model.has(parentId) ? parentId : null) !== outer) {
 			return false
 		}
+		// (job 544) a bar, milestone, event or period stays in its project plan or chronology
+		if (ownerOf(model, cid) !== null) {
+			return false
+		}
 		if (typeInfo(it.t).container) {
 			return frameMayLieIn(model, cid, id)
 		}
@@ -1771,6 +1797,16 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 	for (const it of src) {
 		idMap.set(it.id, newId())
 	}
+	// (job 567) the new ids of a chronology's periods keep the order of the old ones: the one created first stays
+	// on the line in a copy (chronoFrame.js periodPlaces); ids made in the same millisecond would sort at random
+	const pers = src.filter((it) => it.data?.kind === 'chPeriod').map((it) => it.id).sort()
+	const perIds = pers.map((old) => idMap.get(old)).sort()
+	pers.forEach((old, n) => idMap.set(old, perIds[n]))
+	const sameBoard = Number.isInteger(board) && payload.board === board
+	// (job 581) a copy made beside its original (an offset: duplicate or a paste with the originals in view; in place
+	// on the same board): a bar, milestone, event or period goes into the plan or chronology of its original
+	const beside = inPlace ? sameBoard : !!(offset && isNum(offset.x) && isNum(offset.y))
+	const ownerFor = (it) => (beside && (isTlShape(it) || isChShape(it)) && model.has(it.id) ? ownerOf(model, it.id) : null)
 	// groups of the payload (M2, R20): a new id each where the members may form a group
 	const parentOf = (it) => (byId.has(it.parent) ? it.parent : null)
 	const payloadGroups = new Map()
@@ -1794,11 +1830,14 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 		if (parentOf(list[0]) === null) {
 			// the roots of a new group: one parent, under the centre of their shifted union
 			const u = unionOf(list.map((it) => ({ x: it.x + dx, y: it.y + dy, w: it.w, h: it.h, r: it.r ?? 0 })))
-			groupParent.set(g, u ? containerFor(model, list[0].t, u.x + u.w / 2, u.y + u.h / 2, new Set()) : null)
+			const gc = u ? containerFor(model, list[0].t, u.x + u.w / 2, u.y + u.h / 2, new Set()) : null
+			// (job 544) a bar, milestone, event or period only into its kind of object, else the board
+			// (job 581) a group whose members all come from one plan or chronology stays in it
+			const owners = new Set(list.map(ownerFor))
+			groupParent.set(g, owners.size === 1 && !owners.has(null) ? [...owners][0] : gc !== null && list.every((it) => fitsOwner(it, model.get(gc))) ? gc : null)
 		}
 	}
 	const groupOfPut = (it) => (typeof it.group === 'string' ? newGroup.get(it.group) ?? null : null)
-	const sameBoard = Number.isInteger(board) && payload.board === board
 	// (job 290) frames lie in frames: the payload's levels above (depth) and below (height) an item;
 	// the outer frames go first, so every parent arrives before its children
 	const payloadDepth = (it) => {
@@ -1824,6 +1863,8 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 	const ops = []
 	const selectIds = []
 	let skipped = 0
+	// (job 581) the centres of the milestones this paste put into a plan, by plan
+	const msPlaced = new Map()
 	const put = (it, p) => {
 		ops.push({ o: 'put', id: idMap.get(it.id), t: it.t, p })
 	}
@@ -1838,18 +1879,35 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 			y = it.y
 			parent = idMap.get(parentOld)
 		} else {
-			const ax = it.x + dx
-			const ay = it.y + dy
-			const c = groupParent.has(it.group) && newGroup.has(it.group)
-				? groupParent.get(it.group)
-				: typeInfo(it.t).container
-					// (job 290) a pasted frame lies in the frame that holds it completely
-					? frameParentFor(model, { x: ax, y: ay, w: it.w, h: it.h }, null, new Set(), payloadHeight(it))
-					: containerFor(model, it.t, ax + it.w / 2, ay + it.h / 2, new Set())
-			const pa = absOf(model, c) ?? { x: 0, y: 0 }
+			let ax = it.x + dx
+			let ay = it.y + dy
+			const grouped = groupParent.has(it.group) && newGroup.has(it.group)
+			const own = ownerFor(it)
+			// (job 581) beside its original: in the original's plan or chronology (a group: when all of it is)
+			const home = own !== null && (!grouped || groupParent.get(it.group) === own)
+			const c = home
+				? own
+				: grouped
+					? groupParent.get(it.group)
+					: typeInfo(it.t).container
+						// (job 290) a pasted frame lies in the frame that holds it completely
+						? frameParentFor(model, { x: ax, y: ay, w: it.w, h: it.h }, null, new Set(), payloadHeight(it))
+						: containerFor(model, it.t, ax + it.w / 2, ay + it.h / 2, new Set())
+			// (job 544) a pasted bar, milestone, event or period only into its kind of object, else the board
+			const fit = c !== null && c !== undefined && !fitsOwner(it, model.get(c)) ? null : c
+			// (job 581) a bar or milestone in a plan: on the original's box (its days) beside it, else on the units and
+			// in a row like a dropped one; a milestone never on another one (planEdit.js pastedInPlan)
+			const g = fit !== null && fit !== undefined && isTlShape(it) && !it.r && !isChrono(model.get(fit)) ? planGeo(model, fit) : null
+			if (g !== null) {
+				const at = pastedInPlan(model, g, it.data.kind, { x: home ? it.x : ax, y: home ? it.y : ay, w: it.w, h: it.h }, { exact: home, placed: msPlaced.get(fit) ?? [] })
+				ax = at.x
+				ay = at.y
+				if (it.data.kind === 'tlMilestone') msPlaced.set(fit, [...(msPlaced.get(fit) ?? []), { x: ax + it.w / 2, y: ay + it.h / 2 }])
+			}
+			const pa = absOf(model, fit) ?? { x: 0, y: 0 }
 			x = ax - pa.x
 			y = ay - pa.y
-			parent = c
+			parent = fit
 			selectIds.push(idMap.get(it.id))
 		}
 		put(it, {

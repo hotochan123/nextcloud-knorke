@@ -655,14 +655,28 @@ export class StructureController {
 	 * by the ghost's centre), {type:'laneGroupMove'|'colGroupMove', id, group,
 	 * to} at the release.
 	 *
-	 * @param {string} id frame
-	 * @param {{lane?:string, col?:string, lgroup?:string, cgroup?:string}} head the head (headAt)
+	 * (Job 522) A table's row (head.row) or column (head.tcol), dragged by its
+	 * "⋮": the same ghost and bar over the table's drawn layout,
+	 * {type:'tableMove', id, axis:'row'|'col', key, to} at the release.
+	 *
+	 * @param {string} id frame (job 522: or table)
+	 * @param {{lane?:string, col?:string, lgroup?:string, cgroup?:string, row?:string, tcol?:string}} head the head (headAt)
 	 * @param {{x:number, y:number}} w world point of the press
 	 * @return {boolean} the drag runs (mode edit, the select tool, an unlocked frame with that lane or column)
 	 */
 	beginHeadDrag(id, head, w) {
 		if (this.#h.viewOnly || this.#h.tool !== 'select' || this.#headDrag !== null || !w) return false
 		const it = this.#h.model.get(id)
+		if (it?.t === 'table' && (typeof head?.row === 'string' || typeof head?.tcol === 'string')) {
+			if (isLocked(it) || !this.#h.model.abs(id)) return false
+			const ax = typeof head.tcol === 'string' ? 'x' : 'y'
+			const key = ax === 'x' ? head.tcol : head.row
+			const from = this.#tableBands(id, ax).findIndex((b) => b.key === key)
+			if (from < 0) return false
+			this.#headDrag = { id, key, ax, from, to: from, w0: { x: w.x, y: w.y }, table: true }
+			this.moveHeadDrag(w)
+			return true
+		}
 		if (!hasLanes(it) || isLocked(it) || !this.#h.model.abs(id)) return false
 		const ax = typeof head?.col === 'string' ? 'x' : 'y'
 		const g = ax === 'x' ? head.cgroup : head?.lgroup
@@ -683,6 +697,16 @@ export class StructureController {
 		return true
 	}
 
+	/**
+	 * @param {string} id table
+	 * @param {'x'|'y'} ax columns (x) or rows (y)
+	 * @return {Array<{key:string}>} (job 522) its columns {key, x, w} or rows {key, y, h} as drawn
+	 */
+	#tableBands(id, ax) {
+		const l = this.tableLayoutOf(id)
+		return l === null ? [] : ax === 'x' ? l.cols : l.rows
+	}
+
 	/** @param {{x:number, y:number}} w world point of the pointer */
 	moveHeadDrag(w) {
 		const D = this.#headDrag
@@ -693,7 +717,7 @@ export class StructureController {
 		}
 		const it = this.#h.model.get(D.id)
 		const a = this.#h.model.abs(D.id)
-		const bands = D.ax === 'x' ? colBands(it) : laneBands(it)
+		const bands = D.table ? this.#tableBands(D.id, D.ax) : D.ax === 'x' ? colBands(it) : laneBands(it)
 		const b = bands[D.from]
 		if (!a || !b) return
 		let ghost
@@ -720,6 +744,12 @@ export class StructureController {
 		this.#headDrag = null
 		this.#h.renderer.setNodeDragPreview(null)
 		this.#h.wake()
+		if (D.table) {
+			if (commit && D.to !== D.from && this.#h.model.get(D.id)?.t === 'table') {
+				this.#h.call('onIntent', { type: 'tableMove', id: D.id, axis: D.ax === 'x' ? 'col' : 'row', key: D.key, to: D.to })
+			}
+			return
+		}
 		if (!commit || D.to === D.from || !hasLanes(this.#h.model.get(D.id))) return
 		if (D.group) {
 			this.#h.call('onIntent', { type: D.ax === 'y' ? 'laneGroupMove' : 'colGroupMove', id: D.id, group: D.key, to: D.to })

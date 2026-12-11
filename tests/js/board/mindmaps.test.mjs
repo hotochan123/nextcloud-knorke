@@ -694,3 +694,16 @@ test('job 198 AK4: the layout switch sends nothing for a locked map, in modes vi
 	frozen.s.mindmapStyle('layout', 'org')
 	assert.deepEqual(frozen.tr.calls.slice(n).flatMap((b) => b.ops ?? []), [])
 })
+
+test('job 520 AK4: spotMenu on a node: the menu with spot and that node\'s state; mm-child adds below that node', async () => {
+	const menus = []
+	const h = await open()
+	h.s.ui.onContextMenu = (x) => menus.push(x)
+	h.s.select([M])
+	assert.equal(h.s.openSpotMenu({ id: M, kind: 'node', key: B, at: [50, 50] }), true)
+	assert.deepEqual([menus.at(-1).spot, menus.at(-1).mindmap], ['node', { root: false, kids: 0, folded: false, locked: false, placed: false }])
+	h.s.menuAction('mm-child')
+	await opsAfter(h, 0)
+	assert.equal(mindTree(live(h)).nodes.get(focused(h)).parent, B)
+	assert.equal(h.s.openSpotMenu({ id: M, kind: 'node', key: 'n99999999', at: [50, 50] }), false)
+})

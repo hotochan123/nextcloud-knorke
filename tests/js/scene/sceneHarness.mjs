@@ -230,8 +230,8 @@ export function setupScene(items, opts = {}) {
 	model.load(items)
 	const log = []
 	// job 171: onLaser too (only the laser tool calls it, so other logs stay as they were)
-	// job 195: onNodeFocus (only a mind map calls it)
-	const names = ['onIntent', 'onSelection', 'onCamera', 'onUserCamera', 'onPointer', 'onActivity', 'onDragPreview', 'onEditing', 'onTool', 'onGrid', 'onSelectionBox', 'onTouchPan', 'onShortcuts', 'onCursors', 'onLaser', 'onLockedOffer', 'onNodeFocus', 'onSearch']
+	// job 195: onNodeFocus (only a mind map calls it); job 532: onInsert (only the key Z calls it)
+	const names = ['onIntent', 'onSelection', 'onCamera', 'onUserCamera', 'onPointer', 'onActivity', 'onDragPreview', 'onEditing', 'onTool', 'onGrid', 'onSelectionBox', 'onTouchPan', 'onShortcuts', 'onCursors', 'onLaser', 'onLockedOffer', 'onNodeFocus', 'onSearch', 'onInsert']
 	const callbacks = {}
 	for (const n of names) {
 		callbacks[n] = (...args) => {

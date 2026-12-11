@@ -17,10 +17,10 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
-import { LANE_HEAD_W, checkTimelineFrame, colTop, isTimeline, laneBands } from '../../../src/model/lanes.js'
+import { LANE_HEAD_W, LANE_NEW_H, addLane, checkTimelineFrame, colTop, isTimeline, laneBands } from '../../../src/model/lanes.js'
 import {
-	TL_AXIS_H, TL_UNIT_W, axisLabels, barUnits, checkTimeline, dayOf, dayUnits, isTlShape, localMonday, localToday, milestoneUnit,
-	snapEdges, snapX, unitDate, unitLastDate,
+	TL_AXIS_H, TL_ROW_H, TL_UNIT_W, axisLabels, barUnits, checkTimeline, dayOf, dayUnits, isTlShape, localMonday, localToday, milestoneUnit,
+	snapEdges, snapX, typedEnd, unitDate, unitLastDate,
 } from '../../../src/model/timeline.js'
 import { axisOf, snapBox, timelineAt, timelineCsv } from '../../../src/model/timelineFrame.js'
 
@@ -52,6 +52,23 @@ function model(items) {
 	m.load(items)
 	return m
 }
+
+describe('round 6 fixes: a new row of a timeline', () => {
+	test('is as high as the rows of a new timeline (not a swimlane lane), at the end and beside a row', () => {
+		for (const o of [{}, { at: 'l00000001', where: 'below' }]) {
+			const m = model([timeline()])
+			const r = addLane(m, F, o, () => 0.5)
+			const p = r.ops.find((op) => op.id === F).p
+			assert.equal(TL_ROW_H, 100)
+			assert.equal(p['data.lanes.' + r.key].h, TL_ROW_H)
+			assert.equal(p.h, TL_AXIS_H + 300 + TL_ROW_H)
+		}
+		// a swimlane keeps its taller lanes
+		const lanes = timeline({ data: { lanes: { l00000001: { o: 'i0', h: 200 } } } })
+		const r = addLane(model([lanes]), F, {}, () => 0.5)
+		assert.equal(r.ops.find((op) => op.id === F).p['data.lanes.' + r.key].h, LANE_NEW_H)
+	})
+})
 
 describe('job 291 AK1: data.tl like the server', () => {
 	test('golden checks and frames', () => {
@@ -182,13 +199,44 @@ describe('job 291: the axis of a timeline and its CSV', () => {
 			shape(4, 'rect', 48, 290, 80, 40, 'not a bar'),
 			{ id: id(5), t: 'sticky', x: 300, y: 70, w: 100, h: 100, r: 0, z: 'i5', parent: F, data: { text: 'a note' }, style: {} },
 		])
-		const csv = timelineCsv(m, F, ';', { row: 'Zeile', text: 'Text', start: 'Startdatum', end: 'Enddatum' })
-		assert.equal(csv, '﻿Zeile;Text;Startdatum;Enddatum\r\n'
-			+ 'Design;Design;2026-11-02;2026-11-08\r\n'
-			+ 'Design;Build v1;2026-11-09;2026-11-22\r\n'
-			+ 'Build;"\'=HYPERLINK(""x"")";2026-11-26;2026-11-26\r\n', 'job 320: a milestone names the day under its centre (the Thursday of its week)')
+		const csv = timelineCsv(m, F, ';', { row: 'Zeile', text: 'Text', start: 'Startdatum', end: 'Enddatum', progress: 'Fortschritt' })
+		assert.equal(csv, '﻿Zeile;Text;Startdatum;Enddatum;Fortschritt\r\n'
+			+ 'Design;Design;2026-11-02;2026-11-06;\r\n'
+			+ 'Design;Build v1;2026-11-09;2026-11-20;\r\n'
+			+ 'Build;"\'=HYPERLINK(""x"")";2026-11-26;2026-11-26;\r\n', 'job 320: a milestone names the day under its centre (the Thursday of its week)')
 		assert.equal(timelineCsv(m, id(1)), null, 'no timeline')
 		const day = model([timeline({ data: { ...timeline().data, tl: { start: '2026-01-30', unit: 'month' } } }), shape(1, 'tlBar', 48 + 80, 86, 160, 40, 'Q')])
-		assert.equal(timelineCsv(day, F).split('\r\n')[1], 'Design,Q,2026-02-01,2026-03-31')
+		assert.equal(timelineCsv(day, F).split('\r\n')[1], 'Design,Q,2026-02-01,2026-03-31,')
+	})
+
+	test('job 593 AK1 typedEnd: on a week axis a typed Friday or Saturday fills its week, anything else stays', () => {
+		const week = { start: '2030-01-07', unit: 'week' }
+		const d = (iso) => dayOf(iso)
+		const mon = d('2030-01-14')
+		assert.equal(typedEnd(week, mon, d('2030-02-08')), d('2030-02-10'), 'a Friday: the Sunday of its week')
+		assert.equal(typedEnd(week, mon, d('2030-02-09')), d('2030-02-10'), 'a Saturday too')
+		for (const iso of ['2030-02-04', '2030-02-05', '2030-02-06', '2030-02-07', '2030-02-10']) {
+			assert.equal(typedEnd(week, mon, d(iso)), d(iso), iso + ' stays')
+		}
+		assert.equal(typedEnd(week, d('2030-01-16'), d('2030-01-18')), d('2030-01-20'), 'a start on Wednesday, the Friday of that week')
+		assert.equal(typedEnd(week, d('2030-01-18'), d('2030-01-18')), d('2030-01-20'), 'a start on that Friday')
+		assert.equal(typedEnd(week, d('2030-01-19'), d('2030-01-19')), d('2030-01-19'), 'a start on that Saturday: it would show the Sunday, so it stays')
+		for (const unit of ['day', 'month', 'quarter']) {
+			assert.equal(typedEnd({ start: '2030-01-07', unit }, mon, d('2030-02-08')), d('2030-02-08'), unit)
+		}
+		assert.equal(typedEnd(week, mon, null), null, 'no day: as given')
+	})
+
+	test('job 593 AK6 timelineCsv: the end of a week bar as it is shown (the Friday), a real Friday or a day axis as it is', () => {
+		const m = model([
+			timeline(),
+			shape(1, 'tlBar', 48 + 80, 86, 160, 40, 'whole weeks'),
+			shape(2, 'tlBar', 48, 66, 80 * 5 / 7, 40, 'to Friday'),
+		])
+		const lines = timelineCsv(m, F).split('\r\n')
+		assert.equal(lines[1], 'Design,to Friday,2026-11-02,2026-11-06,')
+		assert.equal(lines[2], 'Design,whole weeks,2026-11-09,2026-11-20,', 'stored to Sunday 2026-11-22')
+		const day = model([timeline({ data: { ...timeline().data, tl: { start: '2026-11-02', unit: 'day' } } }), shape(1, 'tlBar', 48, 86, 7 * 80, 40, 'D')])
+		assert.equal(timelineCsv(day, F).split('\r\n')[1], 'Design,D,2026-11-02,2026-11-08,', 'a day axis names the Sunday')
 	})
 })

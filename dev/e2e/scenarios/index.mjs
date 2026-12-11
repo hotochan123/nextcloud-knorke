@@ -405,6 +405,42 @@
  * spacing and back by undo, a date 65 million years back, the CSV; own
  * board, no instance setting) directly after E111, before E09; its flake
  * gate is --only E112 --repeat 3.
+ * Factory job 526: E113 (using a project plan: a bar drawn by a drag, its
+ * name, its right handle, its progress in the context bar, then keys only:
+ * B, →, Shift+→, M, Enter, Delete, and undo step by step; own board, no
+ * instance setting) directly after E112, before E09; its flake gate is
+ * --only E113 --repeat 3.
+ * Factory job 530: E114 (using a chronology: an event by a click on the line,
+ * its kind and a new category in the context bar, a period by a drag, the end
+ * "earlier", a picture uploaded, then keys only: E, →, R, Delete, and undo
+ * step by step; own board, no instance setting) directly after E113, before
+ * E09; its flake gate is --only E114 --repeat 3.
+ * Factory job 533: E115 (project plan and chronology with the pen on a
+ * tablet: "Bar here", the context bar 52 and the date fields 44, a finger
+ * only pans, "Event · date" and "Period from here", no context menu; own
+ * board, no instance setting) directly after E114, before E09; its flake
+ * gate is --only E115 --repeat 3.
+ * Factory job 534: E116 (the views of a project plan and a chronology: the
+ * table, lanes, vertical, the phone with its sheet; own board, no instance
+ * setting) directly after E115, before E09; its flake gate is
+ * --only E116 --repeat 3.
+ * Factory job 545: E117 (the test boards of design round 6b seeded from
+ * dev/e2e/fixtures/boards6b.mjs: each loads whole, every anchor on the edge,
+ * none on the band of a period; own boards, no instance setting) directly
+ * after E116, before E09; its flake gate is --only E117 --repeat 3.
+ * Factory job 554: E118 (design round 6b step 11, the phone: "Deutsche
+ * Geschichte" with magnifier in the vertical view, compact rows 48 high, the
+ * grey strip with the months, no horizontal scrolling, the photo's source;
+ * own board, no instance setting) directly after E117, before E09; its flake
+ * gate is --only E118 --repeat 3.
+ * Factory job 555: E119 (the key event of "Deutsche Geschichte" in the vertical view
+ * keeps its pastel category colour: a phone in the dark theme, a desktop in
+ * the light one; own board, no instance setting) directly after E118, before
+ * E09; its flake gate is --only E119 --repeat 3.
+ * Factory job 583: E120 (arrow keys in a chronology: on a seeded logarithmic
+ * line → moves one event, then two together, by years; ↑ ↓ change nothing
+ * and leave no undo step; own board, no instance setting) directly after
+ * E119, before E09; its flake gate is --only E120 --repeat 3.
  * Factory job 214: M01 (a measurement, no test: the vote list on a phone
  * with 3000 notes against the nearest M1 thresholds; own board, no instance
  * setting) comes last and runs only with --only M01 (measure: true).
@@ -491,6 +527,14 @@ import { E108 } from './labelsabove.mjs'
 import { E109 } from './aiquestion.mjs'
 import { E110, E111 } from './labelside.mjs'
 import { E112 } from './chrono.mjs'
+import { E113 } from './planuse.mjs'
+import { E114 } from './chronouse.mjs'
+import { E115 } from './planpen.mjs'
+import { E116 } from './timeviews.mjs'
+import { E117 } from './boards6b.mjs'
+import { E118 } from './phone6b.mjs'
+import { E119 } from './keyevent6b.mjs'
+import { E120 } from './chronokeys.mjs'
 import { M01 } from './votelist.mjs'
 
-export const SCENARIOS = [E01, E02, E03, E04, E04b, E05, E06, E07, E08, E10, E11, E12, E09b, E09c, E13, E14, E15, E17, E18, E19, E20, E21, E22, E23, E24, E25, E26, E31, E31_PHONE, E31_TABLET, E32, E33, E33_PHONE, E33_TABLET, E34, E37, E38, E39, E40, E41, E41_PHONE, E42, E42_PHONE, E43, E44, E45, E46, E47, E48, E48_TABLET, E48_PHONE, E49, E49_TABLET, E50, E51, E52, E52_TABLET, E52_PHONE, E53, E54, E55, E56, E57, E58, E59, E60, E61, E62, E63, E64, E65, E66, E67, E68, E69, E70, E71, E72, E73, E73_TABLET, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E84, E85, E86, E91, E87, E88, E90, E92, E93, E94, E94_TABLET, E94_PHONE, E95, E96, E97, E98, E99, E100, E101, E102, E103, E104, E105, E106, E107, E108, E109, E110, E111, E112, E09, E16, E27, E28, E28_PHONE, E28_TABLET, E29, E30, E35, E36, E89, M01]
+export const SCENARIOS = [E01, E02, E03, E04, E04b, E05, E06, E07, E08, E10, E11, E12, E09b, E09c, E13, E14, E15, E17, E18, E19, E20, E21, E22, E23, E24, E25, E26, E31, E31_PHONE, E31_TABLET, E32, E33, E33_PHONE, E33_TABLET, E34, E37, E38, E39, E40, E41, E41_PHONE, E42, E42_PHONE, E43, E44, E45, E46, E47, E48, E48_TABLET, E48_PHONE, E49, E49_TABLET, E50, E51, E52, E52_TABLET, E52_PHONE, E53, E54, E55, E56, E57, E58, E59, E60, E61, E62, E63, E64, E65, E66, E67, E68, E69, E70, E71, E72, E73, E73_TABLET, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E84, E85, E86, E91, E87, E88, E90, E92, E93, E94, E94_TABLET, E94_PHONE, E95, E96, E97, E98, E99, E100, E101, E102, E103, E104, E105, E106, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117, E118, E119, E120, E09, E16, E27, E28, E28_PHONE, E28_TABLET, E29, E30, E35, E36, E89, M01]

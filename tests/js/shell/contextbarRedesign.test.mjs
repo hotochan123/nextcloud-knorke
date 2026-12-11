@@ -321,3 +321,21 @@ test('job 235 AK6: only own shapes – text colour and size ("Auto"), no fill, b
 	assert.equal(mixed.valign, null)
 	assert.ok(mixed.textColor && mixed.fontSize)
 })
+
+test('job 559 AK1/AK3: "Unlock all in this frame" under "…" – after lock/unlock while unlockFrame > 0, none at 0; its label, icon and emit; BoardView runs unlockFrame on the selected frame', async () => {
+	assert.deepEqual(moreGroups(sel(['frame'], { lockable: 1, unlockFrame: 3 })).at(-2), ['lock', 'unlock-frame'])
+	assert.ok(!moreGroups(sel(['frame'], { lockable: 1, unlockFrame: 0 })).flat().includes('unlock-frame'))
+	assert.ok(!moreGroups(sel(['frame'], { lockable: 1 })).flat().includes('unlock-frame'), 'missing')
+	const lockedFrame = { ids: ['f'], count: 1, types: new Set(), fields: [], locked: 1, unlocked: 0, lockable: 0, unlockable: 1, unlockFrame: 2 }
+	assert.deepEqual(moreGroups(lockedFrame), [['copy'], ['unlock', 'unlock-frame']])
+	assert.ok(barGroups(lockedFrame).flat().includes('more'))
+	const props = reactive({ selection: sel(['frame'], { lockable: 1, unlockFrame: 3 }), at: null, room: null, apple: false })
+	const { bindings, emitted } = setupOf(ContextBar, props)
+	assert.equal(bindings.moreLabel('unlock-frame'), 'Unlock all in this frame')
+	assert.equal(typeof bindings.MORE_ICONS['unlock-frame'], 'string')
+	const ev = { type: 'click', detail: 1 }
+	bindings.runMore('unlock-frame', ev)
+	assert.deepEqual(emitted.at(-1), ['unlock-frame', ev])
+	const view = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
+	assert.match(view, /@unlock-frame="\(\) => lockAct\(\(s\) => s\.unlockFrame\(s\.selection\[0\]\)\)"/)
+})

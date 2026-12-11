@@ -5,7 +5,7 @@
 /**
  * Small constants and helpers of the board session that the modules split
  * off BoardSession.js need too (factory job 255; job 257: metaMapOf and
- * modelItems for the tags). A leaf: it imports
+ * modelItems for the tags; job 596: pick for the chronology). A leaf: it imports
  * nothing of src/board/, so neither BoardSession.js nor its modules form a
  * cycle through it.
  */
@@ -48,4 +48,16 @@ export function* modelItems(model) {
 	for (const id of model.ids()) {
 		yield model.get(id)
 	}
+}
+
+/**
+ * @param {Map|object|null} m Map or plain object
+ * @param {string} k key
+ * @return {any}
+ */
+export function pick(m, k) {
+	if (m instanceof Map) {
+		return m.get(k)
+	}
+	return m && typeof m === 'object' && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined
 }

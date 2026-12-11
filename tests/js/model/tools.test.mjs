@@ -76,7 +76,7 @@ describe('tools', () => {
 	test('job 199 AK5: the frame tool offers frame "Frame" and lanes "Swimlanes" (default first), job 291: and timeline "Timeline", job 509: and chrono "Chronology", in German "Frame" and "Swimlanes"', () => {
 		assert.deepEqual([...FRAME_TOOL_KINDS], ['frame', 'lanes', 'timeline', 'chrono'])
 		assert.ok(Object.isFrozen(FRAME_TOOL_KINDS))
-		assert.deepEqual(FRAME_TOOL_KINDS.map(frameKindLabel), ['Frame', 'Swimlanes', 'Timeline', 'Chronology'])
+		assert.deepEqual(FRAME_TOOL_KINDS.map(frameKindLabel), ['Frame', 'Swimlanes', 'Project plan', 'Chronology'], 'job 532: "Timeline" is "Project plan"')
 		const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
 		assert.deepEqual([de.Frame, de.Swimlanes], ['Frame', 'Swimlanes'])
 	})

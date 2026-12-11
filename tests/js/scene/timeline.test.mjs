@@ -232,8 +232,9 @@ describe('job 291 round 2: a finger held in an empty row of the selected timelin
 	})
 })
 
-describe('job 291 round 3: a finger on a selected bar takes the bar, not its handles', () => {
-	for (const type of ['touch', 'pen']) test(type + ' at 75 %: drags the selected bar from its middle: it moves and snaps, no connector, no resize', () => {
+describe('job 291 round 3: a pen on a selected bar takes the bar, not its handles', () => {
+	// (job 533, A7) a finger no longer drags a bar: it pans (planPen.test.mjs)
+	for (const type of ['pen']) test(type + ' at 75 %: drags the selected bar from its middle: it moves and snaps, no connector, no resize', () => {
 		setup([tl(), bar(A, 48 + 80, 86)])
 		h.scene.setCamera({ x: 0, y: 0, scale: 0.75 })
 		h.scene.setSelection([A])

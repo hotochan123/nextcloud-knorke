@@ -29,7 +29,7 @@
  *   (marker: none of the class names "Ellipse", "Arrow", "Star", "Wedge",
  *   "RegularPolygon"; "Transformer" and Filters are no markers, Konva core
  *   mentions them itself)
- * - the three JS files main, vendor and canvas together exceed 535 KiB
+ * - the three JS files main, vendor and canvas together exceed 619 KiB
  *   with gzip -9 (350 until factory job 155, whose undo rule needed the
  *   room: main stood at 349.8; 360 until factory job 172, reactions: 364.2;
  *   370 until factory job 173, tables: 374.9 after the merge with job 172;
@@ -134,7 +134,60 @@
  *   factory job 509, the chronology: 531.3 with it; 532 until factory job
  *   513, the future side of a chronology: 532.4 with it; 533 until the
  *   security audit of 2026-12-05: 532.4 before it, 533.3 with the dependency
- *   updates (DOMPurify 3.5.1), 534.1 with all of it)
+ *   updates (DOMPurify 3.5.1), 534.1 with all of it; 535 until factory
+ *   job 520, the "⋮" buttons of rows, columns, lanes and nodes: 535.7 with
+ *   it; 536 until factory job 521, the canvas settings in the zoom menu and
+ *   "Unlock all" in the moderation menu: 536.6 with it; 537 until factory
+ *   job 522, one way to work with structures (drag a "⋮", Enter and Tab):
+ *   537.5 with it; 538 until factory job 523, building blocks of the project
+ *   plan and the chronology (date format, date badge, zoom rule): 540.0 with
+ *   it; 541 until factory job 524, the drawing of the project plan: 545.9
+ *   with it; 546 until factory job 526, using the project plan: 553.3; 554
+ *   until factory job 528, the drawing of the chronology: 559.6; 560 until
+ *   factory job 530, using the chronology: 570.7; 571 until factory job 532,
+ *   the gallery "Insert", the start card and the empty states: 573.9; 574
+ *   until factory job 533, the pen on project plan and chronology: 575.8;
+ *   576 until factory job 534, the views of project plan and chronology
+ *   (the views themselves lazy): 576.8; 577 until factory job 539, a bar or
+ *   milestone stays in its project plan while dragged: 577.9; 578 until
+ *   factory job 540, the zones at the edge of a project plan: 581.1; 582
+ *   until factory job 541, lanes on overlap in a project plan: 582.6;
+ *   583 until factory job 542, detach as shape and the milestone flag: 583.5;
+ *   584 until factory job 545, the anchors, stems and rows of a chronology
+ *   (round 6b step 5): 584.8;
+ *   585 until factory job 547, one row of cards on each side and compact
+ *   cards (round 6b step 6): 585.7;
+ *   586 until factory job 549, the magnifier of a chronology (round 6b
+ *   step 7): 588.0; 589 until factory job 550, the length of a chronology by
+ *   its content and the zone "Extend line" (round 6b step 8): 591.0; 592
+ *   until factory job 551, the zoom steps of a chronology (round 6b step 9):
+ *   595.7, 597 after its round 2, the label hit: 596.2; 597 until factory
+ *   job 552, the list of a dense spot and the jump (round 6b step 10): 599.5;
+ *   600 until factory job 556, typed dates that grow a project plan: 600.1;
+ *   601 until factory job 561, old plans to the new grid: 601.0 after the
+ *   merge with job 559; 602 until factory job 566, a new unit keeps the
+ *   width of a chronology: 602.9; 603 until factory job 566, the same:
+ *   603.1 after the merge with job 565; 604 until factory job 567, the
+ *   period on the line of a chronology: 604.2 after the merge with job 568;
+ *   605 until factory job 569, an even chronology without long stems: 605.2;
+ *   606 until factory job 578, arrow keys keep bars and milestones in their
+ *   project plan: 606.3; 607 until factory job 582, Alt+arrow beside an
+ *   event or a bar: 607.1; 608 until factory job 581, pasted and duplicated
+ *   events, periods and bars take their place: 608.0 after the merge with
+ *   job 582; 609 until factory job 586, a milestone on a bar keeps its
+ *   name: 609.2; 610 until factory job 588, views and export of plans and
+ *   chronologies for everyone who sees them: 610.1 after the merge with
+ *   job 586; 611 until factory job 591, dependencies route around the text
+ *   beside a bar: 611.04 after the merge with job 590; 612 until factory
+ *   job 596, the chronology out of BoardSession.js into a module of its
+ *   own: 612.45; 613 until factory job 602, one check for the typed
+ *   fields of a project plan: 613.06; 614 until factory job 608, a grey
+ *   placeholder in a mind map root without text: 614.1 after the merge
+ *   with job 607; 615 until factory job 616, a milestone wins against the
+ *   dependency under it: 615.02; 616 until factory job 619, dependencies
+ *   keep out of every label of the plan: 616.54; 617 until factory job 620,
+ *   squeezed gaps of a chronology with magnifier: 618.53 after the merge
+ *   with job 619)
  * - the bundle does not match src/ on disk (build/check-fresh.mjs: a source
  *   saved while vite was bundling, or no source maps to tell)
  * - (SPEC-M1 §24, R13) a bundled package without a LICENSE file of its own
@@ -154,7 +207,7 @@ import { constants, gzipSync } from 'node:zlib'
 import { checkFresh } from './check-fresh.mjs'
 import { LAZY_AREAS } from './lazy-areas.mjs'
 
-export const GZIP_BUDGET = 535 * 1024
+export const GZIP_BUDGET = 619 * 1024
 /** (job 172) gzip -9 budget of the one lazy emoji chunk. */
 export const EMOJI_BUDGET = 160 * 1024
 /** (job 217) The lazy parts: chunk name → the roots it must hold (build/lazy-areas.mjs). */

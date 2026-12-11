@@ -566,8 +566,14 @@ import {
 	laneGroupW, laneHeadW, laneRuns, namePath,
 } from '../model/lanes.js'
 import { axisOf, snapBox } from '../model/timelineFrame.js'
-import { chronoHandle, isChrono, snapDrag } from '../model/chronoFrame.js'
-import { localToday as chToday, refX, xOf } from '../model/chrono.js'
+import { planPart } from '../model/planEdit.js'
+import { isTlShape } from '../model/timeline.js'
+import { PlanController } from './PlanController.js'
+import { ChronoController } from './ChronoController.js'
+import { chronoHandle, isChrono } from '../model/chronoFrame.js'
+import { eventCardInk, eventCardOf } from '../model/chronoView.js'
+import { narrowTapOpens, timeOfTap } from '../model/chronoEdit.js'
+import { isChShape, localToday as chToday } from '../model/chrono.js'
 import { isLocked } from '../model/locks.js'
 import {
 	INK_ERASER_COARSE_PX, INK_ERASER_PX, INK_TOLERANCE_PX, MARKER_OPACITY, PEN_COLORS, PEN_DEFAULTS, PEN_TOOL_KINDS, PEN_WIDTHS,
@@ -583,13 +589,13 @@ import { onImageReady } from './imageCache.js'
 import { placeablePicture } from '../model/shapeImage.js'
 import { isUnfilledShape, labelReachSides, shapeLabelOf } from '../model/SceneModel.js'
 import {
-	TABLE_CELL_MAX, TABLE_FONT_SIZE, TABLE_PAD, cellBox, cellPath, estimateCellHeight, firstCell, hasCell, isHeadCell, neighbourCell,
+	TABLE_CELL_MAX, TABLE_FONT_SIZE, TABLE_PAD, cellBox, cellPath, estimateCellHeight, firstCell, hasCell, isHeadCell, neighbourCell, parseCell,
 	stepCell,
 } from '../model/table.js'
 import { buildSnapIndex, distanceText, guideMeasure, sizeText, snapMoveDetail } from '../model/snap.js'
 import {
 	MM_BADGE_GAP, MM_BADGE_H, MM_BADGE_ORG_GAP, MM_CARD_BAND, MM_DOT_R, MM_GAP_X, MM_GAP_Y, MM_ORG_GAP_X, MM_ORG_GAP_Y, MM_TEXT_MAX, clearPlus, drawnShape, dropTarget, estimateNodeSize, isBoxLayout,
-	mindTree, mindmapLayout, nodeAtLayout, nodeText, nodesOf, placeNode, previewMindmap, stepFocus, textPath as nodeTextPath, visibleAncestor,
+	mindTree, mindmapLayout, nodeAtLayout, nodeText, nodesOf, placeNode, previewMindmap, spotPlace, stepFocus, textPath as nodeTextPath, visibleAncestor,
 } from '../model/mindmap.js'
 import { frameParentFor } from '../model/nesting.js'
 import { noteFontSize } from '../model/text.js'
@@ -603,6 +609,7 @@ import {
 	SELECTION_COLOR, STRUCT_PLUS_PX, TABLE_EDIT_MIX, laneTones, mixColor, noteTextColor, selectionColorOf, shownColor,
 } from '../model/tokens.js'
 import { Camera, clampScale, freePart, viewRectOf } from './Camera.js'
+import { SPOT_TOL } from '../model/chronoZoom.js'
 import { ConnectController, plusHandles, plusOffset, pointOffset, snapAt } from './ConnectController.js'
 import { CursorLayer, setStyles } from './CursorLayer.js'
 import { GestureController, LONG_PRESS_MS, TAP_SLOP_PX, isRightPress } from './GestureController.js'
@@ -611,18 +618,20 @@ import { DRAG_THRESHOLD_PX, HIT_TOL_MOUSE_PX, HIT_TOL_TOUCH_PX, InputController 
 import { KonvaRenderer, handleLook } from './KonvaRenderer.js'
 import { LaserLayer } from './LaserLayer.js'
 import { InkLayer } from './InkLayer.js'
-import { isStructPlus, onStructPlus } from './nodes/plusButton.js'
+import { SPOT_ROOM_PX, isSpotHandle, isStructPlus, onStructPlus, spotHandle } from './nodes/plusButton.js'
 import { bandAt, reactionAt, reactionBand } from './nodes/reactions.js'
 import { padLook } from './nodes/pad.js'
 import { shapeTextBlock, shapeTextBox } from './nodes/shape.js'
 import { noteTextReserve, tagMoreAt } from './nodes/tags.js'
 import { titleHintText } from './nodes/titleHint.js'
+import { titleTabShown } from './nodes/frame.js'
 import { Selection, topLevel } from './Selection.js'
 import { isCovered } from '../model/privateWriting.js'
 import { TextEditor } from './TextEditor.js'
 import { isApplePlatform } from '../util/device.js'
 import { openLink } from '../util/openLink.js'
 import { StructureController } from './StructureController.js'
+import { TimeDragRules } from './TimeDragRules.js'
 import { TransformController } from './TransformController.js'
 
 /**
@@ -675,6 +684,7 @@ import { TransformController } from './TransformController.js'
  *   {type:'vote', id:string, rect:{x:number, y:number, w:number, h:number}} |
  *   {type:'voteMiss', id:(string|null)} |
  *   {type:'contextMenu', id:(string|null), at:[number, number]} |
+ *   {type:'timeMenu', id:string, at:[number, number]} | {type:'chronoView', id:string} | {type:'planTable', id:string} |
  *   {type:'neighbour', id:string, side:('t'|'r'|'b'|'l'), connect?:{route:string, endCap:string}} |
  *   {type:'undo'} | {type:'redo'} |
  *   {type:'react', id:string, e:string} | {type:'reactPick', id:string, rect:{x:number, y:number, w:number, h:number}} |
@@ -751,6 +761,9 @@ import { TransformController } from './TransformController.js'
  *   in the frame after a movement ends; a change of the selection, the model, the camera or the container
  *   size reports the new box without a null before it. (job 190) Without a selection but with an offer of
  *   locked items it is the box of the offered items that still exist and are locked (keep = box).
+ *   (job 604) avoid = for a selection of connectors only, the screen boxes (hull of the rotated box) of the
+ *   items their ends are bound to, each item once, start before end; else []. The bar keeps off them
+ *   (barPlace.js); a change of avoid alone is reported like one of box.
  *   onTouchPan (factory job 142, the shell's one-time tip about "hold, then drag"): a finger on empty canvas
  *   started the one-finger pan (moved beyond TAP_SLOP_PX while pending); once per pan, only in mode edit with
  *   the select tool. Never for a tap, a hold that became a marquee, a finger on an item (drag), a pinch, the
@@ -767,7 +780,7 @@ import { TransformController } from './TransformController.js'
  *   down, active false only when the last pointer down reports pointerup/pointercancel (a second finger
  *   neither starts a second press nor ends the first). A switch to mode edit ends an open press with
  *   active false. Not reported in mode edit (drag/gesture cover it there).
- * @typedef {{box:{x:number, y:number, w:number, h:number}, keep:{x:number, y:number, w:number, h:number}}} SelectionBox
+ * @typedef {{box:{x:number, y:number, w:number, h:number}, keep:{x:number, y:number, w:number, h:number}, avoid:{x:number, y:number, w:number, h:number}[]}} SelectionBox
  *   (factory job 137) onSelectionBox's value, container px
  */
 
@@ -788,7 +801,7 @@ export const TITLE_REVEAL_EDGE_PX = 8
 const DEFAULT_LIMITS = Object.freeze({ maxText: 6000, maxTitle: 200, maxLabel: 200 })
 /** (job 154) the stages of the mouse wheel without Ctrl/⌘ (GestureController option wheel); anything else is 'auto'. */
 export const WHEEL_STAGES = Object.freeze(['auto', 'zoom', 'pan'])
-const CALLBACKS = ['onIntent', 'onSelection', 'onCamera', 'onUserCamera', 'onPointer', 'onActivity', 'onDragPreview', 'onEditing', 'onTool', 'onGrid', 'onSelectionBox', 'onTouchPan', 'onShortcuts', 'onCursors', 'onLaser', 'onLockedOffer', 'onNodeFocus', 'viewInsets', 'onSearch']
+const CALLBACKS = ['onIntent', 'onSelection', 'onCamera', 'onUserCamera', 'onPointer', 'onActivity', 'onDragPreview', 'onEditing', 'onTool', 'onGrid', 'onSelectionBox', 'onTouchPan', 'onShortcuts', 'onInsert', 'onCursors', 'onLaser', 'onLockedOffer', 'onNodeFocus', 'viewInsets', 'onSearch']
 /**
  * (job 171) A laser stroke held still reports its point again after this long (ms): at least one point every
  * 100 ms with frames of up to 20 ms (the receivers join points up to 300 ms apart).
@@ -1099,6 +1112,8 @@ export class SceneManager {
 	#container
 	#model
 	#cb
+	/** (job 567) the bars at the sides of the view are measured again before the next camera is drawn */
+	#insetsDirty = false
 	/** @type {SceneMode} */
 	#mode = 'edit'
 	/** mode !== 'edit' (vote is view-only until stage 3) */
@@ -1140,6 +1155,10 @@ export class SceneManager {
 	#camPending = null
 	#drag = null
 	#xf = null
+	/** (job 526) PlanController: the ghost, drawing a bar, the milestone mode, the controls of the plans */
+	#plans = null
+	/** (job 530) ChronoController: the line as a create zone, its ends, the picture field */
+	#chronos = null
 	#xfTarget = null
 	/**
 	 * snapping of a running transform (R12): {index (null at 'rot'), guides shown, gaps (always []), (job 194)
@@ -1159,6 +1178,8 @@ export class SceneManager {
 	#hoverHandle = null
 	/** (job 231) the container point of the last hover of the mouse or a pen, null during a press and off the canvas */
 	#hoverSp = null
+	/** (job 524) the world point of the last hover on the canvas (the badge of a bar without text), else null */
+	#hoverW = null
 	/** (job 231) the look of a pen or a finger (every handle shows, touch size), else the mouse's */
 	#touchLook = false
 	/** (job 265) the colour of the own selection (selectionColorOf), also the frame of a table cell's editor */
@@ -1221,12 +1242,21 @@ export class SceneManager {
 	#reactCfg = { canReact: false, me: null, touch: false }
 	/** (job 172) the note under a mouse or hovering pen (its box or its band), else null */
 	#reactHover = null
+	// (job 552) the key of the target of a chronology's overview under a hovering mouse or pen; the back button shows
+	#spotHover = null
+	#chronoBack = false
 	/** (job 172) the ReactState the renderer got last, as a key (only changes are handed on) */
 	#reactKey = ''
 	/** (job 172) the press a row part took: {pid, type, x, y, init, hit, held, timer}, else null */
 	#reactPress = null
 	/** (job 279) a Ctrl/⌘ press of a mouse or pen that may open a link: {pid, x, y} */
 	#linkPress = null
+	/** (Job 534) the press that may become a tap on a chronology below NARROW_PX: {pid, x, y}, null when two pointers are down */
+	#narrowPress = null
+	#narrowDown = new Set()
+	/** (job 588) the last pointerdown on the canvas: {type, right, x, y}; the held finger's touchend is still to cancel */
+	#timeDown = null
+	#timeTouchEnd = false
 	/** (job 172) a pointerdown is being sent again (handed over): the scene lets it pass */
 	#reactReplay = false
 	/** (job 172) the pill a resting mouse is on ({key, timer, shown}), else null */
@@ -1255,6 +1285,8 @@ export class SceneManager {
 	#hoverBorder = false
 	/** (job 258) tables, lanes and their drags, the one local table preview (StructureController) */
 	#structure
+	/** (job 599) the rules of project plans and chronologies: drags, zones, lanes, the date badge, Tab (TimeDragRules) */
+	#time
 	/**
 	 * (job 188) a note being taken off a pad: the pad, the world point of the press, the pile's corner then
 	 * (x0, y0), size and fill of the note and its top-left corner now (x, y); null while none is
@@ -1311,6 +1343,35 @@ export class SceneManager {
 		this.#xf = new TransformController(model)
 		this.#cc = new ConnectController(model)
 		const scene = this
+		// (job 526) the pointer side of using a project plan
+		this.#plans = new PlanController(model, {
+			editable: () => scene.#mounted && !scene.#destroyed && scene.#mode === 'edit' && !scene.#viewOnly && scene.#tool === 'select',
+			scale: () => scene.#liveCam().scale,
+			intent: (i) => scene.#call('onIntent', i),
+			ghost: (g) => {
+				if (scene.#mounted && !scene.#destroyed) scene.#renderer.setPlanGhost(g)
+				scene.#time.syncTimeBadge()
+				scene.#wake()
+			},
+			ui: (u) => {
+				if (!scene.#mounted || scene.#destroyed) return
+				scene.#renderer.setPlanUi(u)
+				scene.#applyCursorStyle()
+			},
+		})
+		// (job 530) the pointer side of using a chronology
+		this.#chronos = new ChronoController(model, {
+			editable: () => scene.#mounted && !scene.#destroyed && scene.#mode === 'edit' && !scene.#viewOnly && scene.#tool === 'select',
+			scale: () => scene.#liveCam().scale,
+			intent: (i) => scene.#call('onIntent', i),
+			selected: () => (scene.#editor.id === null ? scene.#selection.values() : []),
+			ui: (st) => {
+				if (!scene.#mounted || scene.#destroyed) return
+				scene.#renderer.setChronoUi(st)
+				scene.#applyCursorStyle()
+				scene.#wake()
+			},
+		})
 		this.#structure = new StructureController({
 			get model() { return scene.#model },
 			get renderer() { return scene.#renderer },
@@ -1328,6 +1389,21 @@ export class SceneManager {
 				this.#handlesDirty = true
 			},
 			measureCell: (text, w, bold) => this.measureTableCell(text, w, bold),
+		})
+		this.#time = new TimeDragRules({
+			get model() { return scene.#model },
+			get renderer() { return scene.#renderer },
+			get selection() { return scene.#selection },
+			get keys() { return scene.#mode === 'edit' && !scene.#viewOnly && scene.#tool === 'select' && scene.#editor.id === null },
+			get drag() { return scene.#drag },
+			get xf() { return scene.#xf },
+			get plans() { return scene.#plans },
+			get hoverW() { return scene.#hoverW },
+			get mounted() { return scene.#mounted && !scene.#destroyed },
+			scale: () => this.#liveCam().scale,
+			presence: () => this.#renderPresence(performance.now()),
+			selectionChanged: () => this.#selectionChanged(true),
+			viewInsets: () => this.#cb.viewInsets?.() ?? null,
 		})
 	}
 
@@ -1359,6 +1435,8 @@ export class SceneManager {
 		}
 		this.#selColor = selectionColorOf(primary)
 		this.#renderer.setSelectionColor(this.#selColor)
+		// (job 526) the controls of the plans ("+ Row", the unit button) while the board is edited
+		this.#renderer.setPlanUi({ on: true, hover: null })
 		try {
 			this.#touchLook = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches === true
 		} catch (e) {
@@ -1389,12 +1467,23 @@ export class SceneManager {
 		// (job 279) Ctrl/⌘ + click on a link opens it; the press itself goes on as usual
 		this.#listen(this.#container, 'pointerdown', this.#onLinkDown)
 		this.#listen(this.#container, 'pointerup', this.#onLinkUp)
+		// (job 534) below 600 px a tap on a chronology opens its vertical view
+		this.#listen(this.#container, 'pointerdown', this.#onNarrowDown)
+		this.#listen(this.#container, 'pointerup', this.#onNarrowUp)
+		this.#listen(this.#container, 'pointercancel', this.#onNarrowUp)
 		this.#listen(this.#container, 'pointermove', this.#onReactMove)
 		this.#listen(this.#container, 'pointerup', this.#onReactUp)
 		this.#listen(this.#container, 'pointercancel', this.#onReactUp)
 		this.#listen(this.#container, 'pointerleave', this.#onReactLeave)
 		this.#listen(this.#container, 'dblclick', this.#onReactDblClick)
 		this.#listen(this.#container, 'contextmenu', this.#onReactMenu)
+		// (job 588) a pen held still, macOS Ctrl+click outside mode edit: the menu of a plan's or chronology's views
+		this.#listen(this.#container, 'contextmenu', this.#onTimeContext)
+		this.#listen(this.#container, 'touchend', this.#onTimeTouchEnd)
+		// (job 530) a picture file dragged onto a chronology
+		this.#listen(this.#container, 'dragover', this.#onFileOver)
+		this.#listen(this.#container, 'dragleave', this.#onFileLeave)
+		this.#listen(this.#container, 'drop', this.#onFileDrop)
 		this.#listen(this.#container, 'touchend', this.#onReactTouchEnd)
 		// (job 189) the pick tap's touchend; a new touch forgets a flag whose touchend never came
 		this.#listen(this.#container, 'touchend', this.#onPickTouchEnd)
@@ -1449,12 +1538,19 @@ export class SceneManager {
 			// stage 3: taps and clicks of mode vote (job 151: a finger's tap in mode edit), the late start of
 			// mouse/pen pans there, glides end first; (job 156) a right click goes to the menu (mode edit only,
 			// InputController.rightClick), never to #tap: no vote, voteMiss or small-target zoom
-			onTap: (e, button) => (button === 2 ? this.#input.rightClick(e) : this.#tap(e)),
+			// (job 588) outside mode edit a right click on a project plan or chronology opens its menu of views
+			onTap: (e, button) => {
+				if (button !== 2) return this.#tap(e)
+				this.#input.rightClick(e)
+				if (this.#mode !== 'edit') this.#timeMenuOf(e)
+			},
 			// (job 156) and every right press in every mode (job 168: the pen's beyond TAP_SLOP_PX)
 			deferPan: (e) => (isRightPress(e) || ((this.#mode === 'vote' || this.#pick) && e.button === 0) ? (e.pointerType === 'pen' ? TAP_SLOP_PX : DRAG_THRESHOLD_PX) : 0),
 			beforeStart: () => this.#abortGlide(),
 			// (R38) a first finger held still on empty canvas: the input controller may take it for a marquee
 			longPress: (id, p) => this.#input.claimLongPress(id, p),
+			// (job 588) modes view and vote: a finger held still on a project plan or chronology opens its menu of views
+			longPressView: (id, p) => this.#timeHold(p),
 			// (job 163) a first finger that moves before its hold ran out: it may drag the selection from its frame
 			claimDrag: (id, p) => this.#input.claimDrag(id, p),
 			// (job 142) the pan of a finger where holding it still would have drawn a selection frame
@@ -1473,9 +1569,11 @@ export class SceneManager {
 		if (this.#vote !== null) this.#pushVoteBadges()
 		this.#camera.set(-w / 2, -h / 2, 1)
 		this.#pendingCam = true
+		this.#insetsDirty = true
 		if (typeof ResizeObserver !== 'undefined') {
 			this.#resizeObserver = new ResizeObserver(() => {
 				this.#resizePending = true
+				this.#insetsDirty = true
 				this.#wake()
 			})
 			this.#resizeObserver.observe(this.#container)
@@ -1517,6 +1615,7 @@ export class SceneManager {
 		this.#drag = null
 		this.#xf.end()
 		this.#sizeLabel = null
+		this.#time.reset()
 		this.#xfSnap = null
 		this.#cc.end()
 		this.#model.setBoxResolver(null)
@@ -1874,8 +1973,9 @@ export class SceneManager {
 			// (job 195) the mind map of a dragged node is gone: no move
 			this.#input.cancel()
 		}
-		if (this.#structure.headDrag !== null && !hasLanes(this.#model.get(this.#structure.headDrag.id))) {
-			// (job 208) the frame of a dragged head is gone (or has no lanes any more): no move
+		const hd = this.#structure.headDrag
+		if (hd !== null && (hd.table ? this.#model.get(hd.id)?.t !== 'table' : !hasLanes(this.#model.get(hd.id)))) {
+			// (job 208) the frame of a dragged head is gone (or has no lanes any more): no move; (job 522) a table's too
 			this.#input.cancel()
 		}
 		// what is votable may change with any item (type, parent, removal)
@@ -1895,7 +1995,7 @@ export class SceneManager {
 		const p = this.#pendingOpen
 		if (p && this.#model.has(p.id) && !this.#editor.closing) {
 			this.#pendingOpen = null
-			this.openTextEditor(p.id, { text: p.text, notice: p.notice, cell: p.cell ?? null })
+			this.openTextEditor(p.id, { text: p.text, notice: p.notice, cell: p.cell ?? null, selectAll: p.selectAll === true })
 		}
 		this.#presenceDirty = this.#presenceDirty || this.#samplesActive
 		this.#handlesDirty = true
@@ -1962,6 +2062,10 @@ export class SceneManager {
 			// (job 159) another tool drops a hanging connector (InputController); (job 171) a laser stroke ends
 			if (this.#ccHang !== null || this.#laserPress !== null || this.#inkPress !== null) this.#input.cancel()
 			this.#tool = tool
+			// (job 526) no ghost, no milestone mode with another tool
+			this.#plans?.cancel()
+			// (job 530) no zone, no end being dragged
+			this.#chronos?.cancel()
 			this.#handlesDirty = true
 			this.#applyCursorStyle()
 			this.#wake()
@@ -2076,6 +2180,9 @@ export class SceneManager {
 		this.#reactDrop()
 		// (job 151) the lock symbols only in mode edit
 		if (!this.#destroyed) this.#renderer.setMode(mode)
+		// (job 526) and the controls of the plans; no ghost, no milestone mode outside it
+		this.#plans?.cancel()
+		this.#chronos?.cancel()
 		this.#handlesDirty = true
 		this.#applyCursorStyle()
 		if (mode === 'edit' && this.#press.active) {
@@ -2587,15 +2694,16 @@ export class SceneManager {
 	 * the box; only an own shape (kind image) opens none.
 	 *
 	 * @param {string} id item id
-	 * @param {{text?:(string|null), notice?:(string|null), cell?:(string|null)}} [opts] start text, notice, the cell of a table
+	 * @param {{text?:(string|null), notice?:(string|null), cell?:(string|null), selectAll?: boolean}} [opts] start text, notice,
+	 *   the cell of a table; (job 540) selectAll: the whole text selected (a new row's name: typing replaces it)
 	 * @return {boolean} true when the editor is open (or opens after the close) for id
 	 */
-	openTextEditor(id, { text = null, notice = null, cell = null } = {}) {
+	openTextEditor(id, { text = null, notice = null, cell = null, selectAll = false } = {}) {
 		if (!this.#mounted || this.#destroyed) return false
 		const it = this.#model.get(id)
 		if (!it || this.#editor.closing) {
 			if (text === null || it) {
-				this.#pendingOpen = { id, text, notice, cell, until: performance.now() + PENDING_OPEN_MS }
+				this.#pendingOpen = { id, text, notice, cell, selectAll, until: performance.now() + PENDING_OPEN_MS }
 				this.#wake()
 			}
 			return !!it
@@ -2612,7 +2720,7 @@ export class SceneManager {
 			if (!laneBands(it).some((b) => b.key === cell) && !colBands(it).some((b) => b.key === cell) &&
 				!laneRuns(it).some((r) => r.key === cell) && !colRuns(it).some((r) => r.key === cell)) return false
 			if (text === null && notice === null && (isLocked(it) || this.#viewOnly)) return false
-			return this.#openEditor(id, { text, notice, takeover: false, cell })
+			return this.#openEditor(id, { text, notice, takeover: false, cell, selectAll })
 		}
 		const c = table
 			? (cell === null ? firstCell(it) : (hasCell(it, cell) ? cell : null))
@@ -2627,7 +2735,7 @@ export class SceneManager {
 				return false
 			}
 		}
-		return this.#openEditor(id, { text, notice, takeover: false, cell: c })
+		return this.#openEditor(id, { text, notice, takeover: false, cell: c, selectAll })
 	}
 
 	/**
@@ -2663,35 +2771,6 @@ export class SceneManager {
 	}
 
 	// ---------------------------------------------------------------- stats
-
-	/**
-	 * (Job 509) stats().chronos: every chronology as {id, unit, scale, start, ref, lineY (world), today (x of its line
-	 * relative to the frame, null off the line), events, periods (their counts)}.
-	 *
-	 * @return {Array<object>}
-	 */
-	#chronoStats() {
-		const out = []
-		const today = chToday()
-		for (const id of this.#model.ids()) {
-			const it = this.#model.get(id)
-			const a = isChrono(it) ? this.#model.abs(id) : null
-			if (!a) continue
-			const ch = it.data.ch
-			const tx = xOf(ch, today, a.w, today)
-			let events = 0
-			let periods = 0
-			for (const cid of this.#model.childrenOf(id) ?? []) {
-				const k = this.#model.get(cid)?.data?.kind
-				if (k === 'chEvent') events++
-				else if (k === 'chPeriod') periods++
-			}
-			// (job 513) fw: the width of the future area (0: none), refX: x of the reference from the left edge
-			const rx = refX(ch, a.w)
-			out.push({ id, unit: ch.unit, scale: ch.scale, start: ch.start, ref: ch.ref ?? null, lineY: a.y + a.h / 2, today: tx >= 0 && tx <= a.w ? tx : null, events, periods, fw: a.w - rx, refX: rx })
-		}
-		return out
-	}
 
 	/**
 	 * (Job 291) stats().timelines: every timeline as {id, start, unit, x0 (world x of unit 0), units (a cut last
@@ -2805,6 +2884,18 @@ export class SceneManager {
 			measureLines: (this.#drag ?? this.#xfSnap)?.measures.length ?? 0,
 			snapLabels: (this.#drag ?? this.#xfSnap)?.labels.map((l) => l.text) ?? [],
 			sizeLabel: this.#sizeLabel?.text ?? null,
+			// job 523
+			timeBadge: this.#time.timeBadge?.text ?? null,
+			// job 540: the zones at the edge of a plan while a bar or milestone is dragged
+			planZones: this.#drag?.zone ? { sides: this.#drag.zone.rects.map((r) => r.side), hot: this.#drag.zone.hot, n: this.#drag.zone.n } : null,
+			// job 550: the zone "Extend line" of a chronology and the last date a dragged child stopped at
+			chronoZone: this.#drag?.chZone ? { chrono: this.#drag.chZone.chrono, hot: this.#drag.chZone.hot, n: this.#drag.chZone.n, rect: { ...this.#drag.chZone.rect } } : null,
+			chronoStop: this.#drag?.chStop ?? null,
+			// job 526: the ghost of a project plan, its milestone mode
+			planGhost: this.#plans?.ghost ? { kind: this.#plans.ghost.kind, box: { ...this.#plans.ghost.box }, ...(this.#plans.ghost.offer ? { offer: this.#plans.ghost.offer } : {}) } : null,
+			// job 530: what using a chronology shows
+			chronoUi: this.#chronos?.state ? structuredClone(this.#chronos.state) : null,
+			msMode: this.#plans?.msMode ?? null,
 			grid: this.#grid,
 			gridSnap: this.#gridSnap,
 			wheel: this.#wheel,
@@ -2823,7 +2914,7 @@ export class SceneManager {
 			// job 291
 			timelines: this.#mounted && !this.#destroyed ? this.#timelineStats() : [],
 			// job 509
-			chronos: this.#mounted && !this.#destroyed ? this.#chronoStats() : [],
+			chronos: this.#mounted && !this.#destroyed ? this.#time.chronoStats() : [],
 			// job 188
 			notePreview: this.#take !== null ? { id: this.#take.id, x: this.#take.x, y: this.#take.y, w: this.#take.w, h: this.#take.h } : null,
 			// job 195
@@ -3113,6 +3204,12 @@ export class SceneManager {
 		this.#pendingCam = false
 		const c = this.#camera.get()
 		const t0 = performance.now()
+		// (job 567) the bars at the sides, measured once after the mount and each resize: a period's name on the line
+		// stays right of them
+		if (this.#insetsDirty) {
+			this.#insetsDirty = false
+			this.#renderer.setViewInsets(this.#cb.viewInsets?.() ?? null)
+		}
 		this.#renderer.setCamera(c.x, c.y, c.scale)
 		this.#lastCameraMs = performance.now() - t0
 		this.#presenceDirty = this.#presenceDirty || this.#samplesActive
@@ -3307,11 +3404,19 @@ export class SceneManager {
 		else if (this.#structure.colDrag !== null) cursor = typeof this.#structure.colDrag.lane === 'string' || this.#structure.colDrag.ax === 'y' ? 'row-resize' : 'col-resize'
 		else if (this.#hoverHandle !== null) {
 			const f = this.#handleState?.frame
-			cursor = ANCHORS.includes(this.#hoverHandle) ? getCursor(this.#hoverHandle, f ? f.r || 0 : 0) : 'crosshair'
+			// job 520: a spot's "⋮" opens a menu
+			cursor = ANCHORS.includes(this.#hoverHandle) ? getCursor(this.#hoverHandle, f ? f.r || 0 : 0) : isSpotHandle(this.#hoverHandle) ? 'pointer' : 'crosshair'
 		} else if (this.#hoverBorder) cursor = this.#hoverBorder === 'row' ? 'row-resize' : 'col-resize'
 		// (job 188) the pile of a pad gives notes
 		else if (this.#take !== null || this.#hoverStack) cursor = 'copy'
 		else if (this.#reactCursor) cursor = 'pointer'
+		// (job 526) "+ Row" and the unit button of a plan; its milestone mode
+		else if (this.#plans?.hoveredControl) cursor = 'pointer'
+		// (job 530) the ends of a chronology, its create zone
+		else if (this.#chronos?.ending) cursor = 'ew-resize'
+		else if (this.#chronos?.hoveredEnd) cursor = 'ew-resize'
+		else if (this.#chronos?.state?.plus) cursor = 'copy'
+		else if (this.#plans?.msMode) cursor = 'crosshair'
 		this.#renderer.contentEl.style.cursor = cursor
 	}
 
@@ -3325,6 +3430,8 @@ export class SceneManager {
 			viewOnly: () => this.#viewOnly || this.#pick,
 			coarse: () => this.#coarseNow(),
 			coarseTitleAt: (w, tolWorld) => (this.#coarseNow() ? this.#renderer.coarseTitleAt(w.x, w.y, tolWorld) ?? null : null),
+			// (job 551) the event whose label (below the card step) lies under a world point
+			chronoLabelAt: (w, s, tolWorld) => this.#renderer.chronoLabelAt(w.x, w.y, s, tolWorld),
 			// (job 158) the width of the text a frame shows in its title band (world), null without one
 			titleTextWidth: (id) => this.#titleTextWidth(id),
 			// (job 177) the block of the text lines a shape without fill draws (its own coordinates), null without one
@@ -3352,6 +3459,8 @@ export class SceneManager {
 			},
 			// the key ? (job 145): the shell's shortcuts overview
 			showShortcuts: () => this.#call('onShortcuts'),
+			// (job 532) the key Z: the shell's gallery of diagrams, at the entry given
+			showInsert: (at) => this.#call('onInsert', at),
 			// (job 271) Ctrl/⌘+F outside text fields and dialogs
 			showSearch: () => this.#call('onSearch'),
 			// the key C (job 147): other people's cursors, switched by the session
@@ -3380,10 +3489,71 @@ export class SceneManager {
 			// (job 231) sp: the container point of a hover (null off the canvas), for the handles shown
 			pointer: (w, sp) => {
 				this.#hoverSp = w && sp && Number.isFinite(sp.x) && Number.isFinite(sp.y) ? { x: sp.x, y: sp.y } : null
+				// w: the world point [x, y]
+				this.#hoverW = this.#hoverSp && Number.isFinite(w[0]) && Number.isFinite(w[1]) ? { x: w[0], y: w[1] } : null
 				this.#pushHandles()
+				// (job 524) a bar of a plan without text shows its badge on hover
+				this.#time.syncTimeBadge()
 				this.#call('onPointer', w)
 			},
 			beginDrag: (ids, primary) => this.#beginDrag(ids, primary),
+			// (job 526) a project plan: drawing a bar, the ghost, the milestone mode, the controls, the keys
+			beginPlanDraw: (w, alt) => this.#plans.beginDraw(w, alt),
+			movePlanDraw: (w, alt) => this.#plans.moveDraw(w, alt),
+			endPlanDraw: (commit) => this.#plans.endDraw(commit),
+			planHover: (w) => this.#plans.hover(w),
+			planControlAt: (w, coarse) => this.#plans.controlAt(w, coarse === true),
+			planControlHover: (ctl) => {
+				this.#plans.controlHover(ctl)
+				this.#applyCursorStyle()
+			},
+			msMode: () => this.#plans.msMode,
+			msStart: (id) => this.#plans.startMilestone(id),
+			msEnd: () => this.#plans.endMilestone(),
+			msMove: (w) => this.#plans.msMove(w),
+			msPlace: (w) => this.#plans.place(w),
+			msEnter: (hint) => this.#plans.placeByKey(hint),
+			planOfSelection: () => this.#time.planOfSelection(),
+			planKeysHeld: () => this.#time.planKeysHeld(),
+			// (job 530) a chronology: its line as a create zone, its ends, the keys E, R, ← → and Tab
+			beginChronoDraw: (w, alt, pen) => this.#chronos.beginDraw(w, alt, pen === true),
+			moveChronoDraw: (w, alt) => this.#chronos.moveDraw(w, alt),
+			endChronoDraw: (commit) => this.#chronos.endDraw(commit),
+			chronoHover: (w) => this.#chronos.hover(w),
+			chronoEndAt: (w, coarse) => this.#chronos.endAt(w, coarse === true),
+			chronoEndHover: (e) => {
+				this.#chronos.endHover(e)
+				this.#applyCursorStyle()
+			},
+			beginChronoEnd: (e, w) => this.#chronos.beginEnd(e, w),
+			moveChronoEnd: (w) => this.#chronos.moveEnd(w),
+			endChronoEnd: (commit) => this.#chronos.endEnd(commit),
+			chronoOfSelection: () => this.#time.chronoOfSelection(),
+			// (job 533, A7) the pen's offers ("Bar here"; "Event · date", "Period from here") and the period mode
+			penOffer: (w) => this.#plans.offer(w) || this.#chronos.offer(w),
+			offerAt: (w) => (this.#plans.offerAt(w) ? 'bar' : this.#chronos.offerAt(w)),
+			takeOffer: (which) => (which === 'bar' ? this.#plans.takeOffer() : this.#chronos.takeOffer(which)),
+			// (job 552) Esc: "Back to overview" first
+			chronoBackEsc: () => {
+				if (!this.#chronoBack) return false
+				this.#call('onIntent', { type: 'chBack' })
+				return true
+			},
+			offersOpen: () => this.#plans.offered || this.#chronos.offered || this.#chronos.periodMode !== null,
+			dropOffers: () => {
+				this.#plans.dropOffer()
+				this.#chronos.dropOffer()
+			},
+			chronoPeriodMode: () => this.#chronos.periodMode,
+			chronoPeriodMove: (w) => this.#chronos.periodMove(w),
+			chronoPeriodEnd: (w) => this.#chronos.periodEnd(w),
+			// (job 533) a pen was seen on the canvas: the board takes the pen's sizes (context bar 52, its buttons 44)
+			penSeen: () => {
+				const board = typeof this.#container?.closest === 'function' ? this.#container.closest('.knorke-board') : null
+				if (board && !board.hasAttribute('data-knorke-pen')) board.setAttribute('data-knorke-pen', '')
+			},
+			chronoTab: (dir) => this.#time.chronoTab(dir),
+			planTab: (dir) => this.#time.planTab(dir),
 			// (job 163) the frame of the own multi-selection or group in which a drag moves all of it, else null
 			dragFrame: () => this.#dragFrame(),
 			// mods.ctrl: Ctrl/⌘ held, the drag does not snap (R12)
@@ -3392,6 +3562,10 @@ export class SceneManager {
 					this.#drag.tx = dx
 					this.#drag.ty = dy
 					this.#drag.ctrl = !!mods?.ctrl
+					// (job 526) Alt: a bar or milestone of a plan snaps to whole days
+					this.#drag.alt = !!mods?.alt
+					// (job 540) the pointer (world): over a zone at the edge of a plan
+					if (mods?.at && Number.isFinite(mods.at.x) && Number.isFinite(mods.at.y)) this.#drag.pw = { x: mods.at.x, y: mods.at.y }
 					this.#drag.pending = true
 					this.#wake()
 				}
@@ -3400,6 +3574,12 @@ export class SceneManager {
 			handleAt: (sp, coarse) => this.#handleAt(sp, coarse),
 			// (job 136) the one note, shape or text item whose "+" handles show now, else null
 			plusItem: () => this.#handleState?.item ?? null,
+			// (job 520) the container point of a shown handle (a spot's "⋮": where its menu opens), else null
+			handlePoint: (name) => {
+				const hd = this.#handleState?.list.find((x) => x.name === name)
+				const c = this.#camera.get()
+				return hd ? { x: (hd.x - c.x) * c.scale, y: (hd.y - c.y) * c.scale } : null
+			},
 			// (job 162) type: the pointerType of the hover, null after a pointerdown (no "+" preview)
 			setHoverHandle: (name, type) => {
 				this.#hoverHandle = name
@@ -3631,6 +3811,60 @@ export class SceneManager {
 		// (job 225) a group's cell: the group's name
 		if (head !== null) return { cell: head.lgroup ?? head.cgroup ?? head.lane ?? head.col }
 		return {}
+	}
+
+	/**
+	 * (Job 520) The "⋮" buttons of the spots of the one selected, unlocked
+	 * table (a row's left outside, a column's above, plusOffset(scale) from
+	 * the edge), frame with lanes but no timeline (a lane's left outside,
+	 * only with lane heads; a column's in its head, at its right end) or mind
+	 * map (its focused node's, beside it where no other node, badge or "+"
+	 * of the focus lies, model/mindmap.js spotPlace; none without room). The
+	 * buttons of an axis are left out when one of its rows, columns or lanes
+	 * is drawn narrower than STRUCT_PLUS_PX + SPOT_ROOM_PX screen px.
+	 *
+	 * @param {string} id the one selected item
+	 * @param {number} scale camera scale
+	 * @return {Array<{name: string, x: number, y: number}>}
+	 */
+	#spotHandles(id, scale) {
+		const it = this.#model.get(id)
+		const a = this.#model.abs(id)
+		if (!it || !a) return []
+		const s = Number.isFinite(scale) && scale > 0 ? scale : 1
+		const off = plusOffset(s)
+		const fits = (bands, side) => bands.length > 0 && bands.every((b) => b[side] * s >= STRUCT_PLUS_PX + SPOT_ROOM_PX)
+		const out = []
+		if (it.t === 'table') {
+			const l = this.#structure.tableLayoutOf(id)
+			if (!l) return []
+			if (fits(l.rows, 'h')) for (const r of l.rows) out.push({ name: spotHandle('row', r.key), x: a.x - off, y: a.y + r.y + r.h / 2 })
+			if (fits(l.cols, 'w')) for (const c of l.cols) out.push({ name: spotHandle('col', c.key), x: a.x + c.x + c.w / 2, y: a.y - off })
+			return out
+		}
+		if (it.t === 'frame' && hasLanes(it) && !isTimeline(it)) {
+			const lanes = laneBands(it)
+			if (laneHeadW(it) > 0 && fits(lanes, 'h')) for (const b of lanes) out.push({ name: spotHandle('lane', b.key), x: a.x - off, y: a.y + b.y + b.h / 2 })
+			const cols = colBands(it)
+			const g = colGroupH(it)
+			const head = colTop(it) - g
+			const inset = (STRUCT_PLUS_PX / 2 + SPOT_ROOM_PX) / s
+			if (head * s >= STRUCT_PLUS_PX && fits(cols, 'w')) {
+				for (const c of cols) out.push({ name: spotHandle('column', c.key), x: a.x + c.x + c.w - inset, y: a.y + g + head / 2 })
+			}
+			return out
+		}
+		if (it.t === 'mindmap') {
+			const f = this.#mmFocus
+			const l = f !== null && f.id === id ? this.#mindmapLayoutOf(id) : null
+			const n = l ? l.byKey.get(f.key) : null
+			if (!n) return []
+			// (job 520 round 1) beside the node, never on another node or on a "+" of the focus; no room: none
+			const avoid = this.#mindmapHandles(id, s).map((h) => ({ x: h.x - a.x, y: h.y - a.y }))
+			const q = spotPlace(l, f.key, (STRUCT_PLUS_PX / 2) / s, 0, avoid)
+			return q ? [{ name: spotHandle('node', f.key), x: a.x + q.x, y: a.y + q.y }] : []
+		}
+		return []
 	}
 
 	/**
@@ -3995,7 +4229,8 @@ export class SceneManager {
 	 * (gapFrame of each box, rotated with it; a connector counts with its
 	 * route box), a frame still reaches up over its title band, (job 193) a
 	 * note pad down over its band, (job 211) a symbol, BPMN event or gateway
-	 * over its label (its index box). (job 190)
+	 * over its label (its index box), (job 530) an event of a chronology over
+ * its picture field (ChronoController). (job 190)
 	 * Without a selection the same over the offered locked items.
 	 */
 	#syncSelectionBox() {
@@ -4044,6 +4279,14 @@ export class SceneManager {
 				y1 = Math.max(y1, ey1)
 			}
 		}
+		// (job 530 round 2) the picture field over the one selected event: the bar keeps it free for a drop
+		const field = !moving && x0 !== Infinity ? (this.#chronos?.state?.field ?? null) : null
+		if (field) {
+			x0 = Math.min(x0, field.x)
+			y0 = Math.min(y0, field.y)
+			x1 = Math.max(x1, field.x + field.w)
+			y1 = Math.max(y1, field.y + field.h)
+		}
 		if (x0 !== Infinity) {
 			const box = [(x0 - c.x) * c.scale, (y0 - c.y) * c.scale, (x1 - c.x) * c.scale, (y1 - c.y) * c.scale]
 			const keep = box.slice()
@@ -4060,13 +4303,32 @@ export class SceneManager {
 				const [x, y, xr, yb] = r.map((v) => Math.round(v))
 				return { x, y, w: xr - x, h: yb - y }
 			}
-			next = { box: px(box), keep: px(keep) }
+			// (job 604) a selection of connectors only: the boxes of the items they join, the bar keeps off them
+			const avoid = []
+			if (this.#selection.size > 0 && ids.every((id) => this.#model.get(id)?.t === 'connector')) {
+				const seen = new Set()
+				for (const id of ids) {
+					const d = this.#model.get(id).data
+					for (const ep of [d?.start, d?.end]) {
+						const to = ep?.item
+						if (typeof to !== 'string' || seen.has(to) || !this.#model.get(to)) continue
+						seen.add(to)
+						const a = this.#model.abs(to)
+						const [ax0, ay0, ax1, ay1] = rotatedBBox(a.x, a.y, a.w, a.h, a.r || 0)
+						avoid.push(px([(ax0 - c.x) * c.scale, (ay0 - c.y) * c.scale, (ax1 - c.x) * c.scale, (ay1 - c.y) * c.scale]))
+					}
+				}
+			}
+			next = { box: px(box), keep: px(keep), avoid }
 		}
 		const last = this.#selBox
 		const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
-		if (next === null ? last === null : last !== null && same(next.box, last.box) && same(next.keep, last.keep)) return
+		if (next === null
+			? last === null
+			: last !== null && same(next.box, last.box) && same(next.keep, last.keep)
+				&& next.avoid.length === last.avoid.length && next.avoid.every((a, i) => same(a, last.avoid[i]))) return
 		this.#selBox = next
-		this.#call('onSelectionBox', next === null ? null : { box: { ...next.box }, keep: { ...next.keep } })
+		this.#call('onSelectionBox', next === null ? null : { box: { ...next.box }, keep: { ...next.keep }, avoid: next.avoid.map((a) => ({ ...a })) })
 	}
 
 	// ---------------------------------------------------------------- internals: keys
@@ -4088,6 +4350,16 @@ export class SceneManager {
 		for (const id of top) {
 			const it = this.#model.get(id)
 			origin.set(id, { x: it.x, y: it.y, parent: it.parent })
+		}
+		// (job 578) with a bar or milestone of a project plan among them: the drag rules, never out of its plan
+		if (top.some((id) => planPart(this.#model, id) !== null)) {
+			this.#call('onIntent', { type: 'planNudge', ids: top, ux: Math.sign(dx), uy: Math.sign(dy), origin })
+			return
+		}
+		// (job 583) with an event or period of a chronology among them: one unit of its line, never by pixels
+		if (top.some((id) => isChShape(this.#model.get(id)) && isChrono(this.#model.get(this.#model.get(id).parent ?? '')))) {
+			this.#call('onIntent', { type: 'chNudge', ids: top, ux: Math.sign(dx), uy: Math.sign(dy), shift: Math.max(Math.abs(dx), Math.abs(dy)) > 1, origin })
+			return
 		}
 		this.#call('onIntent', { type: 'move', ids: top, dx, dy, origin, nudge: true })
 	}
@@ -4227,22 +4499,30 @@ export class SceneManager {
 			: snapMoveDetail(d.box0, d.tx, d.ty, d.snap, OBJECT_SNAP_PX / this.#liveCam().scale, this.#grid && this.#gridSnap ? gridSnapStep(this.#liveCam().scale) : 0)
 		// (job 291) one bar or milestone over the rows of a timeline: x on its units, y as snapped above
 		const one = d.top.length === 1 && d.box0 !== null ? this.#model.get(d.top[0]) : null
-		if (one && !d.ctrl && !(this.#model.abs(d.top[0])?.r)) {
-			const b0 = d.box0
-			const sx = snapBox(this.#model, one, { x: b0.x + d.tx, y: b0.y + s.dy, w: b0.w, h: b0.h }, d.all)
-			if (sx !== null) {
-				s = { ...s, dx: sx - b0.x, guides: s.guides.filter((g) => g.axis !== 'x'), gaps: s.gaps.filter((g) => g.axis !== 'x'), gapLen: { ...s.gapLen, x: null } }
+		// (job 599) what a plan or a chronology makes of the shift (TimeDragRules); any other single item:
+		// x on the units of the timeline under it
+		const shift = this.#time.dragShift(d, s, one, (s0) => {
+			if (one && !d.ctrl && !(this.#model.abs(d.top[0])?.r)) {
+				const b0 = d.box0
+				const sx = snapBox(this.#model, one, { x: b0.x + d.tx, y: b0.y + s0.dy, w: b0.w, h: b0.h }, d.all, d.alt === true)
+				if (sx !== null) {
+					return { ...s0, dx: sx - b0.x, guides: s0.guides.filter((g) => g.axis !== 'x'), gaps: s0.gaps.filter((g) => g.axis !== 'x'), gapLen: { ...s0.gapLen, x: null } }
+				}
 			}
-			// (job 509) one event or period of a chronology: along its line only, on the rounded date
-			const cs = sx === null ? snapDrag(this.#model, one, { x: b0.x + d.tx, y: b0.y, w: b0.w, h: b0.h }) : null
-			if (cs !== null) {
-				s = { dx: cs.x - b0.x, dy: 0, guides: [], gaps: [], gapLen: { x: null, y: null } }
-			}
-		}
+			return s0
+		})
+		s = shift.s
+		const { pg, kids, kdx } = shift
 		const ddx = s.dx - d.dx
 		const ddy = s.dy - d.dy
-		if (ddx !== 0 || ddy !== 0) {
-			const geo = this.#model.moveLocal(d.top, ddx, ddy)
+		const dk = kids === null ? ddx : kdx - (d.kdx ?? 0)
+		if (ddx !== 0 || ddy !== 0 || dk !== 0) {
+			let geo
+			if (kids === null) geo = this.#model.moveLocal(d.top, ddx, ddy)
+			else {
+				geo = new Set([...this.#model.moveLocal(d.top.filter((id) => !kids.has(id)), ddx, ddy), ...this.#model.moveLocal([...kids], dk, 0)])
+				d.kdx = kdx
+			}
 			d.dx = s.dx
 			d.dy = s.dy
 			this.#renderer.dragMoved(geo)
@@ -4252,6 +4532,9 @@ export class SceneManager {
 		const b = d.box0
 		const box = b !== null ? { minX: b.x + s.dx, minY: b.y + s.dy, maxX: b.x + b.w + s.dx, maxY: b.y + b.h + s.dy } : null
 		this.#showNumbers(d, d.snap, box, s.gapLen)
+		// (job 541) one bar of a plan: its row shows the lanes it will have
+		this.#time.laneStep(d, pg !== null && one.data.kind === 'tlBar' ? pg.it.id : null)
+		this.#time.syncTimeBadge()
 		const preview = []
 		for (const id of d.top) {
 			// a connector has no position of its own (rule 12): others see its result
@@ -4388,10 +4671,24 @@ export class SceneManager {
 		this.#clearGuides(d)
 		this.#renderer.setDropTarget(null)
 		this.#call('onDragPreview', [])
-		if (commit && (d.dx !== 0 || d.dy !== 0) && d.top.length > 0) {
+		// (job 540) released on a zone at the edge of its plan: the plan grows (one step with the move)
+		const z = commit && d.zone?.hot ? d.zone : null
+		if (d.zone || d.chZone) this.#renderer.setPlanZones(null)
+		// (job 550) released on the zone "Extend line" of its chronology: the line grows (one step with the move)
+		if (commit && d.chZone?.hot) {
+			this.#call('onIntent', { type: 'chronoZone', id: d.top[0], chrono: d.chZone.chrono, origin: { ...d.origin.get(d.top[0]) } })
+		} else if (z !== null) {
+			const id = d.top[0]
+			const a = this.#model.abs(id)
+			const box = z.hot === 'end' ? z.raw : { x: a.x, y: a.y, w: a.w, h: a.h }
+			this.#call('onIntent', { type: 'planZone', id, plan: z.plan, side: z.hot, kind: z.kind, box, days: d.alt === true, origin: { ...d.origin.get(id) } })
+		} else if (commit && (d.dx !== 0 || d.dy !== 0) && d.top.length > 0) {
 			this.#call('onIntent', { type: 'move', ids: d.top.slice(), dx: d.dx, dy: d.dy, origin: new Map(d.origin) })
 		}
 		this.#drag = null
+		// (job 541) the committed lanes replace the preview
+		this.#time.setLanePrev(null)
+		this.#time.syncTimeBadge()
 		this.#renderer.endDrag()
 		this.#renderSelection()
 		this.#handlesDirty = true
@@ -4419,7 +4716,10 @@ export class SceneManager {
 		if (!d) return
 		this.#model.clearLocal(d.top.filter((id) => isRouted(this.#model, id)))
 		this.#clearGuides(d)
+		if (d.zone || d.chZone) this.#renderer.setPlanZones(null)
 		this.#drag = null
+		this.#time.setLanePrev(null)
+		this.#time.syncTimeBadge()
 		this.#renderer.setDropTarget(null)
 		this.#renderer.endDrag()
 		this.#call('onDragPreview', [])
@@ -4457,6 +4757,10 @@ export class SceneManager {
 	#syncHandles(scale = this.#camera.get().scale) {
 		this.#handlesDirty = false
 		if (!this.#mounted || this.#destroyed) return
+		// (job 530) the ends and the picture field follow the selection, the model and the zoom
+		this.#chronos?.sync()
+		// (job 533, round 1) the pen's offer in a plan ends when the plan goes or gets locked elsewhere
+		this.#plans?.sync()
 		// (R13 (c)) at LOD 2 a connector shows only its halo: no end and no "+" handles
 		const coarse = this.#coarseAt(scale)
 		this.#handleCoarse = coarse
@@ -4497,11 +4801,15 @@ export class SceneManager {
 					// (job 172) the frame of one selected note reaches the band of its reaction row
 					const band = one !== null ? this.#reactBandOf(one, scale) : 0
 					const gf = gapFrame(frame, scale, { below: band })
-					const list = locked ? [] : handlesFor(gf, types, scale)
-						// (job 291) a timeline has no left handles: its axis stays under its bars
-						.filter((h) => !(one !== null && (h.name === 'tl' || h.name === 'bl') && isTimeline(this.#model.get(one))))
-						// (job 509) a chronology: only the end that grows (even: right, logarithmic: left); an event none
-						.filter((h) => one === null || chronoHandle(this.#model, this.#model.get(one), h.name))
+					const list = locked ? [] : one !== null && this.#time.isPlanBar(one)
+						// (job 526) a bar of a plan: only its start and its end, left and right in the middle
+						? [{ name: 'l', x: gf.x, y: gf.y + gf.h / 2 }, { name: 'r', x: gf.x + gf.w, y: gf.y + gf.h / 2 }]
+						// (job 605) a milestone of a plan has no size and no angle to change: no handles, its "+" stay
+						: one !== null && this.#time.isPlanBar(one, 'tlMilestone') ? [] : handlesFor(gf, types, scale)
+							// (job 291) a timeline has no left handles: its axis stays under its bars
+							.filter((h) => !(one !== null && (h.name === 'tl' || h.name === 'bl') && isTimeline(this.#model.get(one))))
+							// (job 509) a chronology: only the end that grows (even: right, logarithmic: left); an event none
+							.filter((h) => one === null || chronoHandle(this.#model, this.#model.get(one), h.name))
 					// one note, shape or text item, locked too: the four "+" handles (drag = connect, §6.3);
 					// (job 173) never on a table; (job 211) the bottom one below a label (#plusBelow);
 					// (job 231) on the drawn frame, and a text item's sides l/r take the place of plus-l/plus-r
@@ -4518,17 +4826,20 @@ export class SceneManager {
 						const a = this.#model.abs(one)
 						const off = plusOffset(scale)
 						list.push({ name: 'table-col', x: a.x + a.w + off, y: a.y + a.h / 2 }, { name: 'table-row', x: a.x + a.w / 2, y: a.y + a.h + off })
+						list.push(...this.#spotHandles(one, scale))
 					}
 					// (job 199) one unlocked frame with lanes: its "+" for a new lane at the end (bottom middle)
 					if (oneT === 'frame' && !locked && !coarse && !this.#xf.active && !this.#cc.active && hasLanes(this.#model.get(one))) {
 						const a = this.#model.abs(one)
-						list.push({ name: 'lane-add', x: a.x + a.w / 2, y: a.y + a.h + plusOffset(scale) })
+						// (job 526) a timeline has its "+ Row" below it at all times (nodes/planControls.js)
+						if (!isTimeline(this.#model.get(one))) list.push({ name: 'lane-add', x: a.x + a.w / 2, y: a.y + a.h + plusOffset(scale) })
 						// (job 208) with columns: its "+" for a new column at the end (right middle)
 						if (hasCols(this.#model.get(one))) list.push({ name: 'col-add', x: a.x + a.w + plusOffset(scale), y: a.y + a.h / 2 })
+						list.push(...this.#spotHandles(one, scale))
 					}
 					// (job 195) one unlocked mind map with a focus: the "+" of the focused node
 					if (oneT === 'mindmap' && !locked && !coarse && !this.#xf.active && !this.#cc.active) {
-						list.push(...this.#mindmapHandles(one, scale))
+						list.push(...this.#mindmapHandles(one, scale), ...this.#spotHandles(one, scale))
 					}
 					if (list.length > 0 || (frame.n ?? 1) > 1) {
 						// exactly one group (M2, R20): its own outline, no dashed frame of the multi-selection
@@ -4604,7 +4915,9 @@ export class SceneManager {
 	 */
 	#syncSizeLabel(scale = this.#camera.get().scale) {
 		let next = null
-		if (this.#mounted && !this.#destroyed && this.#xf.active && this.#xf.anchor !== 'rot') {
+		// job 523: a bar or period whose length changes shows its dates (the date badge) instead
+		const badge = this.#time.syncTimeBadge()
+		if (badge !== 'xf' && this.#mounted && !this.#destroyed && this.#xf.active && this.#xf.anchor !== 'rot') {
 			const f = this.#xf.frame
 			const ids = this.#xf.ids
 			const gf = gapFrame(f, scale, { below: ids.length === 1 ? this.#reactBandOf(ids[0], scale) : 0 })
@@ -4615,6 +4928,47 @@ export class SceneManager {
 		if (cur === next || (cur !== null && next !== null && cur.text === next.text && cur.x === next.x && cur.y === next.y)) return
 		this.#sizeLabel = next
 		if (this.#mounted && !this.#destroyed) this.#renderer.setSizeLabel(next)
+	}
+
+	/**
+	 * (Job 530) A picture file dragged over the board: the "+" and the date
+	 * on the line of the chronology under it (null: it left).
+	 *
+	 * @param {{x: number, y: number}|null} sp container point
+	 * @return {{id: string, at: string}|null} where it would land
+	 */
+	chronoDragOver(sp) {
+		if (!this.#chronos || !this.#mounted || this.#destroyed) return null
+		if (!sp) return this.#chronos.dragOver(null)
+		const c = this.#liveCam()
+		return this.#chronos.dragOver({ x: c.x + sp.x / c.scale, y: c.y + sp.y / c.scale })
+	}
+
+	/**
+	 * (Job 526) Starts the milestone mode on a plan (its context bar's
+	 * "Milestone"): the next click in its rows sets a milestone there.
+	 *
+	 * @param {string} id the plan
+	 * @return {boolean} started
+	 */
+	startMilestoneMode(id) {
+		return this.#plans?.startMilestone(id) ?? false
+	}
+
+	/** (Job 526) Ends the milestone mode without a change. */
+	endMilestoneMode() {
+		this.#plans?.endMilestone()
+	}
+
+	/**
+	 * @param {string} id an item
+	 * @return {boolean} (job 582) an event or period of a chronology, a bar or milestone of a plan: its neighbour is
+	 *   placed by the chronology or plan (BoardSession besideNow), so the "+" previews no box 20 aside
+	 */
+	#placedByParent(id) {
+		const it = this.#model.get(id)
+		const p = this.#model.get(it?.parent ?? '')
+		return (isChShape(it) && isChrono(p)) || (isTlShape(it) && isTimeline(p))
 	}
 
 	/**
@@ -4637,7 +4991,7 @@ export class SceneManager {
 		if (plan?.kind === 'connect') {
 			const box = this.#model.abs(plan.target)
 			if (box) next = { kind: 'connect', id: plan.target, box }
-		} else if (plan?.kind === 'neighbour' && plan.box) {
+		} else if (plan?.kind === 'neighbour' && plan.box && !this.#placedByParent(id)) {
 			next = { kind: 'neighbour', box: plan.box }
 		}
 		const was = this.#plusPreview
@@ -4694,7 +5048,8 @@ export class SceneManager {
 		const titled = title.trim() !== ''
 		let w = null
 		if (this.#coarseNow()) w = titled ? this.#renderer.coarseTitleWidth(id) : null
-		else if (titled) w = frameTabWidth(this.#renderer.measureTitleWidth(title), a.w)
+		// (job 598) a plan or chronology whose title is too small to draw has no tab
+		else if (titled) w = titleTabShown(it, Math.min(this.#renderer.lodLevel(), 1), this.#camera.get().scale) ? frameTabWidth(this.#renderer.measureTitleWidth(title), a.w) : null
 		else if (this.#titleHint === id) w = frameTabWidth(this.#renderer.measureTitleWidth(titleHintText(), FRAME_TITLE_HINT_WEIGHT), a.w)
 		return typeof w === 'number' && Number.isFinite(w) ? Math.min(Math.max(w, 0), a.w) : null
 	}
@@ -4757,7 +5112,8 @@ export class SceneManager {
 		let best = null
 		let bestD = Infinity
 		for (const h of st.list) {
-			if (onNode && h.name.startsWith('mm-')) continue
+			// (job 520) so is the "⋮" of the focused node
+			if (onNode && (h.name.startsWith('mm-') || h.name.startsWith('spot-node:'))) continue
 			const d = Math.hypot((h.x - c.x) * c.scale - sp.x, (h.y - c.y) * c.scale - sp.y)
 			if ((d <= radius || (!coarse && isStructPlus(h.name) && onStructPlus(h.name, (h.x - c.x) * c.scale - sp.x, (h.y - c.y) * c.scale - sp.y))) && d < bestD) {
 				best = h.name
@@ -5056,7 +5412,7 @@ export class SceneManager {
 	 * @param {{text:(string|null), notice:(string|null), takeover:boolean, cell?:(string|null)}} o options
 	 * @return {boolean}
 	 */
-	#openEditor(id, { text, notice, takeover, cell = null }) {
+	#openEditor(id, { text, notice, takeover, cell = null, selectAll = false }) {
 		const it = this.#model.get(id)
 		const table = it.t === 'table' && typeof cell === 'string'
 		// (job 195) a node of a mind map: its key is the editor's cell
@@ -5113,6 +5469,7 @@ export class SceneManager {
 			bold: lane || (mm ? mindTree(it).root === cell && mindTree(it).layout !== 'org' : isHeadCell(layout, cell)),
 			// (job 198) a card of an org chart: its name, then its role on the next line (the session's text)
 			placeholder: mm && isBoxLayout(mindTree(it).layout) ? this.#cardPlaceholder : null,
+			selectAll,
 		})
 		this.#renderer.setTextHidden(id, true, sub)
 		// (job 150) its outline goes in this frame, not with the next selection change
@@ -5168,12 +5525,17 @@ export class SceneManager {
 		this.#handlesDirty = true
 		this.#call('onEditing', null, false)
 		this.#call('onActivity', { kind: 'edit', active: false, ids: [id] })
+		// (job 522) Enter or Tab in the name of a lane or a column (not a timeline's row, not a group's name)
+		if (this.#laneNext(id, info)) {
+			this.#wake()
+			return
+		}
 		// (job 173) Tab / Shift+Tab in a cell: the next / previous cell, row by row;
-		// (job 174) an arrow key at the edge of the text: the cell beside it
+		// (job 174) an arrow key at the edge of the text: the cell beside it; (job 522) Enter: the cell below
 		const move = info?.move
-		if (move !== undefined && typeof info.cell === 'string' && this.#model.has(id) && this.#pendingOpen === null) {
+		if (move !== undefined && typeof info.cell === 'string' && this.#model.get(id)?.t === 'table' && this.#pendingOpen === null) {
 			const it = this.#model.get(id)
-			const next = typeof move === 'number' ? stepCell(it, info.cell, move) : neighbourCell(it, info.cell, move)
+			const next = typeof move === 'number' ? stepCell(it, info.cell, move) : neighbourCell(it, info.cell, move === 'enter' ? 'down' : move)
 			if (next !== null && this.openTextEditor(id, { cell: next })) {
 				this.#wake()
 				return
@@ -5181,8 +5543,10 @@ export class SceneManager {
 			// (job 174) Tab in the last cell (it still exists and is the last in the order, no notice): the
 			// session appends a row like the "+" and opens its left cell; at 50 rows, in a full or a locked
 			// table it sends nothing and no editor opens
-			if (move === 1 && next === null && info.notice !== true && hasCell(it, info.cell)) {
-				this.#call('onIntent', { type: 'tableAppend', id, axis: 'row', open: true })
+			// (job 522) Enter in the last row: the new row's cell in the same column
+			if ((move === 1 || move === 'enter') && next === null && info.notice !== true && hasCell(it, info.cell)) {
+				const col = move === 'enter' ? parseCell(info.cell)?.col ?? null : null
+				this.#call('onIntent', col === null ? { type: 'tableAppend', id, axis: 'row', open: true } : { type: 'tableAppend', id, axis: 'row', open: true, col })
 				if (this.#editor.id !== null) {
 					this.#wake()
 					return
@@ -5208,11 +5572,39 @@ export class SceneManager {
 			// opened from inside the final intent (series entry): now
 			this.#pendingOpen = null
 			if (info?.byKey) this.focusCanvas()
-			this.openTextEditor(p.id, { text: p.text, notice: p.notice, cell: p.cell ?? null })
+			this.openTextEditor(p.id, { text: p.text, notice: p.notice, cell: p.cell ?? null, selectAll: p.selectAll === true })
 		} else if (info?.byKey && this.#editor.id === null) {
 			this.focusCanvas()
 		}
 		this.#wake()
+	}
+
+	/**
+	 * (Job 522) The editor of a lane's (column's) name ended by Enter (add
+	 * 'next': the session adds one below (right of) it and opens its name) or
+	 * Tab (move 1 / −1: the name of the next / previous one opens; at the end
+	 * nothing). A timeline, a group's name, a notice: nothing.
+	 *
+	 * @param {string} id item whose editor closed
+	 * @param {object} [info] onClose info
+	 * @return {boolean} another editor opened
+	 */
+	#laneNext(id, info) {
+		const it = this.#model.get(id)
+		const key = info?.cell
+		if (typeof key !== 'string' || info.notice === true || this.#pendingOpen !== null || !hasLanes(it) || isTimeline(it)) return false
+		if (info.add !== 'next' && info.move !== 1 && info.move !== -1) return false
+		const lane = Object.prototype.hasOwnProperty.call(it.data.lanes, key)
+		if (!lane && !(hasCols(it) && Object.prototype.hasOwnProperty.call(it.data.cols, key))) return false
+		if (info.add === 'next') {
+			this.focusCanvas()
+			this.#call('onIntent', { type: lane ? 'laneAdd' : 'colAdd', id, at: key })
+			return this.#editor.id !== null
+		}
+		const bands = lane ? laneBands(it) : colBands(it)
+		const i = bands.findIndex((b) => b.key === key)
+		const next = i < 0 ? null : bands[i + info.move] ?? null
+		return next !== null && this.openTextEditor(id, { cell: next.key }) === true
 	}
 
 	/**
@@ -5410,13 +5802,16 @@ export class SceneManager {
 			return
 		}
 		if (kind === 'shape') {
-			const b = shapeTextBox(it, a, this.#editor.value)
+			// (job 547) an event's text editor lies on its card, also when the card is moved aside or compact
+			const b = shapeTextBox(it, a, this.#editor.value, eventCardOf(this.#model, it.id, chToday()))
 			// the text box rotates with the shape around the shape's centre
 			const r = (a.r || 0) * Math.PI / 180
 			const ox = b.x + b.w / 2 - a.w / 2
 			const oy = b.y + b.h / 2 - a.h / 2
 			const cx = a.x + a.w / 2 + ox * Math.cos(r) - oy * Math.sin(r)
 			const cy = a.y + a.h / 2 + ox * Math.sin(r) + oy * Math.cos(r)
+			// (job 560) on a key event's dark card ("Black") the editor types in white, as the card draws its text
+			const ink = eventCardInk(this.#model, it.id)
 			this.#editor.layout({
 				x: (cx - b.w / 2 - c.x) * s,
 				y: (cy - b.h / 2 - c.y) * s,
@@ -5427,7 +5822,7 @@ export class SceneManager {
 				fontSize: b.fontSize * s,
 				background: null,
 				align: b.align,
-				color: b.color,
+				color: ink === '#ffffff' ? ink : b.color,
 			})
 			return
 		}
@@ -5560,6 +5955,13 @@ export class SceneManager {
 		this.#remoteSel = remote
 		// (job 199) the children below a dragged lane border follow it
 		for (const [k, at] of this.#structure.laneMoves()) previews.set(k, at)
+		// (job 541) the plan of a dragged bar (live, offset 0) and its children at their lanes
+		const lp = this.#time.lanePrev
+		if (lp !== null && this.#model.has(lp.plan)) {
+			const a = this.#model.abs(lp.plan)
+			previews.set(lp.plan, { x: a.x, y: a.y })
+			for (const [k, at] of lp.moves) if (this.#model.has(k)) previews.set(k, at)
+		}
 		if (this.#renderer.setPreviews(previews)) {
 			// the box resolver answers differently now: route the connectors of
 			// the items that are (or were) previewed anew
@@ -5617,6 +6019,9 @@ export class SceneManager {
 	 */
 	#onCanvasDown = (e) => {
 		this.#abortGlide()
+		// (job 588) what a contextmenu that follows belongs to; a new press forgets a touchend that never came
+		this.#timeDown = { type: e.pointerType, right: isRightPress(e), x: e.clientX, y: e.clientY }
+		this.#timeTouchEnd = false
 		if (this.#isInteractive(e.target)) return
 		// (job 231) the look of the handles follows the pointer
 		this.#setLook(e.pointerType)
@@ -5906,6 +6311,121 @@ export class SceneManager {
 		if (href !== null) openLink(href)
 	}
 
+	/**
+	 * (Job 534, F8) A press below NARROW_PX (chronoEdit.js narrowTapOpens: a
+	 * finger, or any pointer when the board is not editable here) that may
+	 * become a tap; a second pointer ends it.
+	 *
+	 * @param {PointerEvent} e pointerdown
+	 */
+	#onNarrowDown = (e) => {
+		// a primary pointer is the only one down (a lost release must not block the next tap)
+		if (e.isPrimary) this.#narrowDown.clear()
+		this.#narrowDown.add(e.pointerId)
+		if (this.#narrowDown.size > 1) {
+			this.#narrowPress = null
+			return
+		}
+		this.#narrowPress = null
+		if (this.#destroyed || !this.#mounted || e.button !== 0 || this.#isInteractive(e.target)) return
+		const editable = this.#mode === 'edit' && !this.#viewOnly
+		if (!narrowTapOpens({ width: globalThis.window?.innerWidth ?? Infinity, type: e.pointerType, editable })) return
+		this.#narrowPress = { pid: e.pointerId, x: e.clientX, y: e.clientY }
+	}
+
+	/**
+	 * (Job 534) Its release within DRAG_THRESHOLD_PX on a chronology, one of
+	 * its events or periods or inside its box: the intent chronoView (the
+	 * session opens the vertical view). A pan, a pinch or a press elsewhere
+	 * opens nothing.
+	 *
+	 * @param {PointerEvent} e pointerup or pointercancel
+	 */
+	#onNarrowUp = (e) => {
+		this.#narrowDown.delete(e.pointerId)
+		const P = this.#narrowPress
+		if (P === null || e.pointerId !== P.pid) return
+		this.#narrowPress = null
+		if (e.type !== 'pointerup' || this.#destroyed || !this.#mounted) return
+		if (Math.hypot(e.clientX - P.x, e.clientY - P.y) > DRAG_THRESHOLD_PX) return
+		const r = this.#container.getBoundingClientRect()
+		const w = this.screenToWorld(e.clientX - r.left, e.clientY - r.top)
+		const id = timeOfTap(this.#model, this.#input?.hitAt(w, e.pointerType === 'touch') ?? null, w)
+		// (job 588) a project plan: its table, read-only (the session's part)
+		if (id !== null) this.#call('onIntent', { type: isChrono(this.#model.get(id)) ? 'chronoView' : 'planTable', id })
+	}
+
+	/**
+	 * (Job 588) Outside mode edit (modes view and vote: viewers, guests, a
+	 * frozen board) the menu of the views and exports of the project plan or
+	 * chronology at a container point: the intent timeMenu {id, at}; the
+	 * session opens it in every mode. Nothing is selected.
+	 *
+	 * @param {{x:number, y:number}} sp container point
+	 * @param {boolean} touch a finger (its hit tolerance)
+	 * @return {boolean} the intent went out
+	 */
+	#timeMenuAt(sp, touch) {
+		if (this.#destroyed || !this.#mounted || this.#mode === 'edit' || this.#pick) return false
+		const w = this.screenToWorld(sp.x, sp.y)
+		const id = timeOfTap(this.#model, this.#input?.hitAt(w, touch) ?? null, w)
+		if (id === null) return false
+		this.#call('onIntent', { type: 'timeMenu', id, at: [sp.x, sp.y] })
+		return true
+	}
+
+	/** @param {MouseEvent|PointerEvent} e (job 588) a right click or contextmenu outside mode edit: the menu at its point */
+	#timeMenuOf(e) {
+		const g = this.#gestures
+		if (g.mode === 'touch') return
+		// the pan of a press held still (a pen, Ctrl+click) is dropped; a wheel gesture or follow glide ends
+		// first: the hit agrees with the picture (as #menuReady)
+		if (g.panning) g.cancel()
+		else this.#endGestureNow()
+		const r = this.#container.getBoundingClientRect()
+		this.#timeMenuAt({ x: e.clientX - r.left, y: e.clientY - r.top }, false)
+	}
+
+	/**
+	 * (Job 588) The GestureController's hold of a finger in modes view and vote
+	 * (longPressView): the menu opens under it; its release is no tap (below
+	 * NARROW_PX no view opens too) and its touchend is cancelled (no
+	 * compatibility click on an entry).
+	 *
+	 * @param {{x:number, y:number}} sp its pointerdown point, container px
+	 * @return {boolean} the menu opened: the finger is the scene's
+	 */
+	#timeHold(sp) {
+		if (!this.#timeMenuAt(sp, true)) return false
+		this.#narrowPress = null
+		this.#timeTouchEnd = true
+		vibrate(LONG_PRESS_VIBRATE_MS)
+		return true
+	}
+
+	/**
+	 * (Job 588) contextmenu outside mode edit: a pen held still or macOS
+	 * Ctrl+click opens the menu; a finger's is the hold's (longPressView), a
+	 * right press's the click's (onTap), one without a pointerdown a key's.
+	 *
+	 * @param {MouseEvent|PointerEvent} e contextmenu
+	 */
+	#onTimeContext = (e) => {
+		const d = this.#timeDown
+		this.#timeDown = null
+		if (this.#mode === 'edit' || d === null || d.right || this.#isInteractive(e.target)) return
+		// a press that moved goes on (it pans)
+		if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_SLOP_PX) return
+		const type = typeof e.pointerType === 'string' && e.pointerType !== '' ? e.pointerType : d.type
+		if (type !== 'touch') this.#timeMenuOf(e)
+	}
+
+	#onTimeTouchEnd = (e) => {
+		if (!this.#timeTouchEnd) return
+		this.#timeTouchEnd = false
+		if (e.cancelable) e.preventDefault()
+	}
+
 	#onReactDown = (e) => {
 		if (this.#reactReplay || this.#destroyed || !this.#mounted) return
 		const R = this.#reactPress
@@ -5916,7 +6436,12 @@ export class SceneManager {
 		}
 		// only a first pointer: a second finger belongs to the gesture of the first one
 		if (this.#isInteractive(e.target) || !this.#reactPressable(e) || this.#press.ids.size > 1) return
-		const hit = this.#reactHitAt(this.#reactPoint(e), e.pointerType)
+		let hit = this.#reactHitAt(this.#reactPoint(e), e.pointerType)
+		if (hit === null) {
+			// (job 552) the sign of a dense spot or a magnifier in a chronology's overview: its tap opens the list
+			const spot = this.#spotAt(this.#reactPoint(e), e.pointerType)
+			if (spot !== null) hit = { kind: 'chSpot', spot }
+		}
 		if (hit === null) return
 		e.stopImmediatePropagation()
 		try {
@@ -5996,7 +6521,9 @@ export class SceneManager {
 	 * @param {import('./nodes/reactions.js').ReactHit} hit the part tapped
 	 */
 	#reactTap(hit) {
-		if (hit.kind === 'pill') {
+		if (hit.kind === 'chSpot') {
+			this.#call('onIntent', { type: 'chSpot', how: 'tap', spot: hit.spot })
+		} else if (hit.kind === 'pill') {
 			if (this.#reactState().canReact) this.#call('onIntent', { type: 'react', id: hit.id, e: hit.e })
 		} else if (hit.kind === 'tags') {
 			this.#call('onIntent', { type: 'tagList', id: hit.id, rect: this.#reactRect(hit) })
@@ -6027,12 +6554,65 @@ export class SceneManager {
 			this.#wake()
 		}
 		const hit = this.#reactHitAt(sp, e.pointerType, { handles: false })
-		const cursor = hit !== null && (hit.kind !== 'pill' || this.#reactState(c.scale).canReact)
+		// (job 552) the target of a chronology's overview under it: its list opens after a rest (the session)
+		const spot = hit === null && !this.#isInteractive(e.target) && (this.#mode !== 'edit' || this.#tool === 'select') ? this.#spotAt(sp, 'mouse') : null
+		this.#spotHoverAt(spot)
+		const cursor = (hit !== null && (hit.kind !== 'pill' || this.#reactState(c.scale).canReact)) || spot !== null
 		if (cursor !== this.#reactCursor) {
 			this.#reactCursor = cursor
 			this.#applyCursorStyle()
 		}
 		this.#reactRestAt(e.pointerType === 'mouse' && hit?.kind === 'pill' ? hit : null)
+	}
+
+	/**
+	 * (Job 552) The target of a chronology's overview at a container point (renderer.chronoSpotAt): the sign of a
+	 * dense spot or a magnifier, a pen and a finger with SPOT_TOL screen px around it; only where the chronology
+	 * itself (or one of its events) is the item hit there, so a note lying on it or a period keeps its clicks.
+	 *
+	 * @param {{x:number, y:number}} sp container point
+	 * @param {string} type pointerType
+	 * @return {{chrono: string, key: string, kind: string, text: string, entries: Array<object>, rect: {x: number,
+	 *   y: number, w: number, h: number}, at: {x: number, y: number}}|null} the target, rect in container px
+	 */
+	#spotAt(sp, type) {
+		if (!this.#mounted || this.#destroyed || typeof this.#renderer.chronoSpotAt !== 'function') return null
+		const c = this.#liveCam()
+		const w = { x: c.x + sp.x / c.scale, y: c.y + sp.y / c.scale }
+		const t = this.#renderer.chronoSpotAt(w.x, w.y, c.scale, type === 'mouse' ? 0 : SPOT_TOL / c.scale)
+		if (!t || typeof t.chrono !== 'string') return null
+		const top = this.#input?.hitAt(w, type === 'touch') ?? null
+		// (round 1) a period (a bracket in a magnifier) keeps its click: only the chronology itself or one of its events
+		const it = top !== null ? this.#model.get(top) : null
+		if (top !== null && top !== t.chrono && !(it?.parent === t.chrono && it.data?.kind === 'chEvent')) return null
+		return {
+			chrono: t.chrono, key: t.key, kind: t.kind, text: t.text, entries: t.entries.map((x) => ({ ...x })),
+			rect: { x: (t.rect.x - c.x) * c.scale, y: (t.rect.y - c.y) * c.scale, w: t.rect.w * c.scale, h: t.rect.h * c.scale },
+			at: { x: sp.x, y: sp.y },
+		}
+	}
+
+	/**
+	 * (Job 552) A hovering mouse or pen over a target of a chronology's overview (null: none): the session's list
+	 * gets it when it changes.
+	 *
+	 * @param {object|null} spot #spotAt
+	 */
+	#spotHoverAt(spot) {
+		const key = spot?.key ?? null
+		if (key === this.#spotHover) return
+		this.#spotHover = key
+		this.#call('onIntent', { type: 'chSpot', how: 'hover', spot })
+	}
+
+	/**
+	 * (Job 552) The session shows "Back to overview" (after a jump from a chronology's list): Esc on the canvas brings
+	 * the camera of before back (intent chBack) before it clears the selection.
+	 *
+	 * @param {boolean} on it shows
+	 */
+	setChronoBack(on) {
+		this.#chronoBack = on === true
 	}
 
 	/**
@@ -6068,6 +6648,7 @@ export class SceneManager {
 	#onReactLeave = (e) => {
 		if (e.pointerType === 'touch' || this.#reactPress !== null) return
 		this.#reactRestEnd()
+		this.#spotHoverAt(null)
 		if (this.#reactCursor) {
 			this.#reactCursor = false
 			this.#applyCursorStyle()
@@ -6087,6 +6668,67 @@ export class SceneManager {
 	}
 
 	/** The contextmenu of a press the row took (a long press) opens nothing. */
+	/**
+	 * (Job 530) A file dragged over the canvas: over a chronology the board may
+	 * edit the "+" and the date on its line, and the drop is allowed.
+	 *
+	 * @param {DragEvent} e dragover
+	 */
+	#onFileOver = (e) => {
+		const dt = e.dataTransfer
+		if (!dt || !Array.from(dt.types ?? []).includes('Files')) return
+		const at = this.chronoDragOver(this.#dropPoint(e))
+		if (at !== null) {
+			e.preventDefault()
+			try {
+				dt.dropEffect = 'copy'
+			} catch (err) {
+				// read-only in some browsers
+			}
+		}
+	}
+
+	/** (Job 530) The dragged file left the canvas. */
+	#onFileLeave = () => {
+		this.chronoDragOver(null)
+	}
+
+	/**
+	 * (Job 530) A file dropped on a chronology: a picture card at that date
+	 * (intent chDrop); on the one selected event (its box or its picture
+	 * field) its picture. Only the first PNG or JPEG counts (else the first
+	 * file, which the session turns down with a notice).
+	 *
+	 * @param {DragEvent} e drop
+	 */
+	#onFileDrop = (e) => {
+		const sp = this.#dropPoint(e)
+		const at = this.chronoDragOver(sp)
+		this.chronoDragOver(null)
+		const files = Array.from(e.dataTransfer?.files ?? [])
+		if (at === null || files.length === 0) return
+		e.preventDefault()
+		const file = files.find((f) => ['image/png', 'image/jpeg'].includes(String(f.type).toLowerCase())) ?? files[0]
+		const c = this.#liveCam()
+		const w = { x: c.x + sp.x / c.scale, y: c.y + sp.y / c.scale }
+		const sel = this.#selection.values()
+		const one = sel.length === 1 ? this.#model.get(sel[0]) : null
+		const field = this.#chronos?.state?.field ?? null
+		const box = one?.data?.kind === 'chEvent' ? this.#model.abs(one.id) : null
+		const inside = (b) => b && w.x >= b.x && w.x <= b.x + b.w && w.y >= b.y && w.y <= b.y + b.h
+		const onEvent = box !== null && (inside(box) || inside(field))
+		this.#call('onIntent', onEvent ? { type: 'chDrop', id: at.id, event: one.id, file } : { type: 'chDrop', id: at.id, at: at.at, file })
+	}
+
+	/**
+	 * @param {DragEvent} e a drag event
+	 * @return {{x: number, y: number}} its container point
+	 */
+	#dropPoint(e) {
+		const r = this.#container.getBoundingClientRect()
+		return { x: e.clientX - r.left, y: e.clientY - r.top }
+	}
+
 	#onReactMenu = (e) => {
 		if (this.#reactPress === null) return
 		e.preventDefault()
