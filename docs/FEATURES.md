@@ -739,8 +739,12 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   characters ("Open link" for a web address, its text on hover) and its
   picture: "From Files", "Upload" or a PNG or JPEG dropped on the event or
   on the line (a new picture card there), stored in the board as a copy and
-  made smaller when it is large. The chronology's context bar adds "To"
-  (its right end), even and logarithmic spacing, "Event" and "Period", and
+  made smaller when it is large. The field "Drop a picture here" of the
+  selected event takes the file over its whole area, also where it sticks
+  out of the chronology's frame. Anywhere else on the board page a
+  dropped file changes nothing, the browser does not open it, and a notice
+  says where pictures go. The
+  chronology's context bar adds "To" (its right end), even and logarithmic spacing, "Event" and "Period", and
   its categories (name, colour, delete). Keys on a selected chronology: E
   adds an event, R a period (after the selected one, else at today), ← and →
   move the selected event or period by one unit (Shift: only a period's

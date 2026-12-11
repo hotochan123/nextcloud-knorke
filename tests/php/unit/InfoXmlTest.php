@@ -58,7 +58,7 @@ final class InfoXmlTest extends TestCase {
     public function testVersionAndId(): void {
         $xml = self::xml();
         $this->assertSame('knorke', (string)$xml->id);
-        $this->assertSame('0.6.0', (string)$xml->version);
+        $this->assertSame('0.6.1', (string)$xml->version);
         $this->assertSame('Knorke', (string)$xml->namespace);
     }
 

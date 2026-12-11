@@ -546,6 +546,7 @@ import * as boardsApi from '../api/boards.js'
 import * as actions from './actions.js'
 import { attachPasteCatcher, clipAttrOf, clipboardItemsData, clipboardReader, decodeClipAttr, encodeClip, hasDomSelection, inputFocused, isInputElement, readStoredClip, storeClip, validatePayload, writeClipboard } from './clipboard.js'
 import { Clock } from './clock.js'
+import { attachFileDropGuard } from './fileDropGuard.js'
 import { CommentFeed, commentableIds } from './comments.js'
 import { FRAME_PAD_PX, FollowController, summonOf } from './follow.js'
 import { ChronoListControl } from './chronoList.js'
@@ -10092,6 +10093,13 @@ export class BoardSession {
 					this.follower.onEsc()
 				}
 			})
+			// job 623: a file dragged from the desktop never leaves the board; whoever may edit learns where pictures go
+			this.listeners.push(attachFileDropGuard(doc, {
+				hint: () => {
+					if (this.destroyed || this.frozen || this.clientMode !== 'edit') return
+					this.info(t('knorke', 'Drop pictures on a chronology’s line or on the picture field of its selected event.'), { hook: 'file-drop-nowhere' })
+				},
+			}))
 			on(doc, 'visibilitychange', () => {
 				const hidden = doc.visibilityState === 'hidden'
 				if (hidden) {

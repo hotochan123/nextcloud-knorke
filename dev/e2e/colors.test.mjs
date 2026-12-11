@@ -46,7 +46,7 @@ test('E46: one board of its own; alice on it, bob through the edit link; the boa
 	assert.match(src, /world\.actor\('alice-farben', \{ user: 'alice' \}\)/)
 	assert.match(src, /world\.actor\('bob-farben', \{ user: 'bob' \}\)/)
 	assert.match(src, /await joinAsMember\(bob, L\)/, 'bob joins through the edit link')
-	assert.match(read('scenarios/world.mjs'), /^export const MAX_BOARDS_PER_RUN = 136$/m)
+	assert.match(read('scenarios/world.mjs'), /^export const MAX_BOARDS_PER_RUN = 144$/m)
 	assert.doesNotMatch(code, /world\.switch\(|bridge\(|setAppConfig|touched/, 'no instance setting')
 })
 

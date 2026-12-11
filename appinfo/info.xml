@@ -62,7 +62,7 @@ Version ändert, steht in der Liste der Veränderungen (`CHANGELOG.md`).
 - Knorke ist ein unabhängiges Projekt und steht in keiner Verbindung zu anderen
   Produkten oder Firmen ähnlichen Namens.
     ]]></description>
-    <version>0.6.0</version>
+    <version>0.6.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author homepage="https://github.com/hotochan123">hotochan123</author>
     <namespace>Knorke</namespace>
@@ -72,6 +72,7 @@ Version ändert, steht in der Liste der Veränderungen (`CHANGELOG.md`).
     <bugs>https://github.com/hotochan123/nextcloud-knorke/issues</bugs>
     <repository type="git">https://github.com/hotochan123/nextcloud-knorke.git</repository>
     <screenshot>https://raw.githubusercontent.com/hotochan123/nextcloud-knorke/main/docs/screenshots/board.png</screenshot>
+    <screenshot>https://raw.githubusercontent.com/hotochan123/nextcloud-knorke/main/docs/screenshots/timelines.png</screenshot>
     <screenshot>https://raw.githubusercontent.com/hotochan123/nextcloud-knorke/main/docs/screenshots/voting.png</screenshot>
     <screenshot>https://raw.githubusercontent.com/hotochan123/nextcloud-knorke/main/docs/screenshots/context-bar.png</screenshot>
     <dependencies>

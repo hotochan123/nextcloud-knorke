@@ -4935,7 +4935,7 @@ export class SceneManager {
 	 * on the line of the chronology under it (null: it left).
 	 *
 	 * @param {{x: number, y: number}|null} sp container point
-	 * @return {{id: string, at: string}|null} where it would land
+	 * @return {{id: string, at: string|null, event?: string}|null} where it would land (ChronoController dragOver)
 	 */
 	chronoDragOver(sp) {
 		if (!this.#chronos || !this.#mounted || this.#destroyed) return null
@@ -6716,8 +6716,9 @@ export class SceneManager {
 		const field = this.#chronos?.state?.field ?? null
 		const box = one?.data?.kind === 'chEvent' ? this.#model.abs(one.id) : null
 		const inside = (b) => b && w.x >= b.x && w.x <= b.x + b.w && w.y >= b.y && w.y <= b.y + b.h
-		const onEvent = box !== null && (inside(box) || inside(field))
-		this.#call('onIntent', onEvent ? { type: 'chDrop', id: at.id, event: one.id, file } : { type: 'chDrop', id: at.id, at: at.at, file })
+		// (job 623) at.event: the part of the picture field outside the chronology's frame
+		const event = typeof at.event === 'string' ? at.event : box !== null && (inside(box) || inside(field)) ? one.id : null
+		this.#call('onIntent', event !== null ? { type: 'chDrop', id: at.id, event, file } : { type: 'chDrop', id: at.id, at: at.at, file })
 	}
 
 	/**

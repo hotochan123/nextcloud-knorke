@@ -10,6 +10,15 @@ All notable changes to Knorke are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] – 2026-12-11
+
+### Fixed
+- A picture file dragged from the desktop no longer opens in a new browser
+  tab. The field "Drop a picture here" above a chronology's selected event
+  takes the picture over its whole area, also where it sticks out above the
+  chronology. Dropped anywhere else on the board, the file changes nothing
+  and a notice says where pictures go.
+
 ## [0.6.0] – 2026-12-11
 
 Updating from 0.5.0 needs no database migration; existing boards keep every

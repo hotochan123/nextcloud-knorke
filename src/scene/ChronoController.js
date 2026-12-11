@@ -403,14 +403,19 @@ export class ChronoController {
 	 * A picture file dragged over the board (null: it left or dropped).
 	 *
 	 * @param {{x: number, y: number}|null} w world point
-	 * @return {{id: string, at: string}|null} the chronology and date it would land on
+	 * @return {{id: string, at: string|null, event?: string}|null} the chronology and date it would land on; (job 623)
+	 *   event with at null: on the picture field of the selected event where it sticks out of the chronology's frame
 	 */
 	dragOver(w) {
 		const s = w ? this.spotAt(w, { tall: true }) : null
 		const p = s !== null ? snapSpot(this.#model, s.id, w.x, this.#today()) : null
 		this.#over = s !== null && p !== null ? { id: s.id, x: p.x, lineY: s.lineY, date: p.date } : null
 		this.sync()
-		return this.#over !== null ? { id: this.#over.id, at: this.#over.date } : null
+		if (this.#over !== null) return { id: this.#over.id, at: this.#over.date }
+		const f = w ? this.#field() : null
+		if (f === null || !(w.x >= f.x && w.x <= f.x + f.w && w.y >= f.y && w.y <= f.y + f.h)) return null
+		const ev = this.#model.get(this.#h.selected()[0])
+		return { id: ev.parent, at: null, event: ev.id }
 	}
 
 	/** @return {object|null} the picture field of the one selected event without a picture (world box) */

@@ -44,7 +44,7 @@ test('E45: two boards of its own; the board cap stays 96 (factory jobs 157, 177,
 	assert.equal((code.match(/world\.board\(/g) || []).length, 2)
 	assert.match(src, /world\.board\('E45 Link'\)/)
 	assert.match(src, /world\.board\('E45 Gelöscht'\)/)
-	assert.match(read('scenarios/world.mjs'), /^export const MAX_BOARDS_PER_RUN = 136$/m, '51 + 2 = 53 boards; the cap 72 since factory job 157, 80 since factory job 177, 88 since factory job 189, 96 since factory job 198, 104 since factory job 219, 112 since factory job 228, 136 since factory job 530')
+	assert.match(read('scenarios/world.mjs'), /^export const MAX_BOARDS_PER_RUN = 144$/m, '51 + 2 = 53 boards; the cap 72 since factory job 157, 80 since factory job 177, 88 since factory job 189, 96 since factory job 198, 104 since factory job 219, 112 since factory job 228, 136 since factory job 530, 144 since factory job 623')
 	assert.doesNotMatch(code, /world\.switch\(|bridge\(|setAppConfig|touched/, 'no instance setting')
 })
 

@@ -1466,6 +1466,7 @@ OC.L10N.register(
         "Move the event or period by one unit": "Ereignis oder Zeitraum um eine Einheit verschieben",
         "Change the end of the period": "Ende des Zeitraums ändern",
         "Next or previous event or period": "Nächstes oder voriges Ereignis oder Zeitraum",
-        "Click or drag on the line: the exact day": "Klicken oder Ziehen auf der Linie: der genaue Tag"
+        "Click or drag on the line: the exact day": "Klicken oder Ziehen auf der Linie: der genaue Tag",
+        "Drop pictures on a chronology’s line or on the picture field of its selected event.": "Bilder gehören auf die Linie eines Zeitstrahls oder auf das Bildfeld seines gewählten Ereignisses."
     },
 "nplurals=2; plural=(n != 1);");

@@ -29,7 +29,7 @@
  *   (marker: none of the class names "Ellipse", "Arrow", "Star", "Wedge",
  *   "RegularPolygon"; "Transformer" and Filters are no markers, Konva core
  *   mentions them itself)
- * - the three JS files main, vendor and canvas together exceed 619 KiB
+ * - the three JS files main, vendor and canvas together exceed 620 KiB
  *   with gzip -9 (350 until factory job 155, whose undo rule needed the
  *   room: main stood at 349.8; 360 until factory job 172, reactions: 364.2;
  *   370 until factory job 173, tables: 374.9 after the merge with job 172;
@@ -187,7 +187,8 @@
  *   dependency under it: 615.02; 616 until factory job 619, dependencies
  *   keep out of every label of the plan: 616.54; 617 until factory job 620,
  *   squeezed gaps of a chronology with magnifier: 618.53 after the merge
- *   with job 619)
+ *   with job 619; 619 until factory job 623, a dropped picture file never
+ *   opens a new tab: 619.3)
  * - the bundle does not match src/ on disk (build/check-fresh.mjs: a source
  *   saved while vite was bundling, or no source maps to tell)
  * - (SPEC-M1 §24, R13) a bundled package without a LICENSE file of its own
@@ -207,7 +208,7 @@ import { constants, gzipSync } from 'node:zlib'
 import { checkFresh } from './check-fresh.mjs'
 import { LAZY_AREAS } from './lazy-areas.mjs'
 
-export const GZIP_BUDGET = 619 * 1024
+export const GZIP_BUDGET = 620 * 1024
 /** (job 172) gzip -9 budget of the one lazy emoji chunk. */
 export const EMOJI_BUDGET = 160 * 1024
 /** (job 217) The lazy parts: chunk name → the roots it must hold (build/lazy-areas.mjs). */

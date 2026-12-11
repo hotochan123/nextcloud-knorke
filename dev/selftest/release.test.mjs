@@ -350,10 +350,10 @@ test('P7-06/P7-02: the real appinfo/info.xml names no version or milestone in it
 	}
 	const cmds = xml.match(/<commands>([\s\S]*?)<\/commands>/)?.[1] ?? ''
 	assert.match(cmds, /<command>\s*OCA\\Knorke\\Command\\Orphans\s*<\/command>/, 'occ knorke:orphans is registered')
-	assert.match(xml, /<version>0\.6\.0<\/version>/, 'version 0.6.0 since the release of 2026-12-11 (no migration of its own)')
+	assert.match(xml, /<version>0\.6\.1<\/version>/, 'version 0.6.1 since the release of 2026-12-11 (no migration of its own)')
 })
 
-test('factory job 182: the newest migration (Version000400…, 0.4.0) is not newer than the app version (0.5.0 and 0.6.0 have none of their own), the migrations of 0.1.0–0.3.0 are still there', () => {
+test('factory job 182: the newest migration (Version000400…, 0.4.0) is not newer than the app version (0.5.0, 0.6.0 and 0.6.1 have none of their own), the migrations of 0.1.0–0.3.0 are still there', () => {
 	const xml = fs.readFileSync(path.join(REPO, 'appinfo', 'info.xml'), 'utf8')
 	const [major, minor, patch] = xml.match(/<version>(\d+)\.(\d+)\.(\d+)<\/version>/).slice(1).map(Number)
 	const migrations = fs.readdirSync(path.join(REPO, 'lib', 'Migration')).filter((f) => /^Version\d{6}Date\d{14}\.php$/.test(f)).sort()
