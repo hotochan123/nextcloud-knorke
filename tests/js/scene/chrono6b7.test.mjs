@@ -307,7 +307,7 @@ describe('job 549 round 1: hits and the date field on the line with its magnifie
 			if (v.gap >= 24) assert.equal(m.hitTest(ab.x + v.point.x, py, 0), c.id, c.text + ': its point')
 		}
 	})
-	test('the date field of the one selected event lies over its card (ChronoController)', async () => {
+	test('the picture field of the one selected event lies on its card while a file is dragged (ChronoController; job 645)', async () => {
 		const { setupScene } = await import('./sceneHarness.mjs')
 		const b = board(autumn1989, 'lens')
 		const c = cardsOf(b).find((x) => x.text === 'Regierung tritt zurück')
@@ -315,6 +315,9 @@ describe('job 549 round 1: hits and the date field on the line with its magnifie
 		try {
 			h.frame()
 			h.scene.setSelection([c.id])
+			h.frame()
+			assert.equal(h.scene.stats().chronoUi?.field ?? null, null, 'no field without a drag')
+			h.scene.chronoDragOver({ x: 5000, y: 5000 })
 			h.frame()
 			const f = h.scene.stats().chronoUi?.field
 			assert.ok(f, 'the field shows')

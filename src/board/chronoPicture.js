@@ -177,25 +177,22 @@ export function davUrl(path, user, root) {
  *
  * @param {string} title the picker's title
  * @param {{oc?: object, user?: string, token?: string, fetch?: Function, root?: string}} [o] the page's OC, user id, request token, fetch, WebDAV root (tests)
- * @return {Promise<Blob|null>} the file (its type from the answer), null when nothing was picked or it could not be read
+ * @return {Promise<Blob|null>} the file (its type from the answer), null when nothing was picked;
+ *   (job 774) rejects when the picked file could not be loaded
  */
 export async function pickFromFiles(title, { oc = globalThis.OC, user = pageUser(), token = getRequestToken(), fetch = globalThis.fetch, root } = {}) {
 	if (!canPickFiles(oc) || typeof fetch !== 'function' || typeof user !== 'string' || user === '') return null
-	const path = await new Promise((resolve) => {
+	const path = await new Promise((resolve, reject) => {
 		try {
 			oc.dialogs.filepicker(title, (p) => resolve(Array.isArray(p) ? p[0] : p), false, [...PICTURE_TYPES], true)
 		} catch (e) {
-			resolve(null)
+			reject(e)
 		}
 	})
 	if (typeof path !== 'string' || path === '') return null
-	try {
-		const r = await fetch(davUrl(path, user, root), { headers: { requesttoken: token ?? '', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
-		if (!r.ok) return null
-		const b = await r.blob()
-		const type = (r.headers?.get?.('content-type') ?? b.type ?? '').split(';')[0].trim().toLowerCase()
-		return type === b.type ? b : new Blob([b], { type })
-	} catch (e) {
-		return null
-	}
+	const r = await fetch(davUrl(path, user, root), { headers: { requesttoken: token ?? '', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+	if (!r.ok) throw new Error('HTTP ' + r.status)
+	const b = await r.blob()
+	const type = (r.headers?.get?.('content-type') ?? b.type ?? '').split(';')[0].trim().toLowerCase()
+	return type === b.type ? b : new Blob([b], { type })
 }

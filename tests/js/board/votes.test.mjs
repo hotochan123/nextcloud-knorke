@@ -205,6 +205,13 @@ test('votable is a real boolean (S-13): type, scope, open; missReason names the 
 	assert.equal(v.missReason(frame), 'type', 'the scope frame itself: its type')
 	assert.equal(v.missReason(note), null)
 	assert.equal(v.missReason(null), null)
+	// frames inside the voting area belong to it, at any depth
+	const parents = { inner: F, deep: 'inner', other: null, loop: 'loop' }
+	const model = { has: (id) => id in parents, get: (id) => ({ parent: parents[id] }) }
+	for (const [parent, ok] of [['inner', true], ['deep', true], ['other', false], ['loop', false], [null, false]]) {
+		assert.equal(v.votable({ id: B, t: 'sticky', parent }, model), ok, String(parent))
+		assert.equal(v.missReason({ id: B, t: 'sticky', parent }, model), ok ? null : 'scope', String(parent))
+	}
 	v.setSession(closed())
 	assert.equal(v.votable(note), false, 'closed: nothing is votable')
 })

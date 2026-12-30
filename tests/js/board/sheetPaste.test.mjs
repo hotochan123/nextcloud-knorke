@@ -15,6 +15,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { BoardSession } from '../../../src/board/BoardSession.js'
 import { NOTE_GRID, PASTE_NOTES_MAX, noteTexts, notesFromText } from '../../../src/board/actions.js'
 import { itemFromPut } from '../../../src/model/paths.js'
@@ -96,11 +97,8 @@ test('AK5: at most 1000 notes in reading order, cut: true; exactly 1000: cut fal
 
 test('risk: 100 000 cells (≈ 1 MB) are read quickly, the work stops after the cap', () => {
 	const big = sheet(10000, 10)
-	const t0 = performance.now()
-	const r = notesFromText(new FakeModel([]), big, { at: { x: 0, y: 0 } }, counter())
-	const ms = performance.now() - t0
+	const r = assertFast(1500, ({ model, ids }) => notesFromText(model, big, { at: { x: 0, y: 0 } }, ids), { setup: () => ({ model: new FakeModel([]), ids: counter() }), label: '100 000 cells' }).result
 	assert.equal(r.ops.length, 1000)
-	assert.ok(ms < 1500, `took ${ms} ms`)
 })
 
 /** LWW server for notes: applies puts and removes, answers with every item changed since the cursor. */

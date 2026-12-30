@@ -65,16 +65,27 @@ final class PrivateWriting {
 
     /**
      * (Job 290) Frames lie in frames: a frame scope gets `frames`, the set
-     * (id => true) of its frame and every live frame below it, from the
-     * parents of the board's live frames ($parents id => parent id or null,
-     * ItemStore::liveFrameParents). Chains longer than the server's depth
-     * limit or cycles end the walk.
+     * (id => true) of its frame and every live frame below it (framesIn).
      *
      * @param array $priv state() with scope frame
      * @param array<string, ?string> $parents
      */
     public static function withFrames(array $priv, array $parents): array {
-        $in = [$priv['frame'] => true];
+        $priv['frames'] = self::framesIn($priv['frame'], $parents);
+        return $priv;
+    }
+
+    /**
+     * The set (id => true) of $frame and every live frame below it, from the
+     * parents of the board's live frames ($parents id => parent id or null,
+     * ItemStore::liveFrameParents). Chains longer than the server's depth
+     * limit or cycles end the walk. Also the area of a vote (VoteService).
+     *
+     * @param array<string, ?string> $parents
+     * @return array<string, true>
+     */
+    public static function framesIn(string $frame, array $parents): array {
+        $in = [$frame => true];
         foreach (array_keys($parents) as $id) {
             $id = (string)$id;
             $chain = [];
@@ -86,8 +97,7 @@ final class PrivateWriting {
                 $in += $chain;
             }
         }
-        $priv['frames'] = $in;
-        return $priv;
+        return $in;
     }
 
     /**

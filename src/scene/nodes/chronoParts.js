@@ -21,26 +21,24 @@
  *   with a white rim on the edge towards the card (chronoView.js edge), a short
  *   mark TICK_W × TICK_LEN instead while its neighbour is closer than TIGHT_PX
  *   on the screen, the main colour with a ring while the own user selects it
- * - period: on the line a band in its strong tone with its name in white
- *   inside or (job 545) on a white ground in the first row under the years;
- *   a bracket a line with its ends and a white badge with "name · dates"
+ * - period (job 626: always a bracket): a line with its ends in its strong
+ *   tone below the years and "name · dates" on a white ground, on the line
+ *   or, where the bracket is too narrow, under it (chronoView.js periodLabel)
  *
  * The zoom rule (applyChronoLevel; job 551, round 6b step 9, chronoZoom.js):
  * from CARD_STEP the card, its texts while readable; from LABEL_STEP an
  * event's label in screen size (the chronology's labels: its view's
  * frame.labels) with its stem and its anchor in screen size; below it the
  * event draws nothing (the chronology draws the overview). A period below
- * CARD_STEP: its band at least BAND_MIN screen px high, its name in screen
- * size inside or under it; a bracket in the rows under the years.
+ * CARD_STEP: its bracket in screen size in the rows under the years.
  */
 import { POINT_DX } from '../../model/chronoFrame.js'
 import { ICON_KINDS } from '../../model/chronoEdit.js'
 import { iconCommands } from '../../model/shapes.js'
 import { traceCommands } from '../../model/svgPath.js'
-import { BRACKET_Y } from '../../model/chronoFrame.js'
-import { ANCHOR_BAND_EDGE, ANCHOR_EDGE, BAND_NAME_SIZE, BAND_PAD, bigCardInk } from '../../model/chronoView.js'
+import { ANCHOR_EDGE, bigCardInk, periodLabel } from '../../model/chronoView.js'
 import {
-	LABEL_DATE, LABEL_PIC_DX, LABEL_PIC_H, LABEL_PIC_W, LABEL_TITLE, halfBand, rowsBelow, zoomStep,
+	LABEL_DATE, LABEL_PIC_DX, LABEL_PIC_H, LABEL_PIC_W, LABEL_TITLE, bracketRow, zoomStep,
 } from '../../model/chronoZoom.js'
 import { lineWidth } from '../../model/planView.js'
 import { boldLineWidth } from '../../model/text.js'
@@ -48,6 +46,7 @@ import { ZOOM_LEVEL_BASE, shownAt } from '../../model/timeFormat.js'
 import { FONT_FAMILY } from '../../model/tokens.js'
 import { imageFor } from '../imageCache.js'
 import { SHAPE_BASE, positive } from './common.js'
+import { setMark, uncutText } from '../exportUncut.js'
 import { PLAN_INK, PLAN_MUTED } from './planParts.js'
 import { paintShade } from './shade.js'
 
@@ -88,13 +87,9 @@ export const COMPACT_ICON_Y = 9
 export const COMPACT_TITLE = 13
 export const COMPACT_LINE = 15
 export const COMPACT_TITLE_Y = 26
-/** A period: its band's radius, the gap of its name under the line, the bracket's width and the height of its ends. */
-export const BAND_RADIUS = 6
-/** (Job 545) The name of a period under its band lies in the first row under the years (chronoFrame.js BRACKET_Y). */
-export const NAME_BELOW = BRACKET_Y
+/** A period: the width of its bracket's line and the height of its ends. */
 export const BRACKET_W = 2
 export const BRACKET_END = 8
-export const BADGE_H = 20
 /** (Job 551) Below CARD_STEP (screen px): an anchor's radius, a stem's width, a name's or bracket's text size. */
 export const LABEL_DOT_R = 3.5
 export const LABEL_STEM_W = 1.5
@@ -196,7 +191,7 @@ function traceAnchor(c, view, tight, rim) {
 
 /**
  * (Job 551) An event's anchor at its zoom step: at the card step where its view puts it; at the label step in
- * screen size on the edge of the line or band on the side of its label.
+ * screen size on the edge of the line on the side of its label.
  *
  * @param {object} view the event's view
  * @param {{step?: string, s?: number}} [st] its zoom state
@@ -207,11 +202,10 @@ export function anchorOf(view, st = {}) {
 	const a = view.anchor ?? view.point
 	if (st?.step !== 'label' || !(st.s > 0)) return { x: a.x, y: a.y, r: dotRadius(view), below: view.below, k: 1 }
 	const k = 1 / st.s
-	const edge = view.edge ?? ANCHOR_EDGE
-	const line = view.below ? a.y - edge : a.y + edge
+	const line = view.below ? a.y - ANCHOR_EDGE : a.y + ANCHOR_EDGE
 	const lab = view.frame?.labels?.(st.s)?.get(view.id)
 	const below = lab ? !lab.up : view.below
-	const e = edge === ANCHOR_BAND_EDGE ? halfBand(st.s, 'label') : Math.max(ANCHOR_EDGE, 1.5 * k)
+	const e = Math.max(ANCHOR_EDGE, 1.5 * k)
 	return { x: a.x, y: below ? line + e : line - e, r: LABEL_DOT_R * k, below, k, lab }
 }
 
@@ -234,7 +228,8 @@ export function anchorTight(view, scale) {
  * @param {object} view its view (chronoView.js)
  */
 export function buildChronoParts(ctx, entry, abs, view) {
-	const p = { texts: [], cardParts: [], dot: null, flat: [], badge: [] }
+	// (job 635) grow: how much higher an export with uncut texts draws the card's texts than its kind does
+	const p = { texts: [], cardParts: [], dot: null, grow: 0 }
 	const add = (node, label = false) => {
 		;(label && entry.labels ? entry.labels : entry.root).add(node)
 		return node
@@ -244,6 +239,25 @@ export function buildChronoParts(ctx, entry, abs, view) {
 	entry.parts.chrono = p
 	applyChronoLevel(entry)
 }
+
+/**
+ * (Job 635) A text of an event's card, in scope of an export with uncut texts (exportUncut.js uncutText): placed
+ * p.grow lower than given (what the texts above it grew), drawn uncut with ctx.uncut, p.grow then grows by what it
+ * grew; the card is as much higher in the export's own model (data.xH, chronoFrame.js cardSize).
+ *
+ * @param {object} ctx builder context
+ * @param {object} p the parts (grow)
+ * @param {object} attrs the text's attributes
+ * @return {object} a Konva.Text
+ */
+function grown(ctx, p, attrs) {
+	const a = uncutText(ctx, { ...TEXT_ATTRS, ...attrs, y: attrs.y + p.grow })
+	p.grow += Math.max(0, a.height - attrs.height)
+	return text(ctx, a)
+}
+
+/** The attributes text() gives every text, for uncutText's measure. */
+const TEXT_ATTRS = Object.freeze({ fontFamily: FONT_FAMILY, wrap: 'none', ellipsis: true, lineHeight: 1.2 })
 
 /**
  * @param {object} ctx builder context
@@ -316,34 +330,35 @@ function buildEvent(ctx, p, add, view) {
 		})))
 		const iw = positive(card.w - 2 * pad)
 		const dx = compact ? pad + isz + 6 : DATE_X
-		p.texts.push(add(text(ctx, {
+		// (job 635) each text in scope of an export with uncut texts; drawn uncut, the texts below it move down by what it grew
+		p.texts.push(add(grown(ctx, p, {
 			x: card.x + dx, y: ty, width: positive(card.w - dx - pad), height: isz, verticalAlign: 'middle',
 			text: view.date, fontSize: 12, fontStyle: big ? 'bold' : 'normal', fill: big ? ink : PLAN_MUTED,
 		})))
 		if (big) {
-			p.texts.push(add(text(ctx, { x: card.x + CARD_PAD, y: ty + 22, width: iw, height: 27, text: view.title, fontSize: 22, fontStyle: 'bold', fill: ink })))
+			p.texts.push(add(grown(ctx, p, { x: card.x + CARD_PAD, y: ty + 22, width: iw, height: 27, text: view.title, fontSize: 22, fontStyle: 'bold', fill: ink })))
 			if (view.rest !== '') {
-				p.texts.push(add(text(ctx, { x: card.x + CARD_PAD, y: ty + 52, width: iw, height: 34, wrap: 'word', lineHeight: 1.3, text: view.rest, fontSize: 13, fill: ink })))
+				p.texts.push(add(grown(ctx, p, { x: card.x + CARD_PAD, y: ty + 52, width: iw, height: 34, wrap: 'word', lineHeight: 1.3, text: view.rest, fontSize: 13, fill: ink })))
 			}
 		} else if (compact) {
 			// (job 547) the title of a compact card: 13 bold, up to two lines
-			p.texts.push(add(text(ctx, {
+			p.texts.push(add(grown(ctx, p, {
 				x: card.x + pad, y: card.y + COMPACT_TITLE_Y, width: iw, height: 2 * COMPACT_LINE, wrap: 'word', lineHeight: COMPACT_LINE / COMPACT_TITLE,
 				text: view.title, fontSize: COMPACT_TITLE, fontStyle: 'bold', fill: PLAN_INK,
 			})))
 		} else {
 			const lines = view.ek === 'image' ? 1 : 2
-			p.texts.push(add(text(ctx, {
+			p.texts.push(add(grown(ctx, p, {
 				x: card.x + CARD_PAD, y: ty + 22, width: iw, height: lines * 18, wrap: lines > 1 ? 'word' : 'none', text: view.title, fontSize: 15, fontStyle: 'bold', fill: PLAN_INK,
 			})))
 		}
 	} else if (view.ek === 'point') {
 		const x = card.x + POINT_DX + 2
 		const w = positive(card.w - POINT_DX - 2)
-		p.texts.push(add(text(ctx, { x, y: card.y + 3, width: w, height: 16, text: view.title, fontSize: 13, fontStyle: 'bold', fill: PLAN_INK })))
-		p.texts.push(add(text(ctx, { x, y: card.y + 20, width: w, height: 15, text: view.date, fontSize: 12, fill: PLAN_MUTED })))
+		p.texts.push(add(grown(ctx, p, { x, y: card.y + 3, width: w, height: 16, text: view.title, fontSize: 13, fontStyle: 'bold', fill: PLAN_INK })))
+		p.texts.push(add(grown(ctx, p, { x, y: card.y + 20, width: w, height: 15, text: view.date, fontSize: 12, fill: PLAN_MUTED })))
 	}
-	// (round 1) the point in the labels above every item: a period's band created after the event must not cover it;
+	// (round 1) the point in the labels above every item;
 	// (job 545, A1) a filled point with a white rim on the edge, a mark while tight, the main colour and a ring selected
 	p.state = { tight: false, selected: false, step: 'card', s: 1 }
 	const sv = Object.create(view, { state: { get: () => p.state } })
@@ -418,6 +433,8 @@ export function paintLabel(c, view, st) {
 	c.setAttr('font', 'bold ' + LABEL_TITLE * k + 'px ' + FONT_FAMILY)
 	c.setAttr('fillStyle', st.selected ? SEL_FILL : PLAN_INK)
 	c.fillText(lab.title, tx, y + 9 * k)
+	// (job 651) below SHORT_STEP the label is the name alone
+	if (!lab.date) return
 	c.setAttr('font', LABEL_DATE * k + 'px ' + FONT_FAMILY)
 	c.setAttr('fillStyle', PLAN_MUTED)
 	c.fillText(lab.date, tx, y + 23 * k)
@@ -436,95 +453,82 @@ export function paintLabel(c, view, st) {
  */
 export function plateText(c, text, x, y, size, k, o) {
 	const w = (o.bold ? boldLineWidth(text, size) : lineWidth(text, size)) * k
-	const x0 = o.align === 'center' ? x - w / 2 : x
+	const x0 = o.align ? x - w / 2 : x
 	if (o.ground !== false) {
 		c.setAttr('fillStyle', '#ffffff')
 		c.fillRect(x0 - PLATE_PAD * k, y - size * 0.62 * k, w + 2 * PLATE_PAD * k, size * 1.24 * k)
 	}
 	c.setAttr('textBaseline', 'middle')
-	c.setAttr('textAlign', 'left')
+	c.setAttr('textAlign', o.align ?? 'left')
 	c.setAttr('font', (o.bold ? 'bold ' : '') + size * k + 'px ' + FONT_FAMILY)
 	c.setAttr('fillStyle', o.colour)
-	c.fillText(text, x0, y)
-	return w
+	c.fillText(text, x, y)
 }
 
 /**
- * (Job 567) Where a period's name lies in its band on the line: at its start (pad) while that is in view, else at
- * the left edge of the visible part (left + pad), never beyond the band's end (w − pad − nameW).
- *
- * @param {number|null} left the left edge of the visible part, in the band's coordinates (null: no view, an export)
- * @param {number} w the band's width
- * @param {number} nameW the name's width
- * @param {number} pad the padding on both sides
- * @return {number} the name's left edge in the band
- */
-export function nameX(left, w, nameW, pad) {
-	const hi = w - pad - nameW
-	if (!Number.isFinite(left) || !(hi > pad)) return pad
-	return Math.max(pad, Math.min(hi, left + pad))
-}
-
-/**
- * (Job 567) The left edge of the visible part of the view (ctx.viewLeft, absolute px) in a node's coordinates.
+ * (Job 567, 626) The visible part of the view between the bars (ctx.viewSpan, absolute px) in a node's coordinates.
  *
  * @param {object} ctx builder context
  * @param {object} node the Konva node being drawn
- * @return {number|null} null without a view (an export) or without a transform
+ * @return {number[]|null} its left and right x; null without a view (an export)
  */
-export function viewLeftIn(ctx, node) {
-	const L = typeof ctx?.viewLeft === 'function' ? ctx.viewLeft() : null
-	if (!Number.isFinite(L) || typeof node?.getAbsoluteTransform !== 'function') return null
-	const x = node.getAbsoluteTransform().copy().invert().point({ x: L, y: 0 }).x
-	return Number.isFinite(x) ? x : null
+export function viewSpanIn(ctx, node) {
+	const v = ctx?.viewSpan?.()
+	if (!v) return null
+	const t = node.getAbsoluteTransform().copy().invert()
+	return v.map((x) => t.point({ x, y: 0 }).x)
 }
 
 /**
- * (Job 551) Paints a period below CARD_STEP: on the line its band (at least BAND_MIN screen px high) with its name
- * inside (ZOOM_NAME_SIZE bold white, when it fits with BAND_PAD screen px on both sides) or under it in the first row
- * (on a white ground in its strong tone); a bracket in its row under the years (chronoZoom.js rowsBelow), its line
- * and ends BRACKET_W screen px, "name · dates" in screen size on a white ground.
+ * Fills a bracket: its line b thick with its middle at y, its ends end high.
+ *
+ * @param {object} c canvas context
+ * @param {number} x its left end
+ * @param {number} y its middle
+ * @param {number} w its width
+ * @param {number} b the thickness
+ * @param {number} end the height of its ends
+ */
+export function bracketPath(c, x, y, w, b, end) {
+	c.beginPath()
+	c.rect(x, y - b / 2, w, b)
+	c.rect(x, y + b / 2 - end, b, end)
+	c.rect(x + w - b, y + b / 2 - end, b, end)
+	c.fill()
+}
+
+/**
+ * (Job 551; job 626: at every zoom step) Paints a period: its bracket (its line and ends BRACKET_W wide, below
+ * CARD_STEP in screen size, chronoZoom.js bracketRow) and its label (periodLabel) on a white ground in the middle of the
+ * bracket's visible part; where the label is wider than the bracket, the line moves up and the label stands under it.
  *
  * @param {object} c canvas context
  * @param {object} view the period's view
  * @param {{w: number, h: number}} box its box
- * @param {{step: string, s: number}} st its zoom state
- * @param {number|null} [left] (job 567) the left edge of the visible part in the box (viewLeftIn): the name inside
- *   the band stays in view
+ * @param {{step: string, s: number, text?: boolean}} st its zoom state; text false: without its label (its editor is open)
+ * @param {number[]|null} [span] the left and right edge of the visible part in the box (viewSpanIn)
  */
-export function paintPeriod(c, view, box, st, left = null) {
-	if (st.step === 'card') return
-	const k = 1 / st.s
-	const R = rowsBelow(st.step, st.s)
-	const ly = Number.isFinite(view.ly) ? view.ly : box.h / 2
+export function paintPeriod(c, view, box, st, span = null) {
+	const card = st.step === 'card'
+	const k = card ? 1 : 1 / st.s
 	const w = box.w
-	// (round 1) the frame's bottom edge in the box: a row under the line only while it lies inside the frame
-	const bottom = Number.isFinite(view.frame?.H) && Number.isFinite(view.frame?.lineY) ? view.frame.H - view.frame.lineY + ly : Infinity
-	const fits = (yy, size) => yy + (size * 0.62 + 2) * k <= bottom
-	if (!view.bracket) {
-		const hb = halfBand(st.s, st.step)
-		traceCard(c, 0, ly - hb, w, 2 * hb, BAND_RADIUS * k)
-		c.setAttr('fillStyle', view.strong)
-		c.fill()
-		if (view.name === '') return
-		const nw = boldLineWidth(view.name, ZOOM_NAME_SIZE)
-		if ((nw + 2 * BAND_PAD) * k < w) {
-			plateText(c, view.name, nameX(left, w, nw * k, BAND_PAD * k), ly, ZOOM_NAME_SIZE, k, { bold: true, colour: '#ffffff', ground: false })
-		} else if (fits(ly + R.b1, ZOOM_NAME_SIZE)) plateText(c, view.name, 0, ly + R.b1, ZOOM_NAME_SIZE, k, { bold: true, colour: view.strong })
-		return
-	}
-	const level = Math.max(0, view.level ?? 0)
-	const yy = ly + (level === 0 ? R.b1 : R.b2 + (level - 1) * (R.b2 - R.b1))
-	const size = st.step === 'over' ? 10 : ZOOM_NAME_SIZE
-	if (!fits(yy, size)) return
-	c.beginPath()
-	c.rect(0, yy - BRACKET_W / 2 * k, w, BRACKET_W * k)
-	c.rect(0, yy - (BRACKET_END - BRACKET_W / 2) * k, BRACKET_W * k, BRACKET_END * k)
-	c.rect(w - BRACKET_W * k, yy - (BRACKET_END - BRACKET_W / 2) * k, BRACKET_W * k, BRACKET_END * k)
+	const row = bracketRow(view.level, st.s, view.frame.H - view.frame.lineY, st.step)
+	const size = card ? 13 : st.step === 'over' ? 10 : ZOOM_NAME_SIZE
+	const lab = row.text && st.text !== false ? periodLabel(view, w, size, k) : null
+	// (also while its editor stands there)
+	const under = lab ? lab.under : row.text
+	const yy = view.ly + row.y
+	const y = under ? yy - 7 * k : yy
+	const end = (under || !row.text ? 4 : BRACKET_END) * k
 	c.setAttr('fillStyle', view.strong)
-	c.fill()
-	const label = view.name !== '' ? view.name + ' · ' + view.range : view.range
-	plateText(c, label, w / 2, yy, size, k, { bold: true, colour: view.strong, align: 'center' })
+	bracketPath(c, 0, y, w, BRACKET_W * k, end)
+	// over the line: its white ground interrupts it
+	if (lab) {
+		const half = Math.min(w / 2, (lab.w / 2 + (under ? 0 : 12)) * k)
+		const [l, r] = span ?? [0, w]
+		const mid = (Math.max(0, l) + Math.min(w, r)) / 2
+		plateText(c, lab.text, Math.max(half, Math.min(w - half, mid)), under ? yy + 2 * k : yy, size, k, { bold: true, colour: view.strong, align: 'center' })
+	}
 }
 
 /**
@@ -535,58 +539,13 @@ export function paintPeriod(c, view, box, st, left = null) {
  * @param {object} view the period's view
  */
 function buildPeriod(ctx, p, add, abs, view) {
-	const w = abs.w
-	const h = abs.h
-	// (job 551) below CARD_STEP: the band or bracket in screen size
-	p.state = { step: 'card', s: 1 }
-	p.zoom = add(new ctx.Shape({ ...SHAPE_BASE, name: 'knorke-ch-period-zoom', sceneFunc: (c, shape) => paintPeriod(c, view, { w, h }, p.state, view.bracket ? null : viewLeftIn(ctx, shape)) }), view.bracket)
-	if (!view.bracket) {
-		p.flat.push(add(new ctx.Shape({
-			...SHAPE_BASE,
-			fill: view.strong,
-			sceneFunc: (c, shape) => {
-				traceCard(c, 0, 0, w, h, BAND_RADIUS)
-				c.fillShape(shape)
-			},
-		})))
-		if (view.name !== '') {
-			if (view.inside) {
-				// (job 567) the name stays at the left edge of the visible part of its band (nameX)
-				const nw = boldLineWidth(view.name, BAND_NAME_SIZE)
-				p.texts.push(add(text(ctx, {
-					x: BAND_PAD, y: 0, width: positive(w - 2 * BAND_PAD), height: positive(h), verticalAlign: 'middle', text: view.name, fontSize: BAND_NAME_SIZE, fontStyle: 'bold', fill: '#ffffff',
-					sceneFunc(c, node) {
-						const dx = nameX(viewLeftIn(ctx, node.getParent?.() ?? null), w, nw, BAND_PAD) - BAND_PAD
-						if (dx > 0) c.translate(dx, 0)
-						node._sceneFunc(c)
-					},
-				})))
-			} else {
-				// (job 545) in the first row under the years, from the band's start, on a white ground over the stems
-				const nw = Math.min(positive(view.room), boldLineWidth(view.name, 13) + 4)
-				p.badge.push(add(new ctx.Rect({ ...SHAPE_BASE, x: -PLATE_PAD, y: h / 2 + NAME_BELOW - 8 - PLATE_PAD, width: nw + 2 * PLATE_PAD, height: 16 + 2 * PLATE_PAD, fill: '#ffffff', cornerRadius: 2 }), true))
-				p.texts.push(add(text(ctx, { x: 0, y: h / 2 + NAME_BELOW - 9, width: positive(view.room), height: 18, verticalAlign: 'middle', text: view.name, fontSize: 13, fontStyle: 'bold', fill: view.strong }), true))
-			}
-		}
-		return
-	}
-	const my = h / 2
-	p.flat.push(add(new ctx.Shape({
-		...SHAPE_BASE,
-		fill: view.strong,
-		sceneFunc: (c, shape) => {
-			c.beginPath()
-			c.rect(0, my - BRACKET_W / 2, w, BRACKET_W)
-			c.rect(0, my - BRACKET_END + BRACKET_W / 2, BRACKET_W, BRACKET_END)
-			c.rect(w - BRACKET_W, my - BRACKET_END + BRACKET_W / 2, BRACKET_W, BRACKET_END)
-			c.fillShape(shape)
-		},
-	})))
-	const label = view.name !== '' ? view.name + ' · ' + view.range : view.range
-	const bw = Math.min(label.length * 8 + 16, Math.max(w, 60))
-	const bx = w / 2 - bw / 2
-	p.badge.push(add(new ctx.Rect({ ...SHAPE_BASE, x: bx, y: my - BADGE_H / 2, width: bw, height: BADGE_H, fill: '#ffffff', cornerRadius: 4 }), true))
-	p.texts.push(add(text(ctx, { x: bx + 8, y: my - BADGE_H / 2, width: positive(bw - 16), height: BADGE_H, verticalAlign: 'middle', align: 'center', text: label, fontSize: 13, fontStyle: 'bold', fill: view.strong }), true))
+	p.state = { step: 'card', s: 1, text: true }
+	p.zoom = add(new ctx.Shape({ ...SHAPE_BASE, name: 'knorke-ch-period-zoom', sceneFunc: (c, shape) => paintPeriod(c, view, abs, p.state, viewSpanIn(ctx, shape)) }), true)
+	// (job 635) its label at the card step: cut ("…" or none at all) for the count of an export, and where it stands
+	const lab = periodLabel(view, abs.w, 13, 1)
+	const whole = view.name ? view.name + ' · ' + view.range : view.name || view.range
+	if (whole && (lab === null || (lab.text !== whole && lab.text !== (view.name || view.range)))) setMark(p.zoom, 'uncutCut', true)
+	if (lab) setMark(p.zoom, 'uncutRect', { x: Math.min(0, abs.w / 2 - lab.w / 2 - 2 * PLATE_PAD), y: 0, w: Math.max(abs.w, lab.w + 4 * PLATE_PAD), h: abs.h })
 }
 
 /**
@@ -613,18 +572,18 @@ export function applyChronoLevel(entry) {
 	const size = (t) => (t.getAttr ? t.getAttr('fontSize') : t.attrs.fontSize)
 	p.state.step = step
 	p.state.s = scale
-	p.zoom?.visible(!card && (view.kind !== 'chEvent' || step === 'label'))
-	if (view.kind === 'chEvent') {
-		for (const n of p.cardParts) n.visible(card)
-		for (const t of p.texts) t.visible(card && !entry.textHidden && shownAt(entry.lod, size(t)))
-		p.dot.visible(step !== 'over')
-		// (job 545) a mark while its neighbour is closer than TIGHT_PX on the screen
-		p.state.tight = step !== 'over' && anchorTight(view, scale)
+	if (view.kind !== 'chEvent') {
+		p.state.text = !entry.textHidden
 		return
 	}
-	for (const n of p.flat) n.visible(card)
+	// (job 655) the label of an event with a picture goes while its editor is open: the opaque editor lies on the card,
+	// so the label's picture preview would show beside it (zoomed out at a screen edge)
+	p.zoom?.visible(step === 'label' && !(entry.textHidden && view.ph > 0))
+	for (const n of p.cardParts) n.visible(card)
 	for (const t of p.texts) t.visible(card && !entry.textHidden && shownAt(entry.lod, size(t)))
-	for (const b of p.badge) b.visible(card && shownAt(entry.lod, 13))
+	p.dot.visible(step !== 'over')
+	// (job 545) a mark while its neighbour is closer than TIGHT_PX on the screen
+	p.state.tight = step !== 'over' && anchorTight(view, scale)
 }
 
 /**

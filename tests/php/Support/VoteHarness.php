@@ -60,6 +60,8 @@ final class VoteHarness {
     /** @var list<string> */
     public array $log = [];
     /** @var list<string> */
+    public array $historyQueue = [];
+    /** @var list<string> */
     public array $warnings = [];
     public int $now = 1_760_000_000_000;
 
@@ -96,7 +98,7 @@ final class VoteHarness {
                 $this->warnings[] = (string)$m . (isset($c['exception']) ? ': ' . $c['exception']->getMessage() : '');
             },
         ]);
-        $this->votes = new VoteService($this->store, $this->boards, $this->meta, $this->cache, $this->db, $logger);
+        $this->votes = new VoteService($this->store, $this->boards, $this->meta, $this->cache, $this->db, $logger, HistoryHarness::trigger($this->historyQueue));
         $this->moderation = new ModerationService($this->meta, $this->items);
         $appConfig = Fake::of(IAppConfig::class, [
             'getValueInt' => fn (string $app, string $key, int $default = 0, ?bool $lazy = false): int => $default,

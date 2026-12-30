@@ -169,13 +169,35 @@ test('AK5: a session destroyed while a picture is read says and sends nothing', 
 })
 
 test('AK6: BoardSession keeps one thin method per moved one', () => {
-	const moved = [...SOURCE.matchAll(/^\t(?:async )?(\w+)\(.*\) \{$/gm)].map((m) => m[1]).filter((k) => !['constructor', 'chronoTexts', 'chronoInfo', 'chronoMenuAction', 'chronoGrown', 'logReachOf', 'chronoReached'].includes(k))
-	assert.equal(moved.length, 33)
+	const moved = [...SOURCE.matchAll(/^\t(?:async )?(\w+)\(.*\) \{$/gm)].map((m) => m[1]).filter((k) => !['constructor', 'chronoTexts', 'chronoInfo', 'chronoEventsInfo', 'chronoMenuAction', 'chronoGrown', 'logReachOf', 'chronoReached'].includes(k))
+	// (job 638) and chronoCatSet
+	assert.equal(moved.length, 34)
 	for (const k of moved) {
 		const m = SESSION.match(new RegExp('^\\t' + k + '\\((.*)\\) \\{\\n\\t\\treturn this\\.chrono\\.' + k + '\\((.*)\\)\\n\\t\\}$', 'm'))
 		assert.ok(m, `${k} hands over`)
 		// the same parameters with the same defaults as the method of the module
 		const own = SOURCE.match(new RegExp('^\\t(?:async )?' + k + '\\((.*)\\) \\{$', 'm'))[1]
 		assert.equal(m[1], own, k)
+	}
+})
+
+test('job 774 F47: a picture "From Files" that does not load is said, a closed picker is not', async () => {
+	h = await open()
+	const seen = []
+	h.s.info = (text, o) => seen.push([text, o?.hook])
+	const keep = ['OC', 'document', 'fetch', 'window'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
+	const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true })
+	try {
+		put('OC', { dialogs: { filepicker: (title, cb) => cb('') } })
+		put('document', { head: { dataset: { user: 'alice' } } })
+		put('window', { location: { protocol: 'http:', host: 'x' }, OC: { webroot: '' } })
+		put('fetch', async () => ({ ok: false, status: 503 }))
+		assert.equal(await h.s.chronoFiles(E1), false)
+		assert.deepEqual(seen, [])
+		globalThis.OC.dialogs.filepicker = (title, cb) => cb('/a.png')
+		assert.equal(await h.s.chronoFiles(E1), false)
+		assert.deepEqual(seen, [['The picture could not be loaded.', 'ch-img-load']])
+	} finally {
+		for (const [k, d] of keep) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]
 	}
 })

@@ -11,7 +11,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { yearValue } from '../../../src/model/chrono.js'
 import { EV_ABOVE, layoutOps, chronoMetrics, lineYOf } from '../../../src/model/chronoFrame.js'
-import { ANCHOR_BAND_EDGE, ANCHOR_EDGE, chronoViews } from '../../../src/model/chronoView.js'
+import { ANCHOR_EDGE, chronoViews } from '../../../src/model/chronoView.js'
 import { applyPatch } from '../../../src/model/paths.js'
 import { checkField, isKnownType } from '../../../src/model/registry.js'
 import { isImageUri } from '../../../src/model/shapeImage.js'
@@ -20,7 +20,7 @@ import { isValidKey } from '../../../src/model/zorder.js'
 import { zoomLevel } from '../../../src/model/timeFormat.js'
 import { checkTimeline } from '../../../src/model/timeline.js'
 import { isChrono } from '../../../src/model/chronoFrame.js'
-import { DOT_R, PLATE_PAD, SEL_FILL, anchorTight, stemPoints } from '../../../src/scene/nodes/chronoParts.js'
+import { DOT_R, SEL_FILL, anchorTight, stemPoints } from '../../../src/scene/nodes/chronoParts.js'
 import { frame as frameSpec } from '../../../src/scene/nodes/frame.js'
 import { shape as shapeSpec } from '../../../src/scene/nodes/shape.js'
 import fs from 'node:fs'
@@ -100,28 +100,23 @@ describe('job 545 AK1: the rows under the line', () => {
 		const v = r.views.items.get(id)
 		return c.y + v.card.y
 	}
-	test('a card above ends 64 over the line; below at 60 without rows, 108 with a bracket or a name under its band, 130 with three bracket levels', () => {
+	test('a card above ends 64 over the line; below at 60 without periods, 108 with one, 130 with three levels', () => {
 		const plain = laid([ev('a', '2003', 'above'), ev('b', '2005', 'below')])
 		const ly = lineYOf(plain.m.get('f').data, plain.m.get('f').h)
 		assert.equal(EV_ABOVE, 64)
 		assert.equal(cardY(plain, 'a') + plain.views.items.get('a').card.h, ly - 64)
 		assert.equal(cardY(plain, 'b'), ly + 60)
-		const bracket = laid([ev('b', '2005', 'below'), per('p', '2001', '2004', 'Klammer', { display: 'bracket' })])
+		const bracket = laid([ev('b', '2005', 'below'), per('p', '2001', '2004', 'Klammer')])
 		assert.equal(cardY(bracket, 'b'), lineYOf(bracket.m.get('f').data, bracket.m.get('f').h) + 108)
-		// one year of 80 is too narrow for its name: the name lies in the first row under the years
-		const named = laid([ev('b', '2005', 'below'), per('p', '2001', '2002', 'Ein sehr langer Name')])
-		assert.equal(named.views.items.get('p').inside, false)
-		assert.equal(cardY(named, 'b'), lineYOf(named.m.get('f').data, named.m.get('f').h) + 108)
-		const fits = laid([ev('b', '2005', 'below'), per('p', '2001', '2008', 'Kurz')])
-		assert.equal(cardY(fits, 'b'), lineYOf(fits.m.get('f').data, fits.m.get('f').h) + 60, 'a name inside its band takes no row')
+		const line = laid([ev('b', '2005', 'below'), per('p', '2001', '2008', 'Kurz', { display: 'line' })])
+		assert.equal(cardY(line, 'b'), lineYOf(line.m.get('f').data, line.m.get('f').h) + 108, "(job 626) a stored display 'line' too")
 		const three = laid([ev('b', '2010', 'below'), per('p', '2001', '2004', 'A', { display: 'bracket' }), per('q', '2002', '2005', 'B', { display: 'bracket' }), per('r', '2003', '2006', 'C', { display: 'bracket' })])
 		assert.equal(cardY(three, 'b'), lineYOf(three.m.get('f').data, three.m.get('f').h) + 130)
-		for (const r of [plain, bracket, named, fits, three]) {
+		for (const r of [plain, bracket, line, three]) {
 			const pids = r.items.filter((i) => i.data?.kind === 'chPeriod')
 			// the view and the layout take the same decision
-			assert.equal(r.views.items.get('f').metrics.belowStart, cardY(r, 'b') - lineYOf(r.m.get('f').data, r.m.get('f').h))
-			assert.equal(r.views.items.get('f').metrics.yearY, 36)
-			if (pids.length === 0) assert.equal(r.views.items.get('f').metrics.rows, false)
+			const levels = new Set(pids.map((p) => r.views.items.get(p.id).level)).size
+			assert.equal(chronoMetrics(levels).belowStart, cardY(r, 'b') - lineYOf(r.m.get('f').data, r.m.get('f').h))
 		}
 	})
 
@@ -129,13 +124,13 @@ describe('job 545 AK1: the rows under the line', () => {
 		const r = laid([per('p', '2001', '2004', 'A', { display: 'bracket' }), per('q', '2002', '2005', 'B', { display: 'bracket' })])
 		const ly = lineYOf(r.m.get('f').data, r.m.get('f').h)
 		assert.deepEqual(['p', 'q'].map((id) => r.m.get(id).y + r.m.get(id).h / 2 - ly), [60, 82])
-		assert.deepEqual(chronoMetrics(2), { shift: 0, yearY: 36, belowStart: 108, rows: true })
+		assert.deepEqual(chronoMetrics(2), { belowStart: 108, rowsEnd: 92 })
 	})
 })
 
 describe('job 545 AK2: the anchor A1 on the test boards', () => {
 	for (const [build, band] of [[germanHistory, 'Bonner Republik'], [autumn1989, 'Egon Krenz Generalsekretär']]) {
-		test(`${band}: the anchor on the edge (14 on the band, else 3), no stem point on the band`, () => {
+		test(`${band}: the anchor on the edge of the line (job 626: also during a period), no stem point on the line`, () => {
 			const { m, views, items, id } = board(build)
 			const p = items.find((i) => i.data?.text === band)
 			const [a, b] = [yearValue(p.data.from), yearValue(p.data.to)]
@@ -143,8 +138,8 @@ describe('job 545 AK2: the anchor A1 on the test boards', () => {
 			for (const it of items.filter((i) => i.data?.kind === 'chEvent')) {
 				const v = views.items.get(it.id)
 				const Y = yearValue(it.data.at)
-				const edge = Y >= a && Y <= b ? ANCHOR_BAND_EDGE : ANCHOR_EDGE
-				if (edge === 14) onBand++
+				const edge = ANCHOR_EDGE
+				if (Y >= a && Y <= b) onBand++
 				const s = v.below ? 1 : -1
 				assert.equal(v.anchor.y - v.point.y, s * edge, it.data.text + ': the anchor on the edge towards its card')
 				assert.equal(v.anchor.x, v.point.x)
@@ -157,7 +152,7 @@ describe('job 545 AK2: the anchor A1 on the test boards', () => {
 					assert.deepEqual(drawn.map((d) => [d.fill, d.path[0].arc]), [['#ffffff', [v.anchor.x, v.anchor.y, r + 1.5]], [v.strong, [v.anchor.x, v.anchor.y, r]]])
 				}
 			}
-			assert.ok(onBand >= 4, 'events on the band: ' + onBand)
+			assert.ok(onBand >= 4, 'events during the period: ' + onBand)
 			assert.ok(isChrono(m.get(id)))
 		})
 	}
@@ -224,7 +219,7 @@ describe('job 545 AK5: the selected anchor', () => {
 })
 
 describe('job 545 AK6: labels on a white ground above the stems', () => {
-	test('the years, a bracket\'s badge and a name under its band lie in the label groups, each on a white ground; the stems in the items', () => {
+	test('the years and (job 626) every bracket lie in the label groups, each on a white ground; the stems in the items', () => {
 		const { m, views, items, id } = board(germanHistory)
 		const f = m.get(id)
 		const fe = frameSpec.build(ctx, f, { ...m.abs(id), plan: views.items.get(id) }, 0, false)
@@ -240,14 +235,7 @@ describe('job 545 AK6: labels on a white ground above the stems', () => {
 		}
 		const ww = items.find((i) => i.data?.text === 'Wirtschaftswunder')
 		const we = shapeSpec.build(ctx, ww, { ...m.abs(ww.id), plan: views.items.get(ww.id) }, 0, false)
-		assert.ok(all(we.labels).some((n) => n.className === 'Rect' && n.attrs.fill === '#ffffff'), 'the badge of a bracket')
-		// a period on the line whose name does not fit: its name in the first row, on a white ground of 3
-		const short = laid([per('p', '2001', '2002', 'Ein sehr langer Name')])
-		const pe = shapeSpec.build(ctx, short.m.get('p'), { ...short.m.abs('p'), plan: short.views.items.get('p') }, 0, false)
-		const ground = all(pe.labels).find((n) => n.className === 'Rect')
-		const name = all(pe.labels).find((n) => n.className === 'Text')
-		assert.equal(name.attrs.y + 9, short.m.get('p').h / 2 + 60)
-		assert.deepEqual([ground.attrs.fill, ground.attrs.x], ['#ffffff', -PLATE_PAD])
+		assert.ok(all(we.labels).includes(we.parts.chrono.zoom), 'the bracket with its label (what it paints: chronoBrackets.test.mjs)')
 		// the stems are items: the renderer draws every label group after every item (job 363)
 		const ev1 = items.find((i) => i.data?.kind === 'chEvent')
 		const e = buildEvent(m, views, ev1.id)

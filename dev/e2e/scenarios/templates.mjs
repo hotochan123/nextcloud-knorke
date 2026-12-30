@@ -28,10 +28,10 @@
  *       insert-template in "⋯", but sees the inserted items by sync (and
  *       sees them go with the undo);
  *   (c) the context menu of the empty canvas lists insert-template right
- *       after note-here and (job 188) pad-here; "Insert template…" opens the dialog with 4 tiles,
+ *       after note-here and (job 188) pad-here; "Insert template …" opens the dialog with 4 tiles,
  *       the first one focused; (job 237) none picked, "Insert" disabled,
  *       Enter inserts nothing; Esc closes it and no item comes;
- *   (d) "⋯" → "Insert template…" opens the dialog; (job 237) a click on
+ *   (d) "⋯" → "Insert template …" opens the dialog; (job 237) a click on
  *       Kanban only picks it (marked, the dialog stays, no item), the arrow
  *       key left picks the second tile (SWOT), Enter ("Insert") inserts 4
  *       frames; Ctrl+Z takes them away;
@@ -226,14 +226,14 @@ export const E69 = {
 			t.check(await until(() => visible(pb, NOTE), { timeout: 5000 }), '[C] (b) bobs Hinweis ist auf dem wieder leeren Board zurück (Job 614)')
 			t.check((await count(pb, START)) === 0, '[C] (b) bob hat auf dem leeren Board keine Startkacheln')
 
-			t.step('(c) Kontextmenü der leeren Fläche → „Insert template…“, Esc ohne Objekt')
+			t.step('(c) Kontextmenü der leeren Fläche → „Insert template …“, Esc ohne Objekt')
 			// job 232: left of the start tiles, which lie in the middle of the empty board
 			const p = box ? { x: Math.round(box.x + 160), y: Math.round(box.y + box.height / 2) } : null
 			t.must(p && await canvasAt(pa, p), '[D] (c) Vorbedingung: der Punkt liegt frei auf der Leinwand', p)
 			await pa.mouse.click(p.x, p.y, { button: 'right' })
 			t.must(await until(() => visible(pa, MENU), { timeout: 3000 }), '[C] (c) das Kontextmenü öffnet sich auf der leeren Fläche')
 			const entries = await pa.locator(`${MENU} [data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-			// job 230: the menu of the empty canvas no longer lists it; "Mehr" › "Insert" › "Template…" (job 228) opens the dialog
+			// job 230: the menu of the empty canvas no longer lists it; "Mehr" › "Insert" › "Template …" (job 228) opens the dialog
 			t.check(!entries.includes('insert-template'), '[C] (c) das Kontextmenü der leeren Fläche hat kein insert-template (Job 230)', entries)
 			await pa.keyboard.press('Escape')
 			const usedC = await menuAction(pa, 'insert-template', { menus: BOARD_MENUS })
@@ -254,7 +254,7 @@ export const E69 = {
 			t.check((await itemMap(pa)).size === 0, '[C] (c) kein Objekt entsteht', (await layout(pa)).size)
 			t.check(await until(() => canvasFocused(pa), { timeout: 3000 }), '[C] (c) danach hat die Zeichenfläche den Fokus')
 
-			t.step('(d) „⋯“ → „Insert template…“, Klick wählt nur, Pfeiltaste wählt SWOT, Enter fügt ein')
+			t.step('(d) „⋯“ → „Insert template …“, Klick wählt nur, Pfeiltaste wählt SWOT, Enter fügt ein')
 			const used = await menuAction(pa, 'insert-template', { menus: BOARD_MENUS })
 			t.check(used?.menu === '[data-knorke-menu=board]', '[C] (d) insert-template steht in alices „⋯“', used)
 			t.must(await until(() => visible(pa, DIALOG), { timeout: 5000 }), '[C] (d) der Eintrag öffnet den Dialog')

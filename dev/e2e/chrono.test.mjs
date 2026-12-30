@@ -31,14 +31,14 @@ test('index: E112 once, directly after E111, before E09; flake gate named', () =
 	assert.ok(idx.includes('--only E112 --repeat 3.') && src.includes('--only E112 --repeat 3.'), 'flake gate named')
 	assert.match(src, /export const E112 = \{\n\tid: 'E112',/)
 	assert.equal((src.match(/\bworld\.board\(/g) || []).length, 1, 'one board')
-	assert.equal((src.match(/\bworld\.actor\(/g) || []).length, 2, 'alice and bob')
+	assert.equal((src.match(/\bworld\.actor\(/g) || []).length, 3, 'alice and bob; (job 639) carol on a phone')
 })
 
 test('E112: real input for every step, the 3 s, the hooks of the app', () => {
 	assert.match(src, /\[data-knorke-tool=frame\]'\)\.first\(\)\.click\(\{ button: 'right'/)
 	assert.match(src, /\[data-knorke-tool-option=chrono\]/)
 	assert.match(src, /const SEEN_MS = 3000/)
-	for (const name of ['ch-event', 'ch-period', 'ch-log', 'ch-csv']) assert.match(src, new RegExp(`menuItem\\(pa, '${name}'\\)`), name)
+	for (const name of ['ch-event', 'ch-period', 'ch-log']) assert.match(src, new RegExp(`menuItem\\(pa, '${name}'\\)`), name)
 	assert.match(src, /keyboard\.type\('Mauerfall'\)/)
 	// (job 530) a typed full date on the line (one before its start makes the line grow there)
 	assert.match(src, /const D1 = `\$\{Y0 \+ 1\}-11-09`/)

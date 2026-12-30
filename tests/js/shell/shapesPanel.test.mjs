@@ -37,8 +37,9 @@ import { setupOf, useSfc } from './sfc.mjs'
 import { ENUMS } from '../../../src/model/registry.js'
 import { BASIC_KINDS, FLOWCHART_KINDS } from '../../../src/model/shapes.js'
 import {
-	POOL_KIND, PREFS_KEY, RECENT_MAX, SHAPE_LIBS, englishLabel, entryLabel, entryOf, libKey, ownEntries, prunePrefs, readPrefs, searchEntries, usePrefs,
+	POOL_KIND, PREFS_KEY, RECENT_MAX, SHAPE_LIBS, englishLabel, entryLabel, entryOf, libKey, ownEntries, prunePrefs, readPrefs, searchEntries, hyphenate, tileLabel, usePrefs,
 } from '../../../src/components/shapeLibs.js'
+import { forgetLib } from '../../../src/components/shapeLibCache.js'
 import * as boardsApi from '../../../src/api/boards.js'
 import { contextSections, kindChoices } from '../../../src/components/contextbar.js'
 
@@ -250,7 +251,7 @@ describe('job 201: ShapesPanel.vue', () => {
 		// round 5: no <footer> in the template, the guest page pins every footer to the window's bottom (#body-public footer)
 		const sfc = readFileSync(new URL('../../../src/components/ShapesPanel.vue', import.meta.url), 'utf8')
 		assert.doesNotMatch(sfc.slice(0, sfc.indexOf('<script')), /<footer[\s>]/)
-		// job 229: the foot (it never scrolls) holds only "Import shapes…", and only with the right to import;
+		// job 229: the foot (it never scrolls) holds only "Import shapes …", and only with the right to import;
 		// "Libraries" is the list's last foldable section
 		const tpl = sfc.slice(0, sfc.indexOf('<script'))
 		const foot = tpl.slice(tpl.indexOf('<div v-if="canImport" class="knorke-shapes__foot">'))
@@ -417,6 +418,45 @@ describe('job 203 AK8: own and adopted libraries in the panel', () => {
 		await new Promise((r) => setTimeout(r, 0))
 		assert.deepEqual(emitted.at(-1), ['place', 'image', null, { name: 'y', uri: PNG, w: 10, h: 10 }], 'a folded library loads when used')
 		assert.deepEqual(b.recent.value.map((e) => e.id), ['lib:111111111111111.1', 'lib:222222222222222.0'])
+	})
+
+	test('F17 libraries or pictures that cannot be loaded say so, "Try again" loads them', async () => {
+		let down = true
+		const answer = boardsApi.deps.request
+		libsApi({ right: 'suggest', adopted: [], own: [OWN] })
+		const ok = boardsApi.deps.request
+		boardsApi.deps.request = async (...a) => {
+			if (down) throw new Error('500')
+			return ok(...a)
+		}
+		const { bindings: b, emitted } = setupOf(ShapesPanel, { id: 'p', autofocus: false, start: null, account: true })
+		await b.refresh()
+		assert.equal(b.failed.value, 'list')
+		down = false
+		await b.retry()
+		assert.equal(b.failed.value, null)
+		assert.ok(b.sections.value.some((x) => x.key === 'lib:222222222222222'))
+		// the pictures of one library
+		forgetLib(OWN.id)
+		b.loaded.value = new Map()
+		down = true
+		b.onClick(entryOf('lib:222222222222222.0', [OWN]), { pointerType: 'mouse', detail: 1 })
+		await new Promise((r) => setTimeout(r, 0))
+		assert.deepEqual([b.failed.value, emitted], ['pics', []])
+		down = false
+		await b.retry()
+		assert.equal(b.failed.value, null)
+		assert.ok(b.pictures.value.get('lib:222222222222222.0'))
+		boardsApi.deps.request = answer
+	})
+
+	test('F27 long names of built-in shapes break at their joints, never inside a syllable', () => {
+		assert.equal(tileLabel({ id: 'lib:1.0', name: 'Zwischenereignisse' }), 'Zwischenereignisse', 'an own shape keeps its name')
+		assert.equal(tileLabel(entryOf('bpmn.intermediate')).replaceAll('\u00AD', ''), entryLabel(entryOf('bpmn.intermediate')))
+		assert.equal(hyphenate('Nachrichten-Zwischenereignis'), 'Nachrichten-Zwischen\u00ADereignis')
+		assert.equal(hyphenate('Geschäftsregelaufgabe'), 'Geschäfts\u00ADregel\u00ADaufgabe')
+		assert.equal(hyphenate('Benutzeraufgabe'), 'Benutzer\u00ADaufgabe')
+		assert.equal(hyphenate('Datenobjekt'), 'Datenobjekt')
 	})
 
 	test('round 2: an own tile dragged onto the canvas places its picture at the client point; the preview shows the picture', async () => {

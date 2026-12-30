@@ -5,7 +5,7 @@
 <template>
 	<div ref="boardEl"
 		class="knorke-board"
-		:class="{ 'knorke-board--guest': mode === 'guest', 'knorke-board--viewonly': uiMode !== 'edit', 'knorke-board--narrow': narrow, 'knorke-board--votebar': showSessionBar, 'knorke-board--sessionlines': showSessionBar && sessionLines, 'knorke-board--comments': commentsOpen && ready, 'knorke-board--presenting': !!slides, 'knorke-board--outline': outlineShown || timeShown }"
+		:class="{ 'knorke-board--guest': mode === 'guest', 'knorke-board--viewonly': uiMode !== 'edit', 'knorke-board--narrow': narrow, 'knorke-board--votebar': showSessionBar, 'knorke-board--sessionlines': showSessionBar && sessionLines, 'knorke-board--comments': commentsOpen && ready, 'knorke-board--presenting': !!slides, 'knorke-board--status': notice === 'status', 'knorke-board--outline': outlineShown || timeShown }"
 		@pointerdown.capture="onPointerDown"
 		@keydown.capture="onKeyDown">
 		<div ref="host"
@@ -55,6 +55,15 @@
 			:hold="reactNames.hold"
 			@react="(e) => session && session.react(reactNames.id, e)"
 			@close="closeReactionNames" />
+		<WholeTextHint v-if="wholeTextHint && ready"
+			:key="wholeTextHint.id + ':' + wholeTextHint.hold"
+			:id="wholeTextHint.id"
+			:head="wholeTextHint.head"
+			:text="wholeTextHint.text"
+			:rect="wholeTextHint.rect"
+			:hold="wholeTextHint.hold"
+			@hover="wholeTextHover"
+			@close="closeWholeText" />
 		<ChronoList v-if="chronoListSpot && ready"
 			:key="chronoListSpot.key"
 			:spot="chronoListSpot"
@@ -186,6 +195,8 @@
 			:source="timeSource"
 			:set-field="(id, f, v) => session?.setPlanField?.(id, f, v) === true"
 			:rename="(id, v) => session?.planRename?.(id, v) === true"
+			:ch-edit="(id, op, a, b) => session?.chronoEdit?.(id, op, a, b) === true"
+			:cat-set="(ids, v) => session?.chronoCatSet?.(ids, v) === true"
 			@view="(v) => openTimeView(v, timeView.id, timeView.readOnly)"
 			@close="closeTimeView" />
 		<CheckPanel v-if="checkView && ready"
@@ -200,7 +211,7 @@
 			:rev="searchRev"
 			:narrow="narrow"
 			@jump="searchJump"
-			@current="(h) => session && session.setSearchHit(h ? (h.kind === 'comment' ? h.item : h.id) : null)"
+			@current="(h) => session && session.setSearchHit(h ? (h.kind === 'comment' || h.kind === 'mmnode' ? h.item : h.id) : null)"
 			@close="closeSearch" />
 		<Toolbar v-if="ready && uiMode === 'edit' && !frozen"
 			:active="tool"
@@ -210,6 +221,7 @@
 			:shapes-id="shapesId"
 			:ai="!!(aiView && aiView.available)"
 			:ai-busy="!!((aiView && aiView.working) || (aiDiagram && aiDiagram.working))"
+			:flash="toolFlash"
 			@ai="openAiDiagram"
 			@insert="() => openInsert('table')"
 			@tool="pickTool"
@@ -290,7 +302,7 @@
 					:vote="me !== null && me.role === 'vote'"
 					@close="closePrivacy" />
 			</div>
-			<ContextBar v-if="ready && uiMode === 'edit' && !frozen && (selection.count > 0 || selection.lockedOffer > 0)"
+			<ContextBar v-if="ready && uiMode === 'edit' && !frozen && !selection.editorNotice && (selection.count > 0 || selection.lockedOffer > 0)"
 				ref="contextBar"
 				:selection="selection"
 				:at="selBox"
@@ -305,6 +317,7 @@
 				@ch-date="(f, v) => session?.setChronoDate(session.selection[0], f, v)"
 				@ch-flip="(e) => act(e, (s) => s.chronoFlip(s.selection[0]))"
 				@ch-edit="(op, a, b, e) => e ? act(e, (s) => s.chronoEdit(s.selection[0], op, a, b)) : session?.chronoEdit(session.selection[0], op, a, b)"
+				@ch-cat="(ids, v, name, e) => e ? act(e, (s) => s.chronoCatSet(ids, v, name)) : session?.chronoCatSet(ids, v, name)"
 				@tl-all-rows="(e) => act(e, (s) => s.milestoneAllRows(s.selection[0]))"
 				@kind="(k, e) => act(e, (s) => s.setShapeKind(k))"
 				@swap-direction="(e) => act(e, (s) => s.swapDirection())"
@@ -338,12 +351,14 @@
 				@filter-tag="(id) => lockAct((s) => s.filterSelectionByTag(id))"
 				@select-locked="() => lockAct((s) => s.selectLockedOffer())"
 				@label="() => session && session.editLabel()"
+				@role="() => session && session.editCardRole()"
 				@format="(w) => session && session.formatText(w)"
 				@open-link="(href) => openLink(href)"
-				@rename="() => session && session.renameFrame()"
+				@rename="() => session && session.renameSelected()"
 				@react="reactFromBar"
 				@comment="commentFromBar"
-				@tags="tagsFromBar" />
+				@tags="tagsFromBar"
+				:open-field="barField" />
 		</div>
 		<ZoomControls v-if="ready"
 			ref="zoomControls"
@@ -375,7 +390,7 @@
 			:now="nowTick"
 			:narrow="narrow"
 			:mod="canModerate"
-			:presenting="presenting"
+			:presenting="ownCall"
 			:panel-open="panelOpen"
 			:busy="modBusy"
 			@mode="(v, e) => act(e, (s) => s.setPreferVote(v))"
@@ -393,7 +408,8 @@
 			@private-reveal="revealPrivate"
 			@compact="(on) => { sessionLines = on }" />
 		<ConfirmDialog v-if="voteEndAsk"
-			:name="t('knorke', 'End voting now? Votes can\'t be changed afterwards.')"
+			:name="t('knorke', 'End voting?')"
+			:message="t('knorke', 'Votes can\'t be changed afterwards.')"
 			:confirm-label="t('knorke', 'End voting')"
 			danger
 			data-knorke-dialog="vote-end"
@@ -452,6 +468,7 @@
 			:thread="threadOpen.id === null ? null : openThread"
 			:anchor="threadPos"
 			:bounds="boardSize"
+			:covers="boardPanels"
 			:sheet="narrow"
 			:can-write="comments.mayWrite"
 			:can-reply="comments.mayWrite && (threadOpen.id === null || !openThread.resolved)"
@@ -542,6 +559,7 @@
 			:at="selBox"
 			:view="startView()"
 			:top="room ? room.T : 0"
+			:insets="startInsets()"
 			:apply="applyStartCard"
 			@skip="skipStartCard" />
 		<ShortcutsDialog v-if="shortcuts"
@@ -562,8 +580,16 @@
 			@close="closeTemplateSave" />
 		<PdfExportDialog v-if="pdfExport"
 			:page="pdfExport.page"
+			:cut="pdfExport.cut ?? 0"
+			:initial-texts="pdfExport.texts ?? 'seen'"
 			@save="savePdf"
 			@close="closePdfExport" />
+		<ExportCutDialog v-if="exportCut"
+			:format="exportCut.format"
+			:count="exportCut.count"
+			:texts="exportCut.texts"
+			@save="saveCut"
+			@close="closeExportCut" />
 		<ConfirmDialog v-if="withdrawing"
 			:name="t('knorke', 'Withdraw suggestion?')"
 			:message="t('knorke', 'The admins will no longer see “{name}”.', { name: withdrawing.name })"
@@ -632,7 +658,7 @@
 			class="knorke-ai-chip"
 			role="status"
 			data-knorke-ai="working">
-			<span class="knorke-ai-chip__text">{{ t('knorke', 'AI is working…') }}</span>
+			<span class="knorke-ai-chip__text">{{ t('knorke', 'AI is working …') }}</span>
 			<NcButton variant="tertiary"
 				data-knorke-action="ai-cancel"
 				@click="session?.aiCancel()">
@@ -661,6 +687,7 @@
 			@close="session?.aiChangeClose()" />
 		<ConfirmDialog v-if="ask"
 			:name="ask.name"
+			:message="ask.message"
 			:confirm-label="ask.confirmLabel"
 			data-knorke-dialog="paste-notes"
 			@confirm="answerAsk(true)"
@@ -672,7 +699,19 @@
 			danger
 			data-knorke-dialog="leave"
 			@confirm="answerLeave(true)"
-			@cancel="answerLeave(false)" />
+			@cancel="answerLeave(false)">
+			<!-- job 774: on a board that sends nothing more, the texts to copy -->
+			<template v-if="leaveTexts.length > 0" #default>
+				<p class="knorke-rescue__label">
+					{{ leaveTexts.length === 1 ? t('knorke', 'Your text:') : t('knorke', 'Your texts:') }}
+				</p>
+				<textarea v-for="r in leaveTexts"
+					:key="r.key"
+					class="knorke-rescue"
+					readonly
+					:value="r.text" />
+			</template>
+		</ConfirmDialog>
 	</div>
 </template>
 
@@ -716,7 +755,7 @@
  *   where single keys do nothing).
  * - "Edit label" opens the scene's label editor, which takes the focus
  *   (no refocus of the canvas); (job 143) "Rename" a frame's title editor
- *   the same way (session.renameFrame).
+ *   the same way (session.renameFrame; job 644: session.renameSelected, also an event or period).
  * - (M2, R20) Lock and Unlock of the context bar run lockSelection /
  *   unlockSelection; the button changes with the lock, so the canvas gets
  *   the focus after either activation (like "Connect").
@@ -782,7 +821,7 @@
  *   mode edit. Its entries run through session.menuAction; Esc, Tab and a
  *   click outside close it and give the canvas the focus back, window blur
  *   and resize only close it. (Job 230) Its groups are those of the context
- *   bar's "…"; its "Arrange…" opens the bar's panel "Arrange" (ui.onArrange).
+ *   bar's "…"; its "Arrange …" opens the bar's panel "Arrange" (ui.onArrange).
  * - (Job 178) The TopBar's board menu "⋯" (every role and mode, frozen
  *   too): "Save as image (PNG)" runs session.exportPng('board'); the
  *   context menu's entry export-png saves the selection (session.menuAction).
@@ -792,6 +831,9 @@
  *   session.openPdfExport('board'), the context menu's for the selection;
  *   its ui.onExportPdf({scope, page}) opens PdfExportDialog with the page;
  *   "Save" closes it and runs session.exportVector(scope, 'pdf', {page}),
+ *   (job 635) with {page, texts} when it asked for cut texts too; a PNG or
+ *   SVG that would show cut texts opens ExportCutDialog (ui.onExportCut),
+ *   whose "Save" runs session.exportPng / exportVector with {texts},
  *   "Save" and Cancel/Esc give the canvas the focus back.
  *   (Job 217) The share dialog and the PDF dialog are lazy parts
  *   (util/parts.js): openShare and openPdfDialog open them once loaded, and
@@ -893,7 +935,7 @@
  * activation of its entry.
  *
  * Factory job 180 (templates): TemplateDialog opens from the board menu's
- * "Insert template…" (TopBar prop edit), the context menu's entry
+ * "Insert template …" (TopBar prop edit), the context menu's entry
  * insert-template (the session's ui.onTemplates) and the button "Start with
  * a template" ([data-knorke-action=start-template], in the middle of the
  * canvas while the session reports an empty board, ui.onEmpty). All three
@@ -937,12 +979,12 @@
  * does nothing. A file that is not inserted gives the canvas the focus.
  *
  * Factory job 205 (BPMN files): the board menu's "Save as BPMN" runs
- * session.exportBpmn('board'); "Insert BPMN file…" (canInsert) works like
+ * session.exportBpmn('board'); "Insert BPMN file …" (canInsert) works like
  * "Insert board file…" with its own hidden field input[data-knorke-bpmn-file]
  * (no accept filter either: Android greys out extensions it does not know),
  * BPMN_FILE_MAX_BYTES and session.insertBpmnFile.
  *
- * Factory job 220 (CSV files): "Import CSV…" (canInsert) works the same way
+ * Factory job 220 (CSV files): "Import CSV …" (canInsert) works the same way
  * with input[data-knorke-csv-file] (no accept filter), CSV_FILE_MAX_BYTES
  * and session.insertCsvFile, which gets the file's bytes (the session finds
  * the encoding), not its text.
@@ -991,7 +1033,7 @@
  * Job 191 (tags): TagPanels (the session's tagsView, ui.onTags) shows the
  * tag panel, the filter panel and the list of "+n"; its events go to
  * session.tagAction. "Tags" of the context bar opens the tag panel below
- * the button, "Filter by tags…" of the board menu the filter panel; while
+ * the button, "Filter by tags …" of the board menu the filter panel; while
  * the filter is on, TagFilterChip ([data-knorke-tag-filter]) stands in the
  * banner stack.
  *
@@ -1039,6 +1081,7 @@ import CommentsPanel from '../components/CommentsPanel.vue'
 import NoticeClose from '../components/NoticeClose.vue'
 import PrivacyInfo from '../components/PrivacyInfo.vue'
 import ReactionNames from '../components/ReactionNames.vue'
+import WholeTextHint from '../components/WholeTextHint.vue'
 import ChronoList from '../components/ChronoList.vue'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { icons } from '../components/icons.js'
@@ -1066,6 +1109,7 @@ import VoteStepper from '../components/VoteStepper.vue'
 import ZoomControls from '../components/ZoomControls.vue'
 import { finalOpenView, bannerFor as statusBannerFor } from '../components/banner.js'
 import { EDGE, GAP, barLimits } from '../components/barPlace.js'
+import { toolKeyNotice } from '../components/toolNotice.js'
 import { MID_QUERY, NARROW_QUERY, chromeInsets, noticeOf, pruneDismissed, resultsText } from '../components/bars.js'
 import { takeStart } from '../components/boardList.js'
 import { focusPlan } from '../components/voteLayout.js'
@@ -1081,7 +1125,7 @@ import { addLeaveGuard } from '../router.js'
 import { loadPart, partComponent } from '../util/parts.js'
 import { canEdit, bannerFor as roleBannerFor } from '../board/mode.js'
 import { HttpError, PASSWORD_LOCK } from '../sync/http.js'
-import { hasTouchScreen, isApplePlatform, isViewOnlyDevice } from '../util/device.js'
+import { hasFinePointer, hasTouchScreen, isApplePlatform, isViewOnlyDevice } from '../util/device.js'
 import { FEATURES } from '../util/features.js'
 import { signInUrl } from '../util/routes.js'
 import { t } from '../util/l10n.js'
@@ -1110,7 +1154,7 @@ const props = defineProps({
 	historyState: { type: Object, default: null },
 })
 
-const emit = defineEmits(['back', 'open-failed', 'opened', 'password-required', 'history-view', 'open-board', 'leave'])
+const emit = defineEmits(['back', 'open-failed', 'opened', 'password-required', 'history-view', 'open-board', 'retry', 'leave'])
 
 const host = ref(null)
 const catcher = ref(null)
@@ -1144,6 +1188,8 @@ const ProcessTextDialog = partComponent('processTextDialog')
 const participants = ref([])
 const zoom = ref(100)
 const tool = ref('select')
+/** (job 648) the last tool switched by its letter, {tool, n}: its toolbar button lights up */
+const toolFlash = ref(null)
 const undoState = ref({ canUndo: false, canRedo: false })
 const board = ref(null)
 const me = ref(null)
@@ -1213,6 +1259,8 @@ let narrowQuery = null
 let midQuery = null
 const rescues = ref([])
 const leaveOpen = ref(false)
+/** (Job 774) The unsent texts of a frozen board, shown with the leave question. */
+const leaveTexts = ref([])
 /** Open context menu of the session ({id, at, seq, items}) or null (stage 4). */
 const menu = ref(null)
 /** (Job 230) The context bar (its exposed openArrange). */
@@ -1245,6 +1293,82 @@ const zoomControls = ref(null)
 const reactPicker = shallowRef(null)
 /** Job 172: the session's names or list of a note's reactions ({kind, id, rect, entries, canReact, hold}) or null. */
 const reactNames = shallowRef(null)
+/** Job 636: the hint of an item's whole text ({id, head, text, rect, hold}, ui.onWholeText) or null. */
+const wholeTextHint = shallowRef(null)
+/** Job 636: a resting mouse's hint stays this long after the mouse left its item, and while the pointer is on it. */
+const WHOLE_TEXT_GRACE_MS = 300
+/** Job 636 (round 2): a context bar this close to the hint's item counts as part of it. */
+const BAR_NEAR_PX = 32
+/** Job 636: the pointer is on the hint; the session closed it (it hides once the pointer leaves) */
+const wholeText = { hover: false, closed: false, timer: 0 }
+
+/**
+ * Job 636: the session's hint of a whole text; a resting mouse's (not hold) hides WHOLE_TEXT_GRACE_MS later and
+ * stays while the pointer is on it, so its long text can be scrolled.
+ *
+ * @param {object|null} x {id, head, text, rect, hold} or null
+ */
+function setWholeText(x) {
+	clearTimeout(wholeText.timer)
+	wholeText.timer = 0
+	if (x && typeof x.id === 'string') {
+		wholeText.closed = false
+		if (wholeTextHint.value?.id !== x.id) wholeText.hover = false
+		wholeTextHint.value = { ...x, rect: besideBar(x.rect) }
+		return
+	}
+	wholeText.closed = true
+	const cur = wholeTextHint.value
+	if (cur === null) return
+	if (cur.hold) {
+		wholeTextHint.value = null
+		return
+	}
+	wholeText.timer = setTimeout(() => {
+		wholeText.timer = 0
+		if (!wholeText.hover) wholeTextHint.value = null
+	}, WHOLE_TEXT_GRACE_MS)
+}
+
+/**
+ * Job 636 (round 2): the hint lies below the floating bars; the context bar that stands at its item (within
+ * BAR_NEAR_PX) counts as part of the item, so the hint keeps off it too.
+ *
+ * @param {object|null} r {x, y, w, h} the item, board px
+ * @return {object|null} r grown over the context bar beside it
+ */
+function besideBar(r) {
+	const board = boardEl.value
+	const b = board?.querySelector?.('.knorke-contextbar')?.getBoundingClientRect?.()
+	const o = board?.getBoundingClientRect?.()
+	if (!r || !b || !o || !b.width) return r
+	const bx = b.left - o.left
+	const by = b.top - o.top
+	const n = BAR_NEAR_PX
+	if (bx > r.x + r.w + n || bx + b.width < r.x - n || by > r.y + r.h + n || by + b.height < r.y - n) return r
+	const x = Math.min(r.x, bx)
+	const y = Math.min(r.y, by)
+	return { x, y, w: Math.max(r.x + r.w, bx + b.width) - x, h: Math.max(r.y + r.h, by + b.height) - y }
+}
+
+/**
+ * Job 636: the pointer entered or left the hint; leaving a hint the session already closed hides it.
+ *
+ * @param {boolean} on it is on the hint
+ */
+function wholeTextHover(on) {
+	wholeText.hover = on === true
+	if (!wholeText.hover && wholeText.closed && wholeText.timer === 0 && wholeTextHint.value?.hold === false) wholeTextHint.value = null
+}
+
+/** Job 636: the hint closed itself (Esc, a press beside a held one). */
+function closeWholeText() {
+	const inside = typeof document !== 'undefined' && document.activeElement?.closest?.('[data-knorke-wholetext]')
+	const s = session.value
+	wholeTextHint.value = null
+	if (s) s.wholeText.close()
+	if (inside) s?.focusCanvas()
+}
 /** Job 552: the list of a chronology's dense spot (session ui.onChronoList) and "Back to overview" (ui.onChronoBack). */
 const chronoListSpot = shallowRef(null)
 const chronoBackShown = ref(false)
@@ -1327,6 +1451,8 @@ const commentDeleteAsk = shallowRef(null)
 const commentDrafts = ref(new Map())
 /** Job 189: board size for the popover. */
 const boardSize = shallowRef(null)
+/** (job 784) board px of the open panels at the right and the bars at the edges, for the thread popover */
+const boardPanels = shallowRef([])
 /** Job 189: a thread id of the address (?comment=), opened once the comments loaded. */
 let deepComment = readDeepComment()
 let threadRaf = 0
@@ -1342,9 +1468,9 @@ const startDone = ref(false)
 const templatesOpen = ref(false)
 /** Job 181: the hidden file field of "Insert board file…". */
 const boardFileEl = ref(null)
-/** Job 205: the hidden file field of "Insert BPMN file…". */
+/** Job 205: the hidden file field of "Insert BPMN file …". */
 const bpmnFileEl = ref(null)
-/** Job 220: the hidden file field of "Import CSV…". */
+/** Job 220: the hidden file field of "Import CSV …". */
 const csvFileEl = ref(null)
 /**
  * Job 182: route 28 for this account – right ('suggest' | 'save' | null; undefined before the first answer and after
@@ -1357,6 +1483,10 @@ const templateSave = shallowRef(null)
 const pdfExport = shallowRef(null)
 /** (Job 217) The PDF dialog, part of the lazy vector part: opened by openPdfDialog once it is loaded. */
 const PdfExportDialog = partComponent('pdfDialog')
+/** (Job 635) The open dialog for cut texts of a PNG or SVG ({scope, format, count, texts} of ui.onExportCut) or null. */
+const exportCut = shallowRef(null)
+/** (Job 635) That dialog, in the lazy vector part: opened by openCutDialog once it is loaded. */
+const ExportCutDialog = partComponent('cutDialog')
 /** Job 182: the suggestion the withdraw question is about ({id, name}) or null. */
 const withdrawing = shallowRef(null)
 /** Job 182: route 32 of the withdraw question runs. */
@@ -1385,6 +1515,14 @@ let handoverInfo = {}
 const isOwner = computed(() => props.mode === 'user' && board.value?.role === 'owner')
 /** Job 189: the thread object of threadOpen (null for a new one or when it is gone). */
 const openThread = computed(() => (threadOpen.value?.id ? comments.value.threads.find((x) => x.id === threadOpen.value.id) ?? null : null))
+/** Job 774: which button of the context bar has its field open. */
+const barField = computed(() => {
+	if (reactPicker.value !== null) return 'react'
+	if (tagView.value.panel?.kind === 'tag') return 'tags'
+	const o = threadOpen.value
+	const item = o && !o.inPanel ? (o.place?.item ?? openThread.value?.item ?? null) : null
+	return item !== null && selection.value.ids?.includes(item) ? 'comment' : null
+})
 /** Job 189: open threads (the bubbles show only with one). */
 const openThreadCount = computed(() => tabCounts(comments.value.threads).open)
 /** Job 189: the @ list for accounts that may write (null for guests). */
@@ -1393,7 +1531,7 @@ const mentionSearch = computed(() => (props.mode === 'user' && comments.value.ma
 const isMod = computed(() => props.mode === 'user' && !isOwner.value && me.value?.mod === true)
 /** This client moderates (me.mod, owners included; stage 3 moderation menu). */
 const canModerate = computed(() => props.mode === 'user' && me.value?.mod === true)
-/** (job 287) "History…": owner and facilitators of the running board (never in the view of a state) */
+/** (job 287) "History …": owner and facilitators of the running board (never in the view of a state) */
 const historyAllowed = computed(() => props.mode === 'user' && !props.historyState && me.value?.mod === true)
 /** (job 287) the board history logic (lazy part history), loaded to show or restore a state */
 const historyPart = shallowRef(null)
@@ -1407,6 +1545,8 @@ const summon = computed(() => summonOf(board.value?.meta?.summon))
 const summonActive = computed(() => summon.value !== null)
 /** This tab presents (meta.summon = my pid and this tab's client id). */
 const presenting = computed(() => summon.value !== null && summon.value.pid === me.value?.pid && summon.value.client === session.value?.client)
+/** (Job 774, F98) This person's call goes on, also one of a closed tab: the bar says so and offers "End". */
+const ownCall = computed(() => summon.value !== null && summon.value.pid === me.value?.pid)
 /** (Job 233) The session bar: while a timer exists, a vote is open or its results stand, or this tab presents. */
 /** (job 275) meta.private (model/privateWriting.js privateOf) or null */
 const privateMeta = computed(() => privateOf(board.value?.meta))
@@ -1419,7 +1559,7 @@ const privateBar = computed(() => {
 	const f = p.frame ? (session.value?.frames() ?? []).find((x) => x.id === p.frame) : null
 	return { frameTitle: f ? f.title : '' }
 })
-const showSessionBar = computed(() => ready.value && (!!votes.value?.state || timerOf(timerMeta.value) !== null || presenting.value || privateMeta.value !== null))
+const showSessionBar = computed(() => ready.value && (!!votes.value?.state || timerOf(timerMeta.value) !== null || ownCall.value || privateMeta.value !== null))
 const timeUp = computed(() => timeUpShown(timerOf(timerMeta.value), nowTick.value, dismissedTimeUp.value))
 /** (Job 228) What wants a notice under the TopBar (bars.js noticeCandidates). */
 const noticeWants = computed(() => ({
@@ -1508,7 +1648,7 @@ watch(canInsert, (may) => {
  * "New board" waits, not after "Blank"); only with Select or Pan, so a
  * creating tool's click in the middle never lands on a tile.
  */
-const startTiles = computed(() => canInsert.value && boardEmpty.value === true && !startPick.value && !startDone.value && (tool.value === 'select' || tool.value === 'hand'))
+const startTiles = computed(() => canInsert.value && boardEmpty.value === true && !startPick.value && !startDone.value && !selection.value?.editorNotice && (tool.value === 'select' || tool.value === 'hand'))
 /** Job 614: the note of an empty board for those who only view (mode view or vote); edit has the start tiles. */
 const emptyNote = computed(() => ready.value && boardEmpty.value === true && uiMode.value !== 'edit' && !props.historyState)
 // job 232: the template of "New board", once the session may insert and has said whether the board is empty
@@ -1741,6 +1881,21 @@ function focusCanvasHost() {
 	}
 }
 
+/*
+ * (Job 774, F7) A dialog opened from a menu has no button to give the focus
+ * back to (the entry is gone): the canvas takes it. After the dialog's own
+ * focus trap, which returns it in a timeout.
+ */
+watch(() => [historyOpen, setupOpen, voteEditOpen, timerOpen, privateDialog, voteEndAsk].some((d) => !!d.value), (open) => {
+	if (!open) {
+		setTimeout(() => {
+			if (!document.activeElement || document.activeElement === document.body) {
+				focusCanvasHost()
+			}
+		}, 0)
+	}
+}, { flush: 'post' })
+
 /**
  * Leave guard (router, T3): may this board be left now?
  *
@@ -1764,6 +1919,7 @@ async function guardLeave() {
 	if (ok || session.value !== s) {
 		return true
 	}
+	leaveTexts.value = s.frozen ? s.unsentTexts({ open: false }).reduce(addRescue, []) : []
 	leaveOpen.value = true
 	return new Promise((resolve) => {
 		leaveAnswer = resolve
@@ -1781,13 +1937,13 @@ function answerLeave(leave) {
 /**
  * (Job 287) The confirm dialog of the board view as a promise (the history dialog's "Delete").
  *
- * @param {{name: string, confirmLabel?: string}} q question
+ * @param {{name: string, message?: string, confirmLabel?: string}} q question
  * @return {Promise<boolean>}
  */
 function confirmAsk(q) {
 	return new Promise((resolve) => {
 		ask.value?.resolve(false)
-		ask.value = { name: q.name, confirmLabel: q.confirmLabel ?? '', resolve }
+		ask.value = { name: q.name, message: q.message ?? '', confirmLabel: q.confirmLabel ?? '', resolve }
 	})
 }
 
@@ -1879,6 +2035,8 @@ onMounted(async () => {
 		viewOnly: deviceViewOnly,
 		// job 183: on a touch screen the smiley-plus button stands at every note in modes vote and view
 		touch: hasTouchScreen(),
+		// job 653: no fine pointer (a phone, or a tablet that edits with the finger) fits the vote area at the start
+		coarse: !hasFinePointer(),
 		debug: props.debug,
 		limits: props.limits,
 		pasteCatcher: catcher.value,
@@ -1898,10 +2056,14 @@ onMounted(async () => {
 				board.value = x.board ? { ...(board.value ?? {}), ...x.board } : board.value
 				me.value = x.me ?? null
 			},
-			onTool: (x) => {
+			onTool: (x, byKey) => {
 				// job 229: the shape tool (the key S) opens the shapes panel; the canvas keeps the focus
 				if (x === 'shape' && tool.value !== 'shape' && !shapesOpen.value && uiMode.value === 'edit' && !frozen.value) openShapes(false)
+				// job 774: another tool closes it again, by its key as by its button
+				else if (x !== 'shape' && (x !== 'select' || byKey === true) && shapesOpen.value) shapesOpen.value = false
 				tool.value = x
+				// job 648: a tool letter: a short notice, and the tool's button lights up
+				if (byKey === true) toolFlash.value = toolKeyNotice(x, apple, toolFlash.value)
 			},
 			onMode: (x) => { uiMode.value = x },
 			onToolOptions: (x) => { toolOptions.value = x },
@@ -1946,6 +2108,8 @@ onMounted(async () => {
 				}
 			},
 			onReactionNames: (x) => { reactNames.value = x && typeof x.id === 'string' && Array.isArray(x.entries) ? x : null },
+			// job 636: the hint of an item's whole text
+			onWholeText: (x) => setWholeText(x),
 			onShortcuts: () => openShortcuts('key'),
 			// job 532: the key Z opens the gallery at the project plan; the start card of a new plan or chronology
 			onInsert: (at) => openInsert(typeof at === 'string' ? at : 'table'),
@@ -1962,10 +2126,11 @@ onMounted(async () => {
 			onEmpty: (x) => { boardEmpty.value = x === true },
 			onDiagram: (x) => { boardDiagram.value = x === true },
 			onTemplates: () => openTemplates(),
-			// job 230: the context menu's "Arrange…" opens the bar's panel
+			// job 230: the context menu's "Arrange …" opens the bar's panel
 			onArrange: () => contextBar.value?.openArrange?.({ focus: true }),
 			onSaveTemplate: (d) => openSaveTemplate(d),
 			onExportPdf: (x) => openPdfDialog(x),
+			onExportCut: (x) => openCutDialog(x),
 			onClockSkew: () => tick(),
 			onComments: (x) => onComments(x),
 			onTags: (x) => { tagView.value = x },
@@ -1974,7 +2139,7 @@ onMounted(async () => {
 			onCommentCompose: (place) => composeAt(place),
 			viewTop: () => viewTop(),
 			viewBottom: () => viewBottom(),
-			viewInsets: () => viewInsets(),
+			viewInsets: (o) => viewInsets(o),
 		},
 		deps: { SceneModel, SceneManager, installDebug, ...(historyPart.value ? { transport: historyPart.value.historyTransport(props.boardId, props.historyState.id), copyInView: true } : {}) }, // job 287: a saved state comes through its own transport (board/history.js, no sync)
 	}))
@@ -1982,6 +2147,8 @@ onMounted(async () => {
 	try {
 		await s.open(props.guestName, props.guestPassword)
 		ready.value = true
+		// job 774: now the bars are drawn, and the first view of a board keeps clear of them
+		nextTick(() => s.fitOnOpen())
 		emit('opened', { board: board.value, me: me.value })
 	} catch (e) {
 		if (s.destroyed) {
@@ -2005,6 +2172,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+	clearTimeout(wholeText.timer)
 	clearTimeout(tickTimer)
 	tickTimer = null
 	stopThreadLoop()
@@ -2023,7 +2191,12 @@ onBeforeUnmount(() => {
 	session.value = null
 })
 
+/** "Try again" after a failed opening; a guest who just typed the name joins again with it (PublicApp). */
 function reload() {
+	if (props.mode === 'guest' && props.guestName) {
+		emit('retry')
+		return
+	}
 	window.location.reload()
 }
 
@@ -2295,6 +2468,12 @@ function closeInsert() {
 	nextTick(() => focusCanvasHost())
 }
 
+/** (Job 656) What the bars cover at the left, right and bottom edge, for the start card in a narrow view (not the card). */
+function startInsets() {
+	const i = viewInsets({ placing: true }) ?? {}
+	return { left: i.left ?? 0, right: i.right ?? 0, bottom: Math.max(i.bottom ?? 0, viewBottom()) }
+}
+
 /** @return {{w: number, h: number}} (job 532) the board's size for the start card */
 function startView() {
 	const el = boardEl.value
@@ -2417,7 +2596,8 @@ function boardAction(key) {
  */
 async function leaveBoard() {
 	const ok = await confirmAsk({
-		name: t('knorke', 'Leave this board? This device forgets your guest name. If you open the link again, you join as a new guest.'),
+		name: t('knorke', 'Leave board?'),
+		message: t('knorke', 'This device forgets your guest name. If you open the link again, you join as a new guest.'),
 		confirmLabel: t('knorke', 'Leave board'),
 	})
 	if (!ok || !(await guardLeave())) {
@@ -2449,7 +2629,7 @@ function tagsFromBar(e) {
 }
 
 /**
- * (Job 181) "Insert board file…" and (job 205) "Insert BPMN file…": the
+ * (Job 181) "Insert board file…" and (job 205) "Insert BPMN file …": the
  * browser's file picker. Synchronous in the menu entry's click (no await
  * before click()): the picker opens only inside the user gesture.
  *
@@ -2500,14 +2680,17 @@ function onBoardFile(e) {
 	return insertPicked(e, BOARD_FILE_MAX_BYTES, (s, text) => s.insertBoardFile(text))
 }
 
+/** @param {File} file a picked file @return {Promise<Uint8Array>} its bytes: the reader knows the encoding (BPMN, CSV) */
+const readBytes = async (file) => new Uint8Array(await file.arrayBuffer())
+
 /** @param {Event} e (job 205) change of input[data-knorke-bpmn-file] */
 function onBpmnFile(e) {
-	return insertPicked(e, BPMN_FILE_MAX_BYTES, (s, text) => s.insertBpmnFile(text))
+	return insertPicked(e, BPMN_FILE_MAX_BYTES, (s, bytes) => s.insertBpmnFile(bytes), readBytes)
 }
 
 /** @param {Event} e (job 220) change of input[data-knorke-csv-file] */
 function onCsvFile(e) {
-	return insertPicked(e, CSV_FILE_MAX_BYTES, (s, bytes) => s.insertCsvFile(bytes), async (file) => new Uint8Array(await file.arrayBuffer()))
+	return insertPicked(e, CSV_FILE_MAX_BYTES, (s, bytes) => s.insertCsvFile(bytes), readBytes)
 }
 
 /** (Job 232) "Blank" of the start tiles: they go for this visit, the canvas gets the focus. */
@@ -2656,14 +2839,55 @@ function closeTemplateSave() {
  * focus, the session saves the PDF at that page size (and stores it).
  *
  * @param {string} page exportPdf.js PDF_PAGE_KEYS
+ * @param {string} [texts] (job 635) the choice for cut texts ('seen', 'uncut'), undefined without one
  */
-function savePdf(page) {
+function savePdf(page, texts) {
 	const x = pdfExport.value
 	pdfExport.value = null
 	nextTick(() => focusCanvasHost())
 	if (x) {
-		session.value?.exportVector(x.scope, 'pdf', { page })
+		session.value?.exportVector(x.scope, 'pdf', texts === undefined ? { page } : { page, texts })
 	}
+}
+
+/**
+ * (Job 635) ui.onExportCut: the dialog for cut texts of a PNG or SVG, once its lazy part is loaded (failing: the toast
+ * part-load-failed, nothing opens, the canvas gets the focus).
+ *
+ * @param {{scope: (string|string[]), format: string, count: number, texts: string}|null} x what to save and how many
+ *   items show a text cut
+ */
+async function openCutDialog(x) {
+	if (!x || (x.format !== 'png' && x.format !== 'svg')) {
+		exportCut.value = null
+		return
+	}
+	if (await loadPart('cutDialog')) {
+		exportCut.value = x
+	} else {
+		nextTick(() => focusCanvasHost())
+	}
+}
+
+/**
+ * (Job 635) "Save" of the dialog for cut texts: the dialog goes, the canvas gets the focus, the session saves the file
+ * with the choice (and stores it).
+ *
+ * @param {string} texts 'seen' or 'uncut'
+ */
+function saveCut(texts) {
+	const x = exportCut.value
+	exportCut.value = null
+	nextTick(() => focusCanvasHost())
+	if (!x) return
+	if (x.format === 'svg') session.value?.exportVector(x.scope, 'svg', { texts })
+	else session.value?.exportPng(x.scope, { texts })
+}
+
+/** (Job 635) The dialog for cut texts closed without saving (Cancel, Esc): the canvas gets the focus. */
+function closeExportCut() {
+	exportCut.value = null
+	nextTick(() => focusCanvasHost())
 }
 
 /**
@@ -2827,7 +3051,7 @@ function onComments(x) {
 		// deleted (here or elsewhere): the thread goes
 		closeThread()
 	}
-	if (o && o.id === null && !x.mayWrite) {
+	if (o && o.id === null && !x.mayWrite && draftOf('new').text.trim() === '') {
 		closeThread()
 	}
 	if (deepComment !== null && ready.value && x.loaded) {
@@ -2851,6 +3075,19 @@ watch(ready, (r) => {
 	}
 })
 
+/** The button that opened the comment panel with the keyboard: the focus went into the panel and goes back there; else null. */
+let commentsFrom = null
+
+/** @return {HTMLElement|null} the button with the keyboard's focus (null after a click or tap) */
+function keyboardButton() {
+	const el = typeof document === 'undefined' ? null : document.activeElement
+	return el?.matches?.('button:focus-visible') ? el : null
+}
+
+function focusComments() {
+	nextTick(() => commentsPanel.value?.focus?.())
+}
+
 /** "Comments" of the top bar: opens or closes the panel (the vote list goes). */
 function toggleComments() {
 	if (commentsOpen.value) {
@@ -2864,6 +3101,20 @@ function toggleComments() {
 	if (threadOpen.value?.inPanel) {
 		threadOpen.value = null
 	}
+	commentsFrom = keyboardButton()
+	if (commentsFrom) {
+		focusComments()
+	}
+}
+
+/** The search and the outline open in view: a floating thread goes (its unsent text stays kept), on phones the full-screen comments too. */
+function uncoverBoard() {
+	if (narrow.value && commentsOpen.value) {
+		closeComments()
+	}
+	if (threadOpen.value && !threadOpen.value.inPanel) {
+		closeThread()
+	}
 }
 
 /** (Job 271) Opens the search, or focuses its field when it is open. */
@@ -2871,6 +3122,7 @@ async function openSearch() {
 	// job 274: the search shows its hits on the board
 	setView('search')
 	outlineHit = null
+	uncoverBoard()
 	if (searchOpen.value) {
 		searchEl.value?.focus?.()
 		return
@@ -2907,6 +3159,13 @@ function closeSearch() {
  */
 async function setView(event) {
 	const next = nextView(view.value, event)
+	// (job 774) the view of a plan or chronology covers the board too: what shows the board closes it
+	if (next === 'board' && timeView.value !== null) {
+		timeView.value = null
+		if (event === 'board') {
+			nextTick(focusCanvasHost)
+		}
+	}
 	if (next === view.value) {
 		return
 	}
@@ -2918,6 +3177,7 @@ async function setView(event) {
 		if (searchOpen.value) {
 			closeSearch()
 		}
+		uncoverBoard()
 		view.value = 'outline'
 		return
 	}
@@ -3037,9 +3297,21 @@ function searchJump(hit, how) {
 }
 
 function closeComments() {
+	const inside = commentsPanel.value?.root?.contains?.(document.activeElement) === true
+	const from = commentsFrom
+	commentsFrom = null
 	commentsOpen.value = false
 	if (threadOpen.value?.inPanel) {
 		threadOpen.value = null
+	}
+	if (inside) {
+		nextTick(() => {
+			if (from?.isConnected && from.offsetParent !== null) {
+				from.focus()
+			} else {
+				focusCanvasHost()
+			}
+		})
 	}
 }
 
@@ -3109,6 +3381,7 @@ function openBubble(id) {
 	if (typeof id !== 'string' || !session.value?.comments.get(id)) {
 		return
 	}
+	const from = keyboardButton()
 	if (!commentsOpen.value) {
 		toggleComments()
 	}
@@ -3117,6 +3390,10 @@ function openBubble(id) {
 	}
 	commentsTab.value = 'open'
 	threadOpen.value = { id, inPanel: true }
+	if (from) {
+		commentsFrom = from
+		focusComments()
+	}
 	nextTick(() => commentsPanel.value?.setTab?.('open'))
 }
 
@@ -3147,6 +3424,9 @@ function openFromList(id) {
 		if (!commentsOpen.value) {
 			toggleComments()
 		}
+		if (keyboardButton()) {
+			focusComments()
+		}
 		commentsTab.value = 'resolved'
 		threadOpen.value = { id, inPanel: true }
 		nextTick(() => commentsPanel.value?.setTab?.('resolved'))
@@ -3170,16 +3450,24 @@ function closeThread() {
 	threadOpen.value = null
 	threadPos.value = null
 	stopThreadLoop()
-	if (was && !was.inPanel) {
+	if (was) {
 		nextTick(() => {
 			if (typeof document !== 'undefined' && (document.activeElement === null || document.activeElement === document.body)) {
-				focusCanvasHost()
+				if (commentsOpen.value && (was.inPanel || commentsFrom)) {
+					focusComments()
+				} else {
+					focusCanvasHost()
+				}
 			}
 		})
 	}
 }
 
-/** The popover follows its bubble: one animation frame at a time while it is open. */
+/** (job 784) What the thread popover keeps clear of: the panels at the right, then the bars at the edges. */
+const BARS = '.knorke-toolbar, .knorke-undo, .knorke-zoom'
+const PANELS = '[data-knorke-comments], [data-knorke-vote-panel], [data-knorke-check], [data-knorke-search], ' + BARS
+
+/** The popover follows its bubble and gives way to the panels: one animation frame at a time while it is open. */
 function startThreadLoop() {
 	stopThreadLoop()
 	const step = () => {
@@ -3198,6 +3486,15 @@ function startThreadLoop() {
 		const r = boardEl.value?.getBoundingClientRect?.()
 		if (r && (!boardSize.value || boardSize.value.w !== r.width || boardSize.value.h !== r.height)) {
 			boardSize.value = { w: r.width, h: r.height }
+		}
+		if (r && !narrow.value) {
+			const panels = [...boardEl.value.querySelectorAll(PANELS)].map((el) => {
+				const q = el.getBoundingClientRect()
+				return { left: q.left - r.left, top: q.top - r.top, right: q.right - r.left, bottom: q.bottom - r.top, bar: el.matches(BARS) }
+			})
+			if (JSON.stringify(panels) !== JSON.stringify(boardPanels.value)) {
+				boardPanels.value = panels
+			}
 		}
 		if (typeof requestAnimationFrame === 'function') {
 			threadRaf = requestAnimationFrame(step)
@@ -3246,12 +3543,22 @@ async function threadSend(text) {
 		if (o.id === null) {
 			const th = await s.createThread({ text, item: o.place.item, node: o.place.node ?? null, x: o.place.x, y: o.place.y })
 			commentDrafts.value.delete('new')
-			threadOpen.value = { id: th.id, inPanel: false }
-			startThreadLoop()
+			if (threadOpen.value === o) {
+				// typed on while it was sent: that is the start of a reply
+				const rest = threadEl.value?.cleared?.()
+				if (rest?.text) {
+					saveDraft(th.id, rest)
+				}
+				threadOpen.value = { id: th.id, inPanel: false }
+				startThreadLoop()
+			}
 		} else {
 			await s.replyTo(o.id, text)
 			commentDrafts.value.delete(o.id)
-			threadEl.value?.cleared?.()
+			const rest = threadOpen.value?.id === o.id ? threadEl.value?.cleared?.() : null
+			if (rest?.text) {
+				saveDraft(o.id, rest)
+			}
 		}
 	} catch (e) {
 		// toasted by the session; the text stays in the field
@@ -3272,8 +3579,9 @@ async function threadEdit(id, text) {
 	commentBusy.value = true
 	try {
 		await s.editComment(id, text)
+		threadEl.value?.edited?.(id)
 	} catch (e) {
-		// toasted by the session
+		// toasted by the session; the text stays in the field
 	} finally {
 		commentBusy.value = false
 	}
@@ -3397,7 +3705,11 @@ function measureRoom() {
 	const H = el.clientHeight
 	const { T, U } = barLimits({ W, H, chrome, vote })
 	const s = stackEl.value.getBoundingClientRect()
-	const next = { W, H, T, U, ox: s.left - b.left, oy: s.top - b.top }
+	// (job 774) the tool bar at the left (right to left: at the right) edge
+	const tools = el.querySelector('[data-knorke-toolbar]')?.getBoundingClientRect?.()
+	const shown = tools && tools.width > 0 && tools.height > 0
+	const atLeft = shown && (tools.left + tools.right) / 2 - b.left < W / 2
+	const next = { W, H, T, U, inL: atLeft ? tools.right - b.left : 0, inR: shown && !atLeft ? b.right - tools.left : 0, ox: s.left - b.left, oy: s.top - b.top }
 	const o = room.value
 	if (o === null || Object.keys(next).some((k) => o[k] !== next[k])) {
 		room.value = next
@@ -3450,13 +3762,17 @@ function viewBottom() {
 /**
  * (job 223) How far the bars and an open side panel cover each edge of the
  * canvas, canvas px: components/bars.js chromeInsets of the visible
- * [data-knorke-chrome] elements, measured where they stand now.
+ * [data-knorke-chrome] elements, measured where they stand now. (Job 646)
+ * With placing: without the start card, an island over its own object in the
+ * middle of the view that goes with the next selection, never a bar.
  *
+ * @param {{placing?: boolean}} [o] placing: for a new item's place (session.placeInView)
  * @return {{top: number, right: number, bottom: number, left: number}|null} canvas px; null before the board is there
  */
-function viewInsets() {
+function viewInsets({ placing = false } = {}) {
 	const el = boardEl.value
-	return el && chromeInsets(host.value.getBoundingClientRect(), [...el.querySelectorAll('[data-knorke-chrome]')].map((x) => x.getBoundingClientRect()))
+	const sel = placing ? '[data-knorke-chrome]:not([data-knorke-start-card])' : '[data-knorke-chrome]'
+	return el && chromeInsets(host.value.getBoundingClientRect(), [...el.querySelectorAll(sel)].map((x) => x.getBoundingClientRect()))
 }
 
 /**
@@ -3476,6 +3792,9 @@ function measureOutlineTop() {
 	}
 	const top = Math.round(Math.max(bottom(el.querySelector('[data-knorke-bar=top]')), bottom(bannersEl.value)))
 	if (top !== outlineTop.value) outlineTop.value = top
+	// (job 774) phones: full-screen comments start below a notice as high as its text needs (knorke.css)
+	const h = bannersEl.value?.querySelector?.('.knorke-banner')?.getBoundingClientRect?.()?.height ?? 0
+	if (h > 0) el.style?.setProperty?.('--knorke-sheet-notice', `${Math.ceil(h)}px`)
 }
 
 /** Watches the sizes the room depends on: the board, the TopBar, the banners, the session bar (when shown). */
@@ -3485,7 +3804,7 @@ function observeRoom() {
 	const el = boardEl.value
 	if (el && typeof ResizeObserver === 'function') {
 		roomObserver = new ResizeObserver(() => measureRoom())
-		for (const x of [el, el.querySelector('[data-knorke-bar=top]'), bannersEl.value, el.querySelector('[data-knorke-bar=session]')]) {
+		for (const x of [el, el.querySelector('[data-knorke-bar=top]'), el.querySelector('[data-knorke-toolbar]'), bannersEl.value, el.querySelector('[data-knorke-bar=session]')]) {
 			if (x) roomObserver.observe(x)
 		}
 	}
@@ -3494,8 +3813,10 @@ function observeRoom() {
 
 // the session bar comes or goes: observe it (and measure anew); a layout switch acts at once
 watch(showSessionBar, () => observeRoom(), { flush: 'post' })
+// (job 774) the tool bar comes after the board is mounted (and goes with the mode): the same
+watch(() => ready.value && uiMode.value === 'edit' && !frozen.value, () => observeRoom(), { flush: 'post' })
 // (job 233) a segment of the session bar went away with the focus on it (End, ×): the canvas takes it
-watch(() => [showSessionBar.value, timerOf(timerMeta.value) !== null, votes.value?.state === 'open', presenting.value], (now, old) => {
+watch(() => [showSessionBar.value, timerOf(timerMeta.value) !== null, votes.value?.state === 'open', ownCall.value], (now, old) => {
 	const gone = !!old && now.some((x, i) => old[i] && !x)
 	if (gone && typeof document !== 'undefined' && (document.activeElement === null || document.activeElement === document.body)) {
 		focusCanvasHost()
@@ -3728,13 +4049,19 @@ async function openPrivate() {
 	privateDialog.value = { frames, initial }
 }
 
-/** (Job 275) "Start" of the dialog: it closes once the server took it. */
+/** (Job 275) "Start" of the dialog: it closes once the server took it, or once private writing runs (only the answer was lost). */
 async function startPrivate(frame) {
 	const r = await moderate((s) => s.privateWriting('start', frame))
-	if (r.ok) {
+	if (r.ok || r.code === 'private_on') {
 		privateDialog.value = null
 	}
 }
+
+watch(() => privateMeta.value !== null, (on) => {
+	if (on) {
+		privateDialog.value = null
+	}
+})
 
 /** (Job 275) "Reveal" of the session bar and the menu. */
 function revealPrivate() {
@@ -3838,7 +4165,12 @@ function leaveFullscreen() {
 /** @param {object|null} x the presentation state of the session */
 function onSlides(x) {
 	const was = slides.value?.role === 'presenter'
+	const before = slides.value !== null
 	slides.value = x && (x.role === 'presenter' || x.role === 'viewer') ? x : null
+	// (job 774) a presentation begins: its frame shows, not a view that covered the board
+	if (!before && slides.value) {
+		setView('follow')
+	}
 	if (was && slides.value?.role !== 'presenter') {
 		leaveFullscreen()
 	}

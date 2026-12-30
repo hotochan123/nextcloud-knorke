@@ -18,9 +18,10 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { CH_PAD, dateAt, padOf, ticks, xOf, yearsText } from '../../../src/model/chrono.js'
 import {
-	CARD_H, CARD_W, CH_H_MAX, FLOOR_GAP, chronoCsv, chronoMetrics, eventSize, layoutOps, lineYOf, periodPlaces,
+	CARD_H, CARD_W, CH_H_MAX, FLOOR_GAP, YEAR_Y, chronoCsv, chronoMetrics, eventSize, layoutOps, lineYOf, periodPlaces,
 } from '../../../src/model/chronoFrame.js'
 import { chronoViews } from '../../../src/model/chronoView.js'
 import { applyPatch } from '../../../src/model/paths.js'
@@ -212,10 +213,7 @@ describe('job 528 AK3: floors without overlap', () => {
 
 	test('risk: 200 events on one day end, (job 547) one row on each side: the frame grows wider, not higher, in well under a second', () => {
 		const items = [chrono(), ...Array.from({ length: 200 }, (_, i) => ev('x' + String(i).padStart(3, '0'), '1990-10-03', i % 2 ? 'above' : 'below', 'E' + i))]
-		const t0 = performance.now()
-		const r = layoutOps(modelOf(items), 'f', { today: T })
-		const ms = performance.now() - t0
-		assert.ok(ms < 500, ms + ' ms')
+		const r = assertFast(500, (m) => layoutOps(m, 'f', { today: T }), { setup: () => modelOf(items), label: 'layout of 200 events on one day' }).result
 		assert.ok(r.h <= CH_H_MAX)
 		assert.ok(r.h <= 420, 'one row on each side: ' + r.h)
 		assert.ok(r.w > 100 * (140 + FLOOR_GAP), 'the rows of compact cards fit: ' + r.w)
@@ -229,20 +227,19 @@ describe('job 528 AK3: floors without overlap', () => {
 })
 
 describe('job 528 AK4: epochs', () => {
-	test('Besatzungszeit and Teilung on the line (they share an end), Kalter Krieg a bracket; display bracket forces one', () => {
+	test('(job 626) all brackets: Besatzungszeit and Teilung on one level (they share an end), Kalter Krieg over them; display means nothing', () => {
 		const pl = periodPlaces([
 			{ id: 'p1', from: '1945-06-05', to: '1949-05-23' }, { id: 'p2', from: '1949-05-23', to: '1990-10-03' }, { id: 'p3', from: '1947', to: '1991' },
 		])
-		assert.deepEqual([...pl.places.entries()].sort(), [['p1', { bracket: false, level: 0 }], ['p2', { bracket: false, level: 0 }], ['p3', { bracket: true, level: 0 }]])
-		assert.equal(pl.levels, 1)
-		const forced = periodPlaces([{ id: 'p1', from: '1945', to: '1949', display: 'bracket' }])
-		assert.deepEqual(forced.places.get('p1'), { bracket: true, level: 0 })
+		assert.deepEqual(Object.fromEntries(pl.places), { p1: 0, p2: 0, p3: 1 })
+		assert.equal(pl.levels, 2)
+		for (const display of ['line', 'bracket', undefined]) assert.deepEqual(Object.fromEntries(periodPlaces([{ id: 'p1', from: '1945', to: '1949', display }, { id: 'p2', from: '1946', to: '1947', display }]).places), { p1: 0, p2: 1 })
+		assert.equal(periodPlaces([]).levels, 0)
 		const three = periodPlaces([{ id: 'a', from: '1950', to: '1960' }, { id: 'b', from: '1951', to: '1961' }, { id: 'c', from: '1952', to: '1962' }])
-		assert.equal(three.levels, 2)
+		assert.equal(three.levels, 3)
 		// (job 545) the years right under the line, the rows of the brackets under them, the cards below after them
-		assert.deepEqual([0, 1, 2, 3].map((n) => chronoMetrics(n).yearY), [36, 36, 36, 36])
+		assert.equal(YEAR_Y, 36)
 		assert.deepEqual([0, 1, 2, 3].map((n) => chronoMetrics(n).belowStart), [60, 108, 108, 130])
-		assert.equal(chronoMetrics(0, true).belowStart, 108, 'a name under its band takes the first row')
 	})
 
 	test('no band, name under a band or bracket badge covers a label of the years (one and two levels of brackets)', () => {
@@ -251,7 +248,7 @@ describe('job 528 AK4: epochs', () => {
 			const f = m.get('f')
 			const fe = frameSpec.build(ctx, f, { ...m.abs('f'), plan: views.items.get('f') }, 0, false)
 			const lineY = lineYOf(f.data, f.h)
-			const years = all(fe.labels).filter((n) => n.className === 'Text' && Math.abs(n.attrs.y + 9 - (lineY + views.items.get('f').metrics.yearY)) < 1e-9)
+			const years = all(fe.labels).filter((n) => n.className === 'Text' && Math.abs(n.attrs.y + 9 - (lineY + YEAR_Y)) < 1e-9)
 			assert.ok(years.length > 20, 'the labels of the years')
 			const pids = ['p1', 'p2', 'p3', ...extra.map((e) => e.id)]
 			for (const pid of pids) {
@@ -365,7 +362,7 @@ describe('job 528 round 1: what a click hits', () => {
 })
 
 describe('job 528 AK6, (job 551) the zoom steps', () => {
-	test('from 60 % cards; 35–60 % a label and its anchor, no card; below 35 % nothing of the event, no count anywhere', () => {
+	test('from 60 % cards; 25–60 % a label and its anchor, no card; below 25 % (job 651) nothing of the event, no count anywhere', () => {
 		const items = [chrono(), ev('a', '1990', 'above', 'A'), ev('b', '1990-07-01', 'below', 'B'), ev('c', '1991', 'above', 'C'), ev('d', '2010', 'below', 'D')]
 		const { m, views } = laidOut(items)
 		const fv = views.items.get('f')
@@ -378,9 +375,9 @@ describe('job 528 AK6, (job 551) the zoom steps', () => {
 		assert.ok(label.parts.chrono.texts.every((n) => n.attrs.visible === false), 'no text of the card')
 		assert.equal(label.parts.chrono.zoom.attrs.visible, true, 'its label')
 		assert.equal(label.parts.chrono.dot.attrs.visible, true)
-		const over = build('a', zoomLevel(0.3))
+		const over = build('a', zoomLevel(0.2))
 		assert.ok([...over.parts.chrono.cardParts, ...over.parts.chrono.texts, over.parts.chrono.zoom, over.parts.chrono.dot].every((n) => n.attrs.visible === false), 'nothing')
-		const fe = frameSpec.build(ctx, m.get('f'), { ...m.abs('f'), plan: fv }, zoomLevel(0.3), false)
+		const fe = frameSpec.build(ctx, m.get('f'), { ...m.abs('f'), plan: fv }, zoomLevel(0.2), false)
 		assert.equal(fe.parts.chronoOut.clusters, undefined, 'no count')
 		assert.equal(fe.parts.chronoOut.zoom.attrs.visible, true)
 		assert.equal(fe.parts.chronoOut.ticks.attrs.visible, false)
@@ -421,7 +418,7 @@ describe('job 528 AK9: CSV', () => {
 		assert.ok(lines.includes('Event,Mondlandung,1969-07-20,,Picture card,Technik'))
 		assert.ok(lines.some((l) => l.startsWith('Event,"Kriegsende') && l.endsWith(',Key event,Politik')))
 		assert.ok(lines.includes('Period,Kalter Krieg,1947,1991,Bracket,'))
-		assert.ok(lines.includes('Period,Teilung,1949-05-23,1990-10-03,On the line,'))
+		assert.ok(lines.includes('Period,Teilung,1949-05-23,1990-10-03,Bracket,'))
 	})
 })
 

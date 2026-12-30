@@ -24,6 +24,9 @@
  *   a filled cap (capCut), no gap; (job 204) 'circleOpen' (radius 0.375·L)
  *   and 'triangleOpen' are only stroked (the open tips of a BPMN message
  *   flow), the line ends at their back
+ *   (job 782) between two items of a project plan nothing of it is drawn in
+ *   the boxes of the texts it runs through (route.plan.gaps, planView.js):
+ *   it lies above the plan's labels
  * - label (LOD 0 only, when data.label is set): (job 261) a pill on the
  *   estimated label box (CONNECTOR_LABEL_FILL, 1 unit CONNECTOR_LABEL_EDGE,
  *   radius half its height, at most CONNECTOR_LABEL_RADIUS) and a centred Konva.Text in it, laid out at the
@@ -51,6 +54,8 @@ import { dashFor } from './shape.js'
 import { iconCommands } from '../../model/shapes.js'
 import { traceCommands } from '../../model/svgPath.js'
 import { WARN_SIZE } from '../../model/planView.js'
+import { shownAt, zoomLevel } from '../../model/timeFormat.js'
+import { flatAt } from './planParts.js'
 
 /** (Job 524) The colour of a dependency whose successor starts too early (coral, strong). */
 export const CONFLICT_COLOR = '#c43e45'
@@ -251,6 +256,34 @@ export function traceRounded(ctx, p, corner) {
 }
 
 /**
+ * (Job 782) Clips away the boxes of the texts a line runs through. On the stage a text too small to be drawn at the
+ * camera's scale leaves no gap (planParts.js applyPlanLevel); an export (no layer) draws every text.
+ *
+ * @param {object} ctx Konva context
+ * @param {object} shape the line node
+ * @param {number[]} pts its points
+ * @param {number} pad how far the drawing reaches beyond the points
+ */
+function clipGaps(ctx, shape, pts, pad) {
+	const level = shape.getLayer() ? zoomLevel(shape.getAbsoluteScale().x) : 0
+	if (flatAt(level)) return
+	const xs = pts.filter((v, i) => i % 2 === 0)
+	const ys = pts.filter((v, i) => i % 2 === 1)
+	const x = Math.min(...xs) - pad
+	const y = Math.min(...ys) - pad
+	const w = Math.max(...xs) + pad - x
+	const h = Math.max(...ys) + pad - y
+	for (const g of shape.getAttr('gaps')) {
+		if (!shownAt(level, g.size)) continue
+		// one clip per box: two that overlap would cancel each other out in one
+		ctx.beginPath()
+		ctx.rect(x, y, w, h)
+		ctx.rect(g.x, g.y, g.w, g.h)
+		ctx.clip('evenodd')
+	}
+}
+
+/**
  * sceneFunc of the line node: path (dashed per style), then the caps solid.
  * Everything comes from the node's attributes, so an update is a setAttrs.
  *
@@ -260,6 +293,22 @@ export function traceRounded(ctx, p, corner) {
 export function drawConnector(ctx, shape) {
 	const pts = shape.getAttr('pts')
 	if (!Array.isArray(pts) || pts.length < 4) return
+	if (!shape.getAttr('gaps')) {
+		drawLine(ctx, shape, pts)
+		return
+	}
+	ctx.save()
+	clipGaps(ctx, shape, pts, 2 * capSize(shape.strokeWidth()))
+	drawLine(ctx, shape, pts)
+	ctx.restore()
+}
+
+/**
+ * @param {object} ctx Konva context
+ * @param {object} shape the line node
+ * @param {number[]} pts its points
+ */
+function drawLine(ctx, shape, pts) {
 	const sw = shape.strokeWidth()
 	const size = capSize(sw)
 	const sc = shape.getAttr('startCap')
@@ -314,6 +363,7 @@ export function lineAttrs(item, route) {
 		dashEnabled: dash !== null,
 		lineCap: dashName === 'dotted' ? 'round' : 'butt',
 		lineJoin: 'round',
+		gaps: route?.plan?.gaps ?? null,
 		// (job 524) a dependency whose successor starts too early: coral and dashed (drawn only, the stored style stays)
 		...(route?.plan?.conflict === true ? { stroke: CONFLICT_COLOR, dash: dashFor('dashed', sw), dashEnabled: true, lineCap: 'butt' } : {}),
 	}

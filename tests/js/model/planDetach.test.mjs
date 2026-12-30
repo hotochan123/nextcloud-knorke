@@ -111,7 +111,7 @@ describe('job 542 AK4: the flag of a milestone across all rows', () => {
 		const w = boldLineWidth(text, FLAG_SIZE) + 2 * FLAG_PAD
 		assert.deepEqual(v.flag, { x: 1000 + 176 + 16 * TL_UNIT_W - FLAG_EDGE - w, y: 500 + 5, w, h: FLAG_H, text })
 		assert.equal(v.room, 0)
-		assert.deepEqual(v.line, { top: 500 + 26, bottom: 500 + 64 + 480 })
+		assert.deepEqual([v.line.top, v.line.bottom], [500 + 26, 500 + 64 + 480])
 		const mid = ms(6, 'Go-live', '2027-03-25', 5, { allRows: 'on' })
 		const vm = planViews(model([plan(), mid]), F, O).items.get(mid.id)
 		assert.equal(vm.flag.text, 'Go-live · Mar 25')

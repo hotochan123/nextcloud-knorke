@@ -21,7 +21,7 @@
  *   window of its ids again). A done text is read by the host
  *   (aiTextCheck, the lazy parser): readable → status done; not readable
  *   and no second try yet (and the text sent known) → once more with fix
- *   {answer, error: "Line n: …"}, the window keeps "AI is working…"; not
+ *   {answer, error: "Line n: …"}, the window keeps "AI is working …"; not
  *   readable again (or the second try could not start) → status invalid.
  *   Both put the AI's text into the field (view.answer {seq, text}); the
  *   window previews it, an unreadable one shows its error line. A question

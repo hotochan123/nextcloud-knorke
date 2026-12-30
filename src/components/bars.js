@@ -114,7 +114,17 @@ export function excerpt(text, max = EXCERPT_CHARS) {
 }
 
 /**
- * "Copy results" (§6.6 VotePanel): "1. {text} – {n}" per line.
+ * The places of a ranking: equal votes share a place, the next one counts on ("1., 1., 3.").
+ *
+ * @param {number[]} counts votes, descending
+ * @return {number[]} the place of each
+ */
+export function placesOf(counts) {
+	return counts.map((n) => counts.indexOf(n) + 1)
+}
+
+/**
+ * "Copy results" (§6.6 VotePanel): "1. {text} – {n}" per line, equal votes with the same place.
  *
  * @param {Array<[string, number]>} results ranking [[id, n], …]
  * @param {(id: string) => string} textOf item text (empty: the fallback)
@@ -122,7 +132,8 @@ export function excerpt(text, max = EXCERPT_CHARS) {
  * @return {string} plain text
  */
 export function resultsText(results, textOf, fallback) {
-	return (results ?? []).map(([id, n], i) => (i + 1) + '. ' + (excerpt(textOf(id)) || fallback) + ' – ' + n).join('\n')
+	const places = placesOf((results ?? []).map((r) => r[1]))
+	return (results ?? []).map(([id, n], i) => places[i] + '. ' + (excerpt(textOf(id)) || fallback) + ' – ' + n).join('\n')
 }
 
 /**

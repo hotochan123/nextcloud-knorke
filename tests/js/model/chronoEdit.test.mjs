@@ -19,7 +19,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { durationText, shiftStart, snapAt, stepDate } from '../../../src/model/chrono.js'
-import { layoutOps } from '../../../src/model/chronoFrame.js'
+import { CARD_W, EV_ABOVE, eventSize, layoutOps } from '../../../src/model/chronoFrame.js'
 import {
 	CH_ICONS, ICON_KINDS, ZONE_PX, endDate, endPills, endRoom, extendPlan, keyDate, kidsByDate, lineSpot, nextCatColor, nextCatId, oneUnitAfter, snapSpot, sourceLink,
 } from '../../../src/model/chronoEdit.js'
@@ -46,10 +46,10 @@ describe('AK1: the create zone on the line', () => {
 		assert.ok(lineSpot(m, { x: 100, y: 180 + 24 }, 0.5, TODAY), 'zoomed out: 12 screen px are 24 world units')
 		assert.equal(lineSpot(m, { x: 100, y: 180 + 7 }, 2, TODAY), null)
 	})
-	test('not on an event\'s point, not on a period\'s name, not outside the frame', () => {
+	test('not on an event\'s point, (job 626) free over a period, not outside the frame', () => {
 		assert.equal(lineSpot(m, { x: 320, y: 180 }, 1, TODAY), null, 'the point of 2020')
 		assert.equal(lineSpot(m, { x: 320 + 13, y: 180 }, 1, TODAY)?.id, 'f')
-		assert.equal(lineSpot(m, { x: 580, y: 180 }, 1, TODAY), null, 'the name of the period')
+		assert.equal(lineSpot(m, { x: 580, y: 180 }, 1, TODAY)?.id, 'f', 'the line stays free over a period')
 		assert.equal(lineSpot(m, { x: 1000, y: 180 }, 1, TODAY), null)
 		assert.equal(lineSpot(m, { x: 580, y: 100 }, 1, TODAY, { tall: true })?.id, 'f', 'a picture dragged over it: anywhere inside')
 	})
@@ -181,5 +181,19 @@ describe('job 530 round 0: more of AK2, AK5, AK6', () => {
 		assert.equal(fp['data.ch'].start <= '2010', true, fp['data.ch'].start)
 		const mid = (id) => { const p = r.ops.find((o) => o.id === id).p; return p.x + p.w / 2 }
 		assert.ok(mid('a') < mid('b') && mid('b') < mid('c'))
+	})
+})
+
+describe('job 633 AK3: a new child brings its fields in add.data', () => {
+	test('a new picture event: added has the size of a picture card and lies above the line', () => {
+		const img = ['data:image/png;base64,iVBORw0KGgo=']
+		const data = { evKind: 'image', img, imgR: 750 }
+		const s = eventSize({ kind: 'chEvent', ...data })
+		assert.equal(s.kind, 'image')
+		const r = layoutOps(model([frame(), ev('e', '2020', { x: 240 })]), 'f', { today: TODAY, add: { kind: 'chEvent', at: '2023', side: 'auto', w: s.w, h: s.h + EV_ABOVE, data } })
+		assert.equal(r.error, undefined)
+		assert.equal(r.added.w, s.w)
+		assert.notEqual(r.added.w, CARD_W)
+		assert.equal(r.added.side, 'above')
 	})
 })

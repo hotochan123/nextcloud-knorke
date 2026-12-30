@@ -343,7 +343,7 @@
  * Only from F's text zone: the press lies at most max(tw +
  * TITLE_CLICK_PAD_PX, TITLE_CLICK_MIN_PX) screen px right of F's left edge,
  * tw the width of the text F shows in its band (host.titleTextWidth,
- * measured at the pointerdown: its title, "Add title…" while that hint is
+ * measured at the pointerdown: its title, "Add title …" while that hint is
  * drawn, at LOD 2 its painted title); without such a text there is no
  * zone. A press on the band beside the zone keeps [F] (no editor, no
  * intent, its touchend stays, so a double tap still works) and drags as
@@ -404,7 +404,13 @@
  * click; the press ends without a drag, its touchend is cancelled so no
  * compatibility click lands on the menu). Such a finger starts a drag only
  * beyond TAP_SLOP_PX. The browser's own contextmenu of a long press stays
- * without an intent (rule 4).
+ * without an intent (rule 4). (Job 661) A click or tap without Shift and
+ * without a drag on a cell of a table that is then the one selection selects
+ * that cell (host.setCellFocus; host.cellFocus, mode edit, unlocked). With a
+ * selected cell and the canvas focus: a typed character goes into it
+ * (#typeKey), Enter opens it, the arrows move it to the cell beside it,
+ * Delete and Backspace empty it (host.clearCell), Esc drops it first, then
+ * the selection.
  *
  * Swimlanes (job 199, model/lanes.js): the frame tool with its option
  * frameKind 'lanes' (host.toolOptions('frame')) creates {type: 'create', t:
@@ -489,17 +495,17 @@
 import { pictureSize, splitImage } from '../model/shapeImage.js'
 import { toLocal } from '../model/geometry.js'
 import { expandGroups, groupOf, isOneGroup } from '../model/groups.js'
-import { hasLanes } from '../model/lanes.js'
+import { hasLanes, isTimeline } from '../model/lanes.js'
 import { timelineAt } from '../model/timelineFrame.js'
 import { chronoAt } from '../model/chronoFrame.js'
 import { isChShape } from '../model/chrono.js'
-import { isTlShape } from '../model/timeline.js'
+import { isEmptyPlan, isTlShape } from '../model/timeline.js'
 import { isLocked } from '../model/locks.js'
 import { fieldValue, isBindable, textPathOf, typeInfo } from '../model/registry.js'
 import { hitShape, isUnfilledShape } from '../model/SceneModel.js'
 import { TOOLS } from '../model/tools.js'
 import { mindTree } from '../model/mindmap.js'
-import { FRAME_EDGE_HIT_PX, NUDGE, NUDGE_BIG, REACT_BAND, SELECTION_GAP_PX } from '../model/tokens.js'
+import { FRAME_EDGE_HIT_PX, HANDLE_TOUCH_PX, NUDGE, NUDGE_BIG, REACT_BAND, SELECTION_GAP_PX } from '../model/tokens.js'
 import { LONG_PRESS_MS, TAP_SLOP_PX, isRightPress } from './GestureController.js'
 import { isSpotHandle, spotOf } from './nodes/plusButton.js'
 
@@ -519,6 +525,8 @@ export const MIN_SHAPE_PX = 10
 export const MIN_TEXT_PX = 20
 
 const KEY_ZOOM_STEP = 1.25
+/** (job 664) a Space released sooner than this (and before its auto-repeat) on a selection that takes typing types a space */
+export const SPACE_TAP_MS = 400
 const TOOLS_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((t) => [t.key, t.id])))
 /** Handles that start a connector drag instead of a transform. */
 const CONNECT_HANDLES = new Set(['plus-t', 'plus-r', 'plus-b', 'plus-l', 'start', 'end'])
@@ -729,6 +737,12 @@ export class InputController {
 	#endedBy = null
 	/** (job 190) a marquee ran with Alt since the last keyup of Alt: that keyup gets preventDefault */
 	#altFrame = false
+	/**
+	 * (job 664) a Space pressed on a selection that takes typing: {id, at}
+	 * (at = the keydown's timeStamp); its quick keyup types a space; a
+	 * repeat, a press, Esc or blur drop it (a held Space only pans)
+	 */
+	#spaceTap = null
 
 	/**
 	 * @param {HTMLElement} el scene container
@@ -749,6 +763,7 @@ export class InputController {
 		this.#on(window, 'keyup', this.#onKeyUp)
 		this.#on(window, 'blur', () => {
 			this.#h.setSpace(false)
+			this.#spaceTap = null
 			this.#altFrame = false
 		})
 		// (job 156) on window: the contextmenu of a right-drag may land outside the canvas (Windows: after the pointerup)
@@ -812,14 +827,15 @@ export class InputController {
 		// (job 533, A7) once a pen was seen (job 562) the finger no longer edits a project plan or chronology: the
 		// handles of its bars, milestones, events and periods are no claim (it pans; its tap selects, tap())
 		if (h.handleAt(sp, true) !== null) return !this.#timeOnly(h.selection.values())
-		// (job 173) a finger on a column border of the selected table drags it
-		if ((h.tableBorderAt?.(sp, true) ?? null) !== null) return true
 		const w = h.toWorld(sp)
+		const near = this.neighbourAt(w)
+		// (job 173) a finger on a column border of the selected table drags it; (job 624) not one on a neighbour
+		if (near === null && (h.tableBorderAt?.(sp, true) ?? null) !== null) return true
 		// (job 530 round 2) "‹ earlier" or "later ›" of the selected chronology: (job 533) a finger's tap is a step
 		// (tap()), its drag pans (no claim, also where the frame's edge lies within its reach)
-		if ((h.chronoEndAt?.(w, true) ?? null) !== null) return false
+		if ((h.chronoEndAt?.(w, near === null) ?? null) !== null) return false
 		// (job 209) at LOD 2 a finger on a connector line is no claim: it pans (its tap selects, tap())
-		const hit = this.#hit(w, HIT_TOL_TOUCH_PX, true, false)
+		const hit = this.#tipHit(w, HIT_TOL_TOUCH_PX, near, false)
 		// (job 533) nor are a bar, milestone, event or period themselves
 		if (hit !== null && this.#timeOnly([hit])) return false
 		// (job 188) a finger on the pile of a pad belongs to it, locked too
@@ -878,8 +894,8 @@ export class InputController {
 		const sel = h.selection
 		const at0 = timelineAt(h.model, w.x, w.y)
 		// (job 588) a locked plan needs no selection first (a finger's tap does not select it): it becomes the
-		// selection, its menu shows its table and exports
-		const tl = at0 !== null && ((sel.size === 1 && sel.has(at0)) || isLocked(h.model.get(at0))) ? at0 : null
+		// selection, its menu shows its table and exports; (job 774) so does one still empty, whose hint says to hold
+		const tl = at0 !== null && ((sel.size === 1 && sel.has(at0)) || isLocked(h.model.get(at0)) || isEmptyPlan(h.model, at0)) ? at0 : null
 		if (tl !== null) {
 			if (!sel.has(tl) || sel.size !== 1) {
 				sel.set([tl])
@@ -888,6 +904,13 @@ export class InputController {
 			// the hold itself is the gesture (menuReady would refuse the pending finger): rule 7 directly
 			h.intent(this.#menuIntent(tl, [at.x, at.y], w))
 			// the finger lifts over the menu: no compatibility click on its entries
+			this.#touchCreated = true
+			return true
+		}
+		// (job 636) a locked item that shows a cut text (claimTouch left the finger, like background): its whole text
+		const cut = this.hitAt(w, true)
+		if (cut !== null && h.cutTextOf?.(cut, w) === true) {
+			h.intent({ type: 'wholeText', id: cut, hold: true })
 			this.#touchCreated = true
 			return true
 		}
@@ -968,9 +991,11 @@ export class InputController {
 		const sp = h.local(e)
 		if (h.handleAt(sp, true) !== null) return
 		// (job 530 round 2) a tap the GestureController kept on "‹ earlier" or "later ›": one step
-		const chEnd = h.chronoEndAt?.(h.toWorld(sp), true) ?? null
+		const near = this.neighbourAt(h.toWorld(sp))
+		const chEnd = h.chronoEndAt?.(h.toWorld(sp), near === null) ?? null
 		if (chEnd !== null) {
-			h.intent({ type: 'chExtend', id: chEnd.id, side: chEnd.side, k: 1 })
+			// (job 631) on "shorten" beside it: that end comes in to the content
+			h.intent(chEnd.fit ? { type: 'chFit', id: chEnd.id, side: chEnd.side } : { type: 'chExtend', id: chEnd.id, side: chEnd.side, k: 1 })
 			this.#touchCreated = true
 			return
 		}
@@ -983,7 +1008,7 @@ export class InputController {
 			this.#touchCreated = true
 			return
 		}
-		const hit = this.#hit(h.toWorld(sp), HIT_TOL_TOUCH_PX)
+		const hit = this.#tipHit(h.toWorld(sp), HIT_TOL_TOUCH_PX, near)
 		if (hit !== null) this.#click(hit, e.shiftKey === true)
 	}
 
@@ -1187,6 +1212,48 @@ export class InputController {
 	}
 
 	/**
+	 * (job 624) The neighbour a finger or pen lies on: the item right under w (the hits of a press without
+	 * any tolerance: of a frame or a shape without fill only its line, not the band beside it), when it is
+	 * neither selected nor locked (a locked item is background, job 151). It comes before the handles, borders
+	 * and buttons of the selection that only their tolerance brings there.
+	 *
+	 * @param {{x:number, y:number}} w world point
+	 * @return {string|null} item id
+	 */
+	neighbourAt(w) {
+		const h = this.#h
+		const id = this.#modelHit(w, 0, h.scale(), true, false, 0)
+		if (id === null || h.selection.has(id) || isLocked(h.model.get(id))) return null
+		// the axis and the row names of the plan a selected bar or milestone lies in: right beside its handles
+		const inPlan = isTimeline(h.model.get(id)) && h.selection.values().some((k) => h.model.get(k)?.parent === id)
+		return inPlan ? null : id
+	}
+
+	/**
+	 * (job 624) #hit for a finger or pen: a selected item hit only by its tolerance, its gap or a fold dot's
+	 * reach yields to the neighbour right under the point. (round 5) A selected connector or pen stroke has no
+	 * area to aim at: it keeps its tolerance (not the gap), except within the reach of a connector's end.
+	 *
+	 * @param {{x:number, y:number}} w world point
+	 * @param {number} tolPx tolerance in screen px
+	 * @param {string|null} near neighbourAt(w), null for a mouse
+	 * @param {boolean} [lines] as #hit
+	 * @return {string|null} item id
+	 */
+	#tipHit(w, tolPx, near, lines = true) {
+		const h = this.#h
+		const hit = this.#hit(w, tolPx, true, lines)
+		if (near === null || !h.selection.has(hit)) return hit
+		const s = h.scale()
+		const id = this.#modelHit(w, tolPx / s, s, true, lines)
+		if (!h.selection.has(id)) return near
+		// null unless id is a connector
+		const g = h.model.geometryOf(id)
+		const atEnd = (p) => Math.hypot(p.x - w.x, p.y - w.y) * s <= HANDLE_TOUCH_PX
+		return (g ? !atEnd(g.start) && !atEnd(g.end) : typeInfo(h.model.get(id).t).hit === 'ink') ? id : near
+	}
+
+	/**
 	 * @param {{x:number, y:number}} w world point
 	 * @param {number} tol tolerance in world units
 	 * @param {number} s camera scale
@@ -1194,15 +1261,16 @@ export class InputController {
 	 *   (with the select tool, not at LOD 2: there the shape is painted filled), (job 177)
 	 *   except its text zone (host.shapeTextRect)
 	 * @param {boolean} lines (job 209) false: at LOD 2 a connector is no hit
+	 * @param {number} [edgePx] (job 624) the band on both sides of a frame's line, screen px
 	 * @return {string|null} the item the model hits there (the rules of #hit without the gap)
 	 */
-	#modelHit(w, tol, s, hollow, lines) {
+	#modelHit(w, tol, s, hollow, lines, edgePx = FRAME_EDGE_HIT_PX) {
 		const model = this.#h.model
 		// (job 551) below the card step an event of a chronology hits by its label (drawn above the items), its
 		// hidden card never (SceneModel.hitTest scale)
 		const label = this.#h.chronoLabelAt?.(w, s, 0) ?? null
 		if (label !== null && model.get(label)) return label
-		const opts = { edgeWorld: FRAME_EDGE_HIT_PX / s, scale: s }
+		const opts = { edgeWorld: edgePx / s, scale: s }
 		if (!this.#h.coarse?.()) {
 			// (job 177) with hollow the text zone of a shape without fill still hits it
 			const textRect = this.#h.shapeTextRect
@@ -1214,9 +1282,11 @@ export class InputController {
 		const id = model.hitTest(w.x, w.y, tol, opts)
 		const title = this.#h.coarseTitleAt?.(w, tol) ?? null
 		if (title === null || title === id || !model.get(title)) return id
-		// LOD 2 paints all frames with their titles first, then the content; a frame
-		// the model hits is hit only by its title band or border band (never its inside)
-		return id !== null && !typeInfo(model.get(id).t).container ? id : title
+		// (job 658) LOD 2 paints a frame with its title, then its content, then the newer frames: content
+		// above the title's frame wins; a frame the model hits is hit only by its title band or border
+		// band (never its inside); a title under the inside of a newer frame is covered
+		if (id !== null) return !typeInfo(model.get(id).t).container && model.compareOrder(id, title) > 0 ? id : title
+		return model.hiddenAt(title, w.x, w.y) ? null : title
 	}
 
 	/**
@@ -1290,6 +1360,8 @@ export class InputController {
 	#onDown = (e) => {
 		const h = this.#h
 		this.#touchCreated = false
+		// (job 664) a press while Space is down pans: that Space types nothing
+		this.#spaceTap = null
 		// (job 162) every press ends the "+" preview; the next hover after it reports anew
 		this.dropHover()
 		// context menu rule 3: a contextmenu after this pointerdown is this pointer's
@@ -1410,6 +1482,7 @@ export class InputController {
 		}
 		// (job 526) "+ Row" below a plan, the unit button at its axis head: a click; (round 2) a finger or pen
 		// hits within 44 screen px (a finger claimed on the plan comes here, one on empty canvas through tap())
+		const near = coarseTip ? this.neighbourAt(w) : null
 		const ctl = ended ? null : (h.planControlAt?.(w, base.coarse) ?? null)
 		// (round 3) an item under the pointer (beside the control, within a finger's 44 px) wins
 		const over = ctl !== null ? this.#hit(w, base.touch ? HIT_TOL_TOUCH_PX : HIT_TOL_MOUSE_PX, true, !base.touch) : null
@@ -1419,7 +1492,7 @@ export class InputController {
 			return
 		}
 		// (job 530) the ends "earlier" and "later" of the selected chronology: a click a step, a drag whole steps
-		const chEnd = ended ? null : (h.chronoEndAt?.(w, base.coarse) ?? null)
+		const chEnd = ended ? null : (h.chronoEndAt?.(w, base.coarse && near === null) ?? null)
 		if (chEnd !== null && h.beginChronoEnd(chEnd, w)) {
 			this.#press = { ...base, mode: 'ch-end' }
 			if (base.touch) this.#press.slop = TAP_SLOP_PX
@@ -1427,7 +1500,7 @@ export class InputController {
 			return
 		}
 		// (job 173) a column border of the selected table: its width beyond the threshold
-		const border = ended ? null : (h.tableBorderAt?.(sp, base.coarse) ?? null)
+		const border = ended || near !== null ? null : (h.tableBorderAt?.(sp, base.coarse) ?? null)
 		if (border !== null) {
 			this.#press = { ...base, mode: 'col-pending', border }
 			if (base.touch) this.#press.slop = TAP_SLOP_PX
@@ -1437,7 +1510,7 @@ export class InputController {
 		const sel = h.selection
 		const tol = base.touch ? HIT_TOL_TOUCH_PX : HIT_TOL_MOUSE_PX
 		// (job 209) a finger's press skips connectors at LOD 2, like its claim (#takenAt)
-		const hit = this.#hit(w, tol, true, !base.touch)
+		const hit = this.#tipHit(w, tol, near, !base.touch)
 		const locked = hit !== null && isLocked(h.model.get(hit))
 		// (job 533, A7) the pen too: its drag draws like the mouse, its tap (within TAP_SLOP_PX) offers buttons
 		const pen = e.pointerType === 'pen'
@@ -1469,6 +1542,8 @@ export class InputController {
 			// (job 151) a locked item is background: the click selects at the release, a drag draws the marquee;
 			// (job 195) on a mind map the click focuses the node under it
 			this.#press = { ...base, mode: 'locked', hit, shift: e.shiftKey, keep: e.shiftKey ? sel.values() : [], mmKey: this.#mmPart(hit, w, base)?.key ?? null }
+			// (job 636) a finger held on it while it shows a cut text: the hint of its whole text
+			if (base.touch && h.cutTextOf?.(hit, w) === true) this.#armCellHold(e.pointerId, sp, hit)
 		} else if (hit !== null && h.model.get(hit)?.t === 'mindmap') {
 			this.#mindmapPress(base, hit, w, e)
 		} else if (hit !== null) {
@@ -1479,12 +1554,17 @@ export class InputController {
 			const title = again && this.#onTitleText(hit, w) ? hit : null
 			// (job 208) the head of a lane or a column: a drag moves it, not the frame
 			const head = !e.shiftKey && (!base.touch || again) ? (h.headAt?.(hit, w) ?? null) : null
-			this.#press = { ...base, mode: canDrag ? (head !== null ? 'head-pending' : 'pending') : 'none', hit, collapse, title, head }
+			// (job 661) a click on a cell of a table selects that cell at the release
+			const cell = !e.shiftKey && h.model.get(hit)?.t === 'table' ? (h.cellAt?.(hit, w) ?? null) : null
+			this.#press = { ...base, mode: canDrag ? (head !== null ? 'head-pending' : 'pending') : 'none', hit, collapse, title, head, cell }
 			if (base.touch && again && (h.model.get(hit)?.t === 'table' || (h.headAt?.(hit, w) ?? null) !== null) && !h.coarse?.()) {
 				// (job 173, round 1) a finger held on the selected table: the menu of its cell (header);
 				// (job 199) on the head of a lane of the selected frame: the menu of that lane
 				this.#press.slop = TAP_SLOP_PX
 				this.#armCellHold(e.pointerId, sp)
+			} else if (base.touch && h.cutTextOf?.(hit, w) === true) {
+				// (job 636) a finger held on an item that shows a cut text: the hint of its whole text
+				this.#armCellHold(e.pointerId, sp, hit)
 			}
 		} else {
 			const keep = e.shiftKey ? sel.values() : []
@@ -2046,6 +2126,8 @@ export class InputController {
 			if (p.collapse !== null && h.selection.set(p.collapse)) h.selectionChanged()
 			// (job 195) a click into a multi-selection narrows it to the mind map: the node under it gets the focus
 			if (typeof p.mmKey === 'string' && h.selection.size === 1 && h.selection.has(p.hit)) h.setMmFocus(p.hit, p.mmKey)
+			// (job 661) a click on a cell of a table that is now the one selection: that cell is selected
+			if (typeof p.cell === 'string' && h.selection.size === 1 && h.selection.has(p.hit)) h.setCellFocus?.(p.hit, p.cell)
 			if (typeof p.title === 'string') {
 				// (job 143) the second click on the title band: the title editor, like Enter
 				h.editFromUser(p.title)
@@ -2390,16 +2472,25 @@ export class InputController {
 	 * table: still pressed and not moved beyond TAP_SLOP_PX after
 	 * LONG_PRESS_MS, it opens the menu of the cell under its pointerdown point
 	 * (rules 5–7 like a right click) and its touchend is cancelled.
+	 * (Job 636) With whole: a finger held on an item that shows a cut text; the press ends without a drag
+	 * (cancel) and the hint of its whole text opens (intent wholeText, hold).
 	 *
 	 * @param {number} pointerId the finger
 	 * @param {{x:number, y:number}} sp its pointerdown point, container px
+	 * @param {string|null} [whole] (job 636) the item whose whole text the hold shows
 	 */
-	#armCellHold(pointerId, sp) {
+	#armCellHold(pointerId, sp, whole = null) {
 		this.#clearCellHold()
 		this.#cellHold = setTimeout(() => {
 			this.#cellHold = null
 			const p = this.#press
 			if (p === null || p.pid !== pointerId || p.moved || this.#h.viewOnly()) return
+			if (whole !== null) {
+				this.cancel()
+				this.#h.intent({ type: 'wholeText', id: whole, hold: true })
+				this.#touchCreated = true
+				return
+			}
 			this.#menuAt(sp, 'touch')
 			// the finger lifts over the menu: no compatibility click on its entries
 			this.#touchCreated = true
@@ -2432,7 +2523,7 @@ export class InputController {
 			const w = h.toWorld(sp)
 			// (job 291) the empty rows of a timeline belong to it here: its menu adds bars and milestones
 			// (job 509) and a chronology's inside: its menu adds events and periods
-			return this.#hit(w, HIT_TOL_MOUSE_PX) ?? (h.tool() === 'select' ? timelineAt(h.model, w.x, w.y) ?? chronoAt(h.model, w.x, w.y) : null)
+			return this.#tipHit(w, HIT_TOL_MOUSE_PX, type === 'pen' ? this.neighbourAt(w) : null) ?? (h.tool() === 'select' ? timelineAt(h.model, w.x, w.y) ?? chronoAt(h.model, w.x, w.y) : null)
 		})()
 		let id = hit
 		if (h.handleAt(sp, type === 'pen') !== null) {
@@ -2507,6 +2598,31 @@ export class InputController {
 		if (!it || !isBindable(it.t)) return
 		const [ux, uy] = ARROWS[e.key]
 		h.intent({ type: 'neighbour', id: it.id, side: sideToward(h.model.abs(it.id)?.r ?? 0, ux, uy) })
+	}
+
+	/**
+	 * (Job 661) The keys at the selected cell of the one selected table (mode
+	 * edit, canvas focus): an arrow (Shift too) moves it to the cell beside it
+	 * (at the edge it stays, the table does not move), Delete and Backspace
+	 * empty its text (host.clearCell: one undo step). Enter opens it (the
+	 * Enter of a table, host.editFromUser), Esc drops it (in #onKeyDown).
+	 *
+	 * @param {KeyboardEvent} e keydown
+	 * @return {boolean} the key was taken
+	 */
+	#cellKey(e) {
+		const h = this.#h
+		if (Object.prototype.hasOwnProperty.call(MM_ARROWS, e.key)) {
+			e.preventDefault()
+			h.cellStep(MM_ARROWS[e.key])
+			return true
+		}
+		if (e.key === 'Delete' || e.key === 'Backspace') {
+			e.preventDefault()
+			h.clearCell()
+			return true
+		}
+		return false
 	}
 
 	/**
@@ -2597,6 +2713,8 @@ export class InputController {
 		const mod = e.ctrlKey || e.metaKey
 		const lower = typeof key === 'string' ? key.toLowerCase() : ''
 		const editable = !h.viewOnly()
+		// (job 648) a character typed on the one selected item with text goes into it
+		if (this.#typeKey(e, editable)) return
 		if (mod && !e.altKey) {
 			this.#modKey(e, lower, editable)
 			return
@@ -2606,6 +2724,7 @@ export class InputController {
 			if (!mod && editable && Object.prototype.hasOwnProperty.call(ARROWS, key) && h.canvasFocused(e)) this.#neighbourKey(e)
 			return
 		}
+		if (key === 'Escape') this.#spaceTap = null
 		if (key === 'Escape' && (h.offersOpen?.() ?? false) && !this.busy) {
 			// (job 533) Esc ends the pen's offers and the period mode first
 			h.dropOffers()
@@ -2633,6 +2752,9 @@ export class InputController {
 			} else if ((h.mmFocus?.() ?? null) !== null) {
 				// (job 195) the focus first, then the selection
 				h.setMmFocus(null, null)
+			} else if ((h.cellFocus?.() ?? null) !== null) {
+				// (job 661) the selected cell of a table, too
+				h.setCellFocus(null, null)
 			} else if (h.selection.clear()) {
 				h.selectionChanged()
 			}
@@ -2648,7 +2770,15 @@ export class InputController {
 		}
 		if (key === ' ' || e.code === 'Space') {
 			e.preventDefault()
-			if (!e.repeat) h.setSpace(true)
+			if (e.repeat) {
+				// (job 664) held: it only pans
+				this.#spaceTap = null
+			} else {
+				h.setSpace(true)
+				// (job 664) on a selection that takes typing a quick release types a space (#onKeyUp)
+				const id = key === ' ' ? this.#typeTarget(e, editable) : null
+				this.#spaceTap = id === null ? null : { id, at: e.timeStamp }
+			}
 			return
 		}
 		if (e.shiftKey && e.code === 'Digit1') {
@@ -2686,6 +2816,8 @@ export class InputController {
 		}
 		// (job 195) the keys at the focus of a mind map
 		if (!this.busy && (h.mmFocus?.() ?? null) !== null && this.#mindmapKey(e, h.mmFocus(), editable)) return
+		// (job 661) the keys at the selected cell of a table: the arrows move it, Delete empties it
+		if (editable && !this.busy && (h.cellFocus?.() ?? null) !== null && this.#cellKey(e)) return
 		// (job 526) the keys of a project plan
 		if (editable && !this.busy && this.#planKey(e, key, lower)) return
 		// (job 530) the keys of a chronology
@@ -2734,6 +2866,9 @@ export class InputController {
 			}
 			return
 		}
+		// (job 648) grid, cursors and gallery only without a selection; (job 661) a tool letter at a selection that
+		// takes no typing (#typeKey took the rest) switches the tool as without one, with its notice
+		if (h.selection.size > 0 && (lower === 'g' || lower === 'c' || lower === 'z')) return
 		if (lower === 'g' && !e.shiftKey) {
 			// the background grid (R12): a view setting of this person, in every mode
 			if (!e.repeat && !this.busy) h.toggleGrid()
@@ -2755,9 +2890,63 @@ export class InputController {
 		if (!e.shiftKey && Object.prototype.hasOwnProperty.call(TOOLS_BY_KEY, lower) && !this.busy) {
 			const tool = TOOLS_BY_KEY[lower]
 			if (editable || tool === 'select' || tool === 'hand') {
-				h.setToolFromScene(tool)
+				h.setToolFromScene(tool, true)
 			}
 		}
+	}
+
+	/**
+	 * (Job 648) A character typed with the canvas focus on the one selected,
+	 * unlocked note, shape or text item (a chronology's event and period
+	 * included; a project plan's bar and milestone not, B and M stay theirs;
+	 * job 661: a mind map with a focused node, a table with a selected cell)
+	 * opens its editor with that character at the end of its text, as in
+	 * Miro (host.typeInto). A character is one code point in e.key, with or
+	 * without Shift, Alt/Option (the Mac's ⌥ characters) or AltGr (Ctrl+Alt),
+	 * never with Ctrl/⌘ alone or ⌘; not Space (job 664: its quick release
+	 * types a space, #onKeyUp; a key pressed before that release gets the
+	 * space in front of it), not the zoom keys
+	 * + = - _ and Shift+0/1/2 (camera), not on auto-repeat, not during IME
+	 * composition (the caller returned already), not during a press, the
+	 * milestone mode or the pen's offers, and only in mode edit.
+	 *
+	 * @param {KeyboardEvent} e keydown
+	 * @param {boolean} editable not view-only
+	 * @return {boolean} the key was typed into the item (preventDefault; the editor may still refuse, a lease)
+	 */
+	#typeKey(e, editable) {
+		const h = this.#h
+		const key = e.key
+		// the zoom keys + = - _ (the numpad's too: the same e.key) and Shift+0/1/2 keep their camera
+		if (e.repeat || typeof key !== 'string' || [...key].length !== 1 || ' +=-_'.includes(key) || (e.shiftKey && /^Digit[012]$/.test(e.code))) return false
+		const id = this.#typeTarget(e, editable)
+		if (id === null) return false
+		e.preventDefault()
+		// (job 664) a key pressed before the Space's release (fast typing): the space first, in the order pressed
+		const space = this.#spaceTap?.id === id ? ' ' : ''
+		this.#spaceTap = null
+		h.typeInto?.(id, space + key)
+		return true
+	}
+
+	/**
+	 * @param {KeyboardEvent} e keydown or keyup
+	 * @param {boolean} editable not view-only
+	 * @return {string|null} the item a typed character goes into (#typeKey): the one selected
+	 *   unlocked note, shape (not a plan's bar or milestone) or text, a mind map with a focused
+	 *   node, a table with a selected cell; null with Ctrl/⌘, during a press, the milestone
+	 *   mode or the pen's offers, or without the canvas focus
+	 */
+	#typeTarget(e, editable) {
+		const h = this.#h
+		if (!editable || this.busy || e.metaKey || (e.ctrlKey && !e.altKey) || !h.canvasFocused(e) || h.selection.size !== 1 ||
+			(h.msMode?.() ?? null) !== null || h.offersOpen?.()) return null
+		const it = h.model.get(h.selection.values()[0])
+		// a note, a shape (a chronology's event and period too) or a text; never a plan's bar or milestone;
+		// (job 661) a mind map with a focused node, a table with a selected cell
+		const sub = it?.t === 'mindmap' ? h.mmFocus?.()?.id === it.id : it?.t === 'table' ? h.cellFocus?.()?.id === it.id : false
+		if ((!['sticky', 'shape', 'text'].includes(it?.t) && !sub) || isLocked(it) || isTlShape(it)) return null
+		return it.id
 	}
 
 	/**
@@ -2899,6 +3088,13 @@ export class InputController {
 	#onKeyUp = (e) => {
 		if (e.key === ' ' || e.code === 'Space') {
 			this.#h.setSpace(false)
+			// (job 664) a quick tap on a selection that takes typing (still the same): a space at the end of its text
+			const tap = this.#spaceTap
+			this.#spaceTap = null
+			if (tap !== null && e.timeStamp - tap.at < SPACE_TAP_MS && this.#typeTarget(e, !this.#h.viewOnly()) === tap.id) {
+				e.preventDefault()
+				this.#h.typeInto?.(tap.id, ' ')
+			}
 		}
 		const cp = this.#hang ?? (this.#press?.mode === 'connect' ? this.#press : null)
 		if (cp !== null && (e.key === 'Control' || e.key === 'Meta')) {

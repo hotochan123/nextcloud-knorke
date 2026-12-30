@@ -269,8 +269,9 @@ export const E76 = {
 			const bubble = await until(async () => (await comments(pa))?.places?.find((x) => x.id === T) ?? null, { timeout: 8000 })
 			const nb = await nodeWith(pa, M, 'B')
 			const cam = await K.camera(pa)
-			const want = { x: (nb.x + nb.w - cam.x) * cam.scale, y: (nb.y - cam.y) * cam.scale }
-			t.check(!!bubble && Math.abs(bubble.x - want.x) <= 2 && Math.abs(bubble.y - want.y) <= 2, '[C] (7) nach dem Neuladen sitzt die Blase oben rechts an B', { bubble, want })
+			// job 233: right of the node, below the vote badge: BUBBLE_SIDE_PX 6 and BUBBLE_DROP_PX 18 plus half a bubble (28)
+			const want = { x: (nb.x + nb.w - cam.x) * cam.scale + 20, y: (nb.y - cam.y) * cam.scale + 32 }
+			t.check(!!bubble && Math.abs(bubble.x - want.x) <= 2 && Math.abs(bubble.y - want.y) <= 2, '[C] (7) nach dem Neuladen sitzt die Blase rechts neben B', { bubble, want })
 		} finally {
 			await world.drop(b)
 			await world.drop(a)

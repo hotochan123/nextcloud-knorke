@@ -30,7 +30,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** Texts reserved for the scene (SPEC-M0 §6.9). */
 export const SCENE_TEXTS = Object.freeze([
-	'{name} is editing…',
+	'{name} is editing …',
 	'Take over',
 	'{name} (guest)',
 	'Unknown item type: {type}',

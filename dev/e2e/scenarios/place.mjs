@@ -59,6 +59,8 @@ const HANDLE_TOUCH_PX = 22
 
 /** One board per world for E48 and its passes (and E49 of factory job 139, sort.mjs). */
 const boards = new WeakMap()
+/** The title of the frames that fill the view: their title tab is as wide as the text, so it reaches across the view. */
+const WIDE_TITLE = 'Ein Rahmen mit einem langen Titel '.repeat(5).trim()
 
 /** @return {Promise<number>} the board of this world's E48 (created once) */
 export async function placeBoard(world) {
@@ -216,7 +218,7 @@ export const E48 = {
 		const [N, F] = [ulid(), ulid()]
 		const res = await seedOps('alice', board, [
 			put.sticky(N, { x: 0, y: 0, data: { text: 'N' } }),
-			put.frame(F, { x: 3000, y: 0, w: 2000, h: 1400, data: { title: 'F' } }),
+			put.frame(F, { x: 3000, y: 0, w: 2000, h: 1400, data: { title: WIDE_TITLE } }),
 		])
 		t.must(res.every((x) => x === 'ok'), '[B] Vorbedingung: Notiz N und Frame F', res)
 		// the wheel pans in E48 and its tablet pass: the stage Pan (job 154)
@@ -400,7 +402,7 @@ export const E48_TABLET = {
 		const X = 20000
 		const res = await seedOps('alice', board, [
 			put.sticky(N, { x: X, y: 0, data: { text: 'N' } }),
-			put.frame(F, { x: X + 3000, y: 0, w: 2000, h: 2000, data: { title: 'F' } }),
+			put.frame(F, { x: X + 3000, y: 0, w: 2000, h: 2000, data: { title: WIDE_TITLE } }),
 		])
 		t.must(res.every((x) => x === 'ok'), '[B] Vorbedingung: Notiz N und Frame F', res)
 		const a = await world.actor(`alice-leiste-${TABLET.width}`, { user: 'alice', touch: true, viewport: TABLET, fine: true, wheel: 'pan' })

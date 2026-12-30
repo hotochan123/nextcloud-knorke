@@ -9,6 +9,7 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { EVEN_W_MAX, STEM_MAX, chronoLine, evenStemsFit, layoutOps, storedLast, unitWidthFor } from '../../../src/model/chronoFrame.js'
 import { lineEnd, padOf } from '../../../src/model/chrono.js'
 import { chronoViews } from '../../../src/model/chronoView.js'
@@ -258,10 +259,7 @@ describe('job 617 risks', () => {
 	test('300 events on a widened line are laid in well under a second', () => {
 		const evs = Array.from({ length: 300 }, (_, i) => event('e' + String(i).padStart(3, '0'), `${1900 + Math.floor(i / 3)}-${String(1 + (i % 3) * 4).padStart(2, '0')}-01`, i % 2 ? 'below' : 'above'))
 		const items = [frame(96 + 100 * 120, { start: '1900', unit: 'year' }, { chUnitW: { u: 'year', w: 120 } }), ...evs]
-		const t0 = performance.now()
-		const r = layoutOps(modelOf(items), 'f', { today: TODAY })
-		const ms = performance.now() - t0
+		const r = assertFast(1000, (m) => layoutOps(m, 'f', { today: TODAY }), { setup: () => modelOf(items), label: 'layout of 300 events' }).result
 		assert.equal(r.error, undefined)
-		assert.ok(ms < 1000, ms + ' ms')
 	})
 })

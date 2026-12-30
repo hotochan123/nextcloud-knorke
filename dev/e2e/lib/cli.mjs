@@ -6,11 +6,14 @@
  * Pure helpers of the E2E runner (no Playwright, no env.json), so they can be
  * tested on the host with `node --test 'dev/e2e/*.test.mjs'`:
  *
- * - parseArgs: --only, --repeat, --list, --selftest
+ * - parseArgs: --only, --repeat, --cases, --list, --selftest
  * - reportId / selectScenarios: SPEC-M1 §8.4 (R16, TST-10) viewport passes are
  *   passes of the same case – a scenario with `pass` reports as
  *   "<id>@<pass>" (E31@390x844); --only E31 takes every pass of E31,
  *   --only E31@390x844 exactly that one
+ * - selectCases / caseLine: the selection and the result lines of the
+ *   factory's check e2e (run.mjs --cases, dev/checks/run.sh): exactly the
+ *   named report ids, plus the cases they need (a scenario's `needs`)
  * - flakeSummary: green runs per scenario over all repetitions (flake gate)
  * - traceMarkdown: the /sync trace of the actors as a Markdown section, so a
  *   red report keeps the whole protocol trace (report.md table cells are cut
@@ -21,20 +24,23 @@ export const MAX_REPEAT = 20
 
 /**
  * @param {string[]} argv arguments after `node run.mjs`
- * @return {{only: Set<string>|null, repeat: number, list: boolean, selftest: boolean}}
- * @throws {Error} on a malformed --only or --repeat
+ * @return {{only: Set<string>|null, repeat: number, list: boolean, selftest: boolean, cases: string[]|null}}
+ * @throws {Error} on a malformed --only, --repeat or --cases
  */
 export function parseArgs(argv) {
-	const out = { only: null, repeat: 1, list: false, selftest: false }
+	const out = { only: null, repeat: 1, list: false, selftest: false, cases: null }
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
 		if (a === '--list') out.list = true
 		else if (a === '--selftest') out.selftest = true
-		else if (a === '--only' || a === '--repeat') {
+		else if (a === '--only' || a === '--repeat' || a === '--cases') {
 			const v = argv[i + 1]
 			if (v === undefined || v.startsWith('--')) throw new Error(`${a} braucht einen Wert`)
 			i++
-			if (a === '--only') {
+			if (a === '--cases') {
+				out.cases = v.split(',').map((s) => s.trim()).filter(Boolean)
+				if (!out.cases.length) throw new Error('--cases ohne Fall')
+			} else if (a === '--only') {
 				const ids = v.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
 				if (!ids.length) throw new Error('--only ohne Fall')
 				out.only = new Set(ids)
@@ -53,6 +59,7 @@ export function parseArgs(argv) {
 			throw new Error(`unbekanntes Argument „${a}“`)
 		}
 	}
+	if (out.cases && (out.only || out.repeat !== 1)) throw new Error('--cases steht allein, ohne --only und --repeat')
 	return out
 }
 
@@ -89,6 +96,41 @@ export function selectScenarios(all, only) {
 		ids: all.filter((s) => only.has(s.id.toUpperCase()) || only.has(reportId(s).toUpperCase())).map(reportId),
 		unknown: [...only].filter((id) => !known.has(id)),
 	}
+}
+
+/** The case names of the factory's check e2e: every report id except the measurements, in execution order. */
+export const caseNames = (all) => selectScenarios(all, null).ids
+
+/**
+ * The scenarios one run of the factory's check e2e executes: exactly the named report ids (E31 is not its pass
+ * E31@390x844) and, before them, the cases whose result they build on (`needs`: report ids), in execution order.
+ *
+ * @param {Array<{id: string, pass?: string, needs?: string[]}>} all scenarios in execution order
+ * @param {string[]} names report ids
+ * @return {{ids: string[], unknown: string[]}}
+ */
+export function selectCases(all, names) {
+	const by = new Map(all.map((s) => [reportId(s), s]))
+	const take = new Set()
+	const add = (id) => {
+		if (take.has(id) || !by.has(id)) return
+		take.add(id)
+		for (const n of by.get(id).needs ?? []) add(n)
+	}
+	names.forEach(add)
+	return { ids: all.map(reportId).filter((id) => take.has(id)), unknown: names.filter((n) => !by.has(n)) }
+}
+
+/**
+ * The result line of a case for the factory (factory/checks.mjs reads it): "ok E31@390x844 (12 s)" or
+ * "FAIL E31@390x844: <why>". A skipped case is no failure; its reason stands in a line of its own before it.
+ */
+export function caseLine(r) {
+	const secs = Math.max(1, Math.round((r.ms || 0) / 1000))
+	if (r.skipped) return `skipped ${r.id}: ${r.skipped}\nok ${r.id} (${secs} s)`
+	if (r.green) return `ok ${r.id} (${secs} s)`
+	const why = [...r.failed, ...(r.error ? [`Abbruch: ${r.error}`] : [])].join('; ') || 'ohne Grund'
+	return `FAIL ${r.id}: ${why.replace(/\s+/g, ' ').slice(0, 700)}`
 }
 
 /**

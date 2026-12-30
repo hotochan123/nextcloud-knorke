@@ -23,7 +23,7 @@ import { isTimeline, laneBands, laneIndexAt } from '../model/lanes.js'
 import { isLocked } from '../model/locks.js'
 import { detachOps } from '../model/planDetach.js'
 import { checkPlanField } from '../model/planFields.js'
-import { arrowStep, barDays, barFromDays, keyBar, keyMilestone, keySpot, milestoneDay, milestoneX, planEditTexts, planGeo, planNudge, typedBarDays } from '../model/planEdit.js'
+import { arrowStep, barDays, barFromDays, barSpan, keyBar, keyMilestone, keySpot, milestoneDay, milestoneX, planEditTexts, planGeo, planNudge, typedBarDays } from '../model/planEdit.js'
 import { durationGrowOps, typedGrowOps, zoneOps } from '../model/planZones.js'
 import { isChShape } from '../model/chrono.js'
 import { isChrono } from '../model/chronoFrame.js'
@@ -31,6 +31,7 @@ import { csvFileName } from '../model/table.js'
 import { formatDay } from '../model/timeFormat.js'
 import { TL_BAR_H, TL_BAR_UNITS, TL_MS_SIZE, TL_UNIT_W, checkTimeline, dayOf, isTlShape, isZ1, isoOf, shownEnd } from '../model/timeline.js'
 import { axisOf, regridOps, retimeOps, timelineCsv } from '../model/timelineFrame.js'
+import { isFingerFirst } from '../util/device.js'
 import { n, t } from '../util/l10n.js'
 import * as actions from './actions.js'
 import { pick } from './sessionConsts.js'
@@ -66,8 +67,9 @@ export class SessionPlan {
 			edit: {
 				// job 526: "+ Row", the unit button, the badge of a side handle
 				row: t('knorke', 'Row'),
-				// job 532: the ghost row of an empty plan
-				empty: t('knorke', 'Drag here to add a bar'),
+				// job 532: the ghost row of an empty plan; (job 774) a dragging finger pans, a held one opens the menu
+				// with "Add bar"
+				empty: isFingerFirst() ? t('knorke', 'Hold here to add a bar') : t('knorke', 'Drag here to add a bar'),
 				// job 533: the pen's offer in an empty row
 				barHere: t('knorke', 'Bar here'),
 				units: { day: t('knorke', 'Day'), week: t('knorke', 'Week'), month: t('knorke', 'Month'), quarter: t('knorke', 'Quarter') },
@@ -392,8 +394,8 @@ export class SessionPlan {
 
 	/**
 	 * (Job 526) The section "Dates" of the one selected bar of a plan: its
-	 * start and end (the end as shown, F4), its duration in units of the
-	 * plan, the unit, its progress; null for anything else or a locked one.
+	 * start and end (the end as shown, F4), its duration and the unit of it (planEdit.js barSpan:
+	 * units of the plan, else days), its progress; null for anything else or a locked one.
 	 *
 	 * @param {object} it the selected item
 	 * @return {{id: string, start: string, end: string, units: number, unit: string, progress: (number|null)}|null}
@@ -410,7 +412,7 @@ export class SessionPlan {
 		}
 		const d = barDays(g, a)
 		return {
-			id: it.id, start: d.start, end: shownEnd(g.tl, d.start, d.end), units: Math.round(a.w / TL_UNIT_W * 100) / 100, unit: g.tl.unit,
+			id: it.id, start: d.start, end: shownEnd(g.tl, d.start, d.end), ...barSpan(g.tl, a, g.x0),
 			progress: Number.isInteger(it.data.progress) ? it.data.progress : null,
 		}
 	}
@@ -527,7 +529,7 @@ export class SessionPlan {
 	 * (Job 526) The fields of a bar's section "Dates": start or end (a typed
 	 * day, model/planFields.js checkPlanField; a start after the end or an end before the start
 	 * moves the bar, which keeps its length: job 595), duration (whole
-	 * units ≥ 1 from its start) or progress (0–100; empty removes it). One
+	 * units ≥ 1 from its start; (job 774) days, when it shows days) or progress (0–100; empty removes it). One
 	 * undo step. (Job 556) A typed day beyond the axis grows the plan
 	 * (planTypedGrow), (job 565) a duration beyond it too (durationGrowOps);
 	 * a width out of range or a plan that cannot grow: the notice "Outside
@@ -573,7 +575,7 @@ export class SessionPlan {
 		}
 		const d = barDays(g, a)
 		let b = null
-		if (field === 'duration') {
+		if (field === 'duration' && barSpan(g.tl, a, g.x0).unit === g.tl.unit) {
 			const w = typed.number * TL_UNIT_W
 			const grown = this.planGrowSend(durationGrowOps(g, pc, w))
 			if (grown !== null) {
@@ -581,10 +583,9 @@ export class SessionPlan {
 			}
 			b = { x: a.x, w }
 		} else {
-			const iso = typed.iso
 			// (job 595) a start after the end or an end before the start moves the bar; (job 593) a typed
 			// Friday or Saturday end fills its week (model/planEdit.js typedBarDays)
-			const { lo, hi } = typedBarDays(g, d, field, dayOf(iso))
+			const { lo, hi } = field === 'duration' ? { lo: d.from, hi: d.from + typed.number - 1 } : typedBarDays(g, d, field, dayOf(typed.iso))
 			const grown = this.planTypedGrow(pc, lo, hi)
 			if (grown !== null) {
 				return grown
@@ -663,7 +664,7 @@ export class SessionPlan {
 			return false
 		}
 		try {
-			return h.download(csvFileName(h.board()?.title, 'Project plan'), text) !== false
+			return h.download(csvFileName(h.board()?.title, t('knorke', 'Project plan')), text) !== false
 		} catch (e) {
 			h.actionFailed(e)
 			return false

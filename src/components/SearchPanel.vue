@@ -102,6 +102,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { icons } from './icons.js'
+import { searchHitLabel } from './labels.js'
 import { SEARCH_MAX, searchBoard, stepHit } from '../board/search.js'
 import { n, t } from '../util/l10n.js'
 
@@ -146,17 +147,10 @@ const countText = computed(() => {
 
 /**
  * @param {object} h hit
- * @return {string} the kind of a hit, for its row
+ * @return {string} the kind of a hit, for its row (job 647: what it is, labels.js searchHitLabel)
  */
 function kindLabel(h) {
-	switch (h.kind) {
-	case 'note': return t('knorke', 'Note')
-	case 'shape': return t('knorke', 'Shape')
-	case 'text': return t('knorke', 'Text')
-	case 'table': return t('knorke', 'Table')
-	case 'frame': return t('knorke', 'Frame')
-	default: return h.resolved ? t('knorke', 'Resolved comment') : t('knorke', 'Open comment')
-	}
+	return searchHitLabel(h)
 }
 
 /** Counts again now; keeps the current hit while it is still found. */

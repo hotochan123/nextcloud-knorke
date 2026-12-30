@@ -444,7 +444,7 @@ test('R14-12: accessLabel — a vote row says "Can view" while !FEATURES.voting,
 	assert.equal(roleLabel('vote'), 'Can vote', 'SharePeople shows a stored vote row as "Can vote" (CLI-06)')
 	const list = read('src/views/BoardList.vue')
 	// job 232: the second muted line of a card (origin(b))
-	assert.match(list, /parts\.push\(sourceLabel\(sourceOf\(b\)\), accessLabel\(boardAccess\(b\)\)\)/)
+	assert.match(list, /\[sourceLabel\(sourceOf\(b\)\), accessLabel\(boardAccess\(b\)\)\]/)
 	assert.doesNotMatch(list, /roleLabel\(/, 'the list never labels with the plain role label')
 	assert.match(read('src/components/SharePeople.vue'), /function roleOption\(role\) \{\s*return \{ id: role, role, label: roleLabel\(role\) \}/)
 })

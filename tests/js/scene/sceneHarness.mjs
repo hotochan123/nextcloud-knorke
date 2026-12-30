@@ -255,17 +255,32 @@ export function setupScene(items, opts = {}) {
 		log,
 		frame: (ms) => dom.frame(ms),
 		/**
-		 * keydown (and keyup) on a target (default: the canvas container).
+		 * keydown (and keyup) on a target (default: the canvas container); the keyup's
+		 * timeStamp 50 ms after the keydown's (job 664: a quick tap).
 		 *
 		 * @param {string} key KeyboardEvent.key
-		 * @param {object} [props] modifiers, code, target
+		 * @param {object} [props] modifiers, code, target, timeStamp
 		 * @return {object} the keydown event
 		 */
 		key(key, props = {}) {
 			const target = props.target ?? container
-			const e = dispatch(target, 'keydown', { key, code: props.code ?? '', repeat: false, isComposing: false, ...props })
-			dispatch(target, 'keyup', { key, code: props.code ?? '', ...props })
+			const at = props.timeStamp ?? 0
+			const e = dispatch(target, 'keydown', { key, code: props.code ?? '', repeat: false, isComposing: false, ...props, timeStamp: at })
+			dispatch(target, 'keyup', { key, code: props.code ?? '', ...props, timeStamp: at + 50 })
 			return e
+		},
+		/**
+		 * (job 664) only the keydown, or only the keyup, of a key (default target: the canvas container).
+		 *
+		 * @param {string} key KeyboardEvent.key
+		 * @param {object} [props] modifiers, code, target, timeStamp, repeat
+		 * @return {object} the event
+		 */
+		keyDown(key, props = {}) {
+			return dispatch(props.target ?? container, 'keydown', { key, code: props.code ?? '', repeat: false, isComposing: false, timeStamp: 0, ...props })
+		},
+		keyUp(key, props = {}) {
+			return dispatch(props.target ?? container, 'keyup', { key, code: props.code ?? '', timeStamp: 0, ...props })
 		},
 		/**
 		 * Pointer event on the container (container coordinates = client coordinates here).

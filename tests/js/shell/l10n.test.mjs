@@ -20,7 +20,7 @@ test('l10n:check is green for the repository (de.json complete, no orphans)', ()
 
 test('de.json carries the scene texts of §6.9 with the given German', () => {
 	const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'de.json'), 'utf8')).translations
-	assert.equal(de['{name} is editing…'], '{name} bearbeitet …')
+	assert.equal(de['{name} is editing …'], '{name} bearbeitet …')
 	assert.equal(de['Take over'], 'Übernehmen')
 	assert.equal(de['{name} (guest)'], '{name} (Gast)')
 	assert.equal(de['Unknown item type: {type}'], 'Unbekannter Objekttyp: {type}')
@@ -45,7 +45,7 @@ test('the check finds missing, orphaned and mismatched entries', () => {
 		mkdirSync(join(dir, 'src'))
 		mkdirSync(join(dir, 'l10n'))
 		writeFileSync(join(dir, 'src', 'a.js'), "t('knorke', 'Hello {name}', { name })\nn('knorke', '%n item', '%n items', c)\nt('other', 'Not ours')\n")
-		const tr = { 'Hello {name}': 'Hallo {nom}', Orphan: 'Waise', 'Take over': 'Übernehmen', '{name} is editing…': 'x {name}', '{name} (guest)': '{name} (Gast)', 'Unknown item type: {type}': 'U {type}' }
+		const tr = { 'Hello {name}': 'Hallo {nom}', Orphan: 'Waise', 'Take over': 'Übernehmen', '{name} is editing …': 'x {name}', '{name} (guest)': '{name} (Gast)', 'Unknown item type: {type}': 'U {type}' }
 		writeFileSync(join(dir, 'l10n', 'de.json'), JSON.stringify({ translations: tr, pluralForm: 'nplurals=2; plural=(n != 1);' }))
 		const { ok, lines } = check(dir)
 		assert.equal(ok, false)

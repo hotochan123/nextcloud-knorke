@@ -137,16 +137,24 @@ describe('planCoarse', () => {
 		const order = coarseOrder(m)
 		assert.deepEqual(order.ids, m.sortByOrder(m.ids()))
 		const plan = planCoarse(m, hits, () => false, order)
-		assert.deepEqual(plan.frames.map((f) => [f.id, f.title, f.fill]), [[F, 'Phase 1', '#ffffff'], [id(101), '', '#ffffff']])
-		assert.deepEqual([...plan.groups.keys()], ['#fff6b7', '#a8d8f9', '#ffc9ca', TEXT_BAR_COLOR, PLACEHOLDER_STROKE])
+		// (job 658) F with its notes, then the newer frame 101 in a layer of its own, then the loose content
+		assert.equal(plan.more.length, 1)
+		const next = plan.more[0]
+		assert.deepEqual(plan.frames.map((f) => [f.id, f.title, f.fill]), [[F, 'Phase 1', '#ffffff']])
+		assert.deepEqual(next.frames.map((f) => [f.id, f.title, f.fill]), [[id(101), '', '#ffffff']])
+		assert.deepEqual([...plan.groups.keys()], ['#fff6b7', '#a8d8f9'])
+		assert.deepEqual([...next.groups.keys()], ['#fff6b7', '#ffc9ca', TEXT_BAR_COLOR, PLACEHOLDER_STROKE])
 		// note 3 (200 × 100, rotated 90°) is painted as its 100 × 200 bounding box
-		assert.deepEqual(plan.groups.get('#fff6b7'), [100, 100, 200, 200, 3050, -50, 100, 200])
+		assert.deepEqual(plan.groups.get('#fff6b7'), [100, 100, 200, 200])
+		assert.deepEqual(next.groups.get('#fff6b7'), [3050, -50, 100, 200])
 		assert.deepEqual(plan.groups.get('#a8d8f9'), [400, 100, 200, 200])
-		assert.deepEqual(plan.painted, [F, id(101), id(1), id(2), id(3), id(4), id(5), id(6), id(7)])
+		assert.deepEqual(plan.painted, [F, id(1), id(2), id(101), id(3), id(4), id(5), id(6), id(7)])
 		// job 202: the connector is a line along its route (1 px), in paint order
-		assert.deepEqual([...plan.lines.keys()], ['#1a1a1b 1'])
-		assert.deepEqual(plan.lines.get('#1a1a1b 1').list.map((g) => g.points), [m.geometryOf(id(7)).points])
+		assert.equal(plan.lines.size, 0)
+		assert.deepEqual([...next.lines.keys()], ['#1a1a1b 1'])
+		assert.deepEqual(next.lines.get('#1a1a1b 1').list.map((g) => g.points), [m.geometryOf(id(7)).points])
 		assert.deepEqual(plan.colors, [...plan.groups.keys()])
+		assert.deepEqual(next.colors, [...next.groups.keys()])
 	})
 
 	test('R13 (a): ids in the activeGroup are left out (a dragged frame with its children)', () => {
@@ -607,5 +615,51 @@ describe('job 202: mind maps at LOD 2', () => {
 		assert.ok(n.h / 3 > 1 / 0.095 || Math.abs(bar[5] - 1 / 0.095) < 1e-9, JSON.stringify(bar))
 		const big = paintAt([it], 0.5).calls.find((c) => c[0] === 'fillRect' && c[1] === n.color && c[4] === n.w)
 		assert.ok(Math.abs(big[5] - n.h / 3) < 1e-9 && Math.abs(big[3] - (100 + n.y + n.h / 3)) < 1e-9, JSON.stringify(big))
+	})
+})
+
+describe('job 658 AK5: LOD 2 paints a frame with its content above an older frame with its content', () => {
+	/** A (older) with a yellow note, B (newer) over it with a blue note, a loose pink note; F alone. */
+	function overlap() {
+		const A = id(200)
+		const B = id(201)
+		const m = new SceneModel()
+		m.load([
+			frameItem(A, { x: 0, y: 0, w: 1000, h: 800, z: 'a0', data: { title: 'Alt' } }),
+			note(id(202), { x: 600, y: 400, z: 'z9', parent: A, style: { fill: '#fff6b7' } }),
+			frameItem(B, { x: 500, y: 300, w: 1000, h: 800, z: 'a1', data: { title: 'Neu' }, style: { fill: '#f0f0f0' } }),
+			note(id(203), { x: 40, y: 60, z: 'a0', parent: B, style: { fill: '#a8d8f9' } }),
+			note(id(204), { x: 2000, y: 0, z: 'a0', style: { fill: '#ffc9ca' } }),
+		])
+		return { m, A, B }
+	}
+
+	test('the fill of B comes after the note of A and before the note of B; titles in paint order', () => {
+		const { m, A, B } = overlap()
+		const plan = planCoarse(m, m.query(-1e6, -1e6, 1e6, 1e6), () => false, coarseOrder(m), null, 0.1)
+		assert.equal(plan.more.length, 1)
+		const { ctx, calls } = recorder()
+		const rects = []
+		paintCoarse(ctx, plan, 0.1, new Map(), rects)
+		const fills = calls.filter((c) => c[0] === 'fillRect').map((c) => c[1])
+		assert.deepEqual(fills, ['#ffffff', '#fff6b7', '#f0f0f0', '#a8d8f9', '#ffc9ca'])
+		assert.deepEqual(rects.map((r) => r.id), [A, B])
+		// B's title is painted after A's note
+		const texts = calls.map((c, i) => [c, i]).filter(([c]) => c[0] === 'fillText')
+		const noteA = calls.findIndex((c) => c[0] === 'fillRect' && c[1] === '#fff6b7')
+		assert.ok(texts[1][1] > noteA, 'B\'s title above A\'s note')
+	})
+
+	test('a board with one frame, or frames without content between them, stays one layer', () => {
+		const { m } = board()
+		const F = id(100)
+		const only = planCoarse(m, m.query(-100, -100, 2100, 1100), () => false, coarseOrder(m))
+		assert.equal(only.more.length, 0)
+		assert.deepEqual(only.frames.map((f) => f.id), [F])
+		const two = new SceneModel()
+		two.load([frameItem(id(1), { z: 'a0' }), frameItem(id(2), { x: 100, z: 'a1' }), note(id(3), { x: 50, y: 50, parent: id(2) })])
+		const p = planCoarse(two, two.query(-1e6, -1e6, 1e6, 1e6), () => false, coarseOrder(two))
+		assert.equal(p.more.length, 0)
+		assert.deepEqual(p.frames.map((f) => f.id), [id(1), id(2)])
 	})
 })

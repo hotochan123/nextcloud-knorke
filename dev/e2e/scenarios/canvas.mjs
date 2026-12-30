@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 /*
- * E10 CSS-transform gesture path (wheel), E11 view-only mode on a touch
- * device with a one-finger pan over CDP (SPEC-M0 §8.2).
+ * E10 CSS-transform gesture path (wheel), E11 view-only mode on a touch phone
+ * (390 × 844; since factory job 653 a tablet edits) with a one-finger pan over
+ * CDP (SPEC-M0 §8.2).
  */
-import { K, itemMap, centerOf, dragItem, openBoard, until, sleep } from '../lib/harness.mjs'
+import { K, PHONE, itemMap, centerOf, dragItem, openBoard, until, sleep } from '../lib/harness.mjs'
 
 export const E10 = {
 	id: 'E10',
+	needs: ['E03'], // its notes
 	title: 'Gestenpfad: Strg+Wheel −60 ×5 → CSS-Transform während, Faktor exp(0,45), Anker fest',
 	async run(t, world) {
 		const s = await world.shared(t)
@@ -21,22 +23,27 @@ export const E10 = {
 		const cam0 = await K.camera(alice.page)
 		await alice.page.mouse.move(c.x, c.y)
 		await alice.page.keyboard.down('Control')
-		let during = null
-		let camDuring = null
+		// the page itself looks at every frame: on a busy host the pause between two wheel steps can end the gesture
+		await alice.page.evaluate(() => {
+			window.__e10 = { on: true, css: null, camera: null }
+			const look = () => {
+				const css = window.__knorke.scene()?.cssTransform ?? null
+				if (css !== null && window.__e10.css === null) Object.assign(window.__e10, { css, camera: window.__knorke.camera() })
+				if (window.__e10.on) requestAnimationFrame(look)
+			}
+			requestAnimationFrame(look)
+		})
 		for (let i = 0; i < 5; i++) {
 			await alice.page.mouse.wheel(0, -60)
-			if (i === 2) {
-				during = (await K.scene(alice.page))?.cssTransform ?? null
-				camDuring = await K.camera(alice.page)
-			}
 			await sleep(16)
 		}
 		await alice.page.keyboard.up('Control')
 		await sleep(300)
+		const { css: during, camera: camDuring } = await alice.page.evaluate(() => { window.__e10.on = false; return window.__e10 })
 		const st = await K.scene(alice.page)
 		const cam1 = await K.camera(alice.page)
 		const want = Math.exp(5 * 60 * 0.0015)
-		t.check(during !== null && during !== undefined && during !== '', 'während der Geste: scene().cssTransform gesetzt', during)
+		t.check(during !== null && during !== '', 'während der Geste: scene().cssTransform gesetzt', during)
 		t.check(JSON.stringify(camDuring) === JSON.stringify(cam0), 'während der Geste: camera() (bestätigt) unverändert', { cam0, camDuring })
 		t.check(st && st.cssTransform === null, '≥ 250 ms danach: cssTransform null', st?.cssTransform)
 		const k = cam1.scale / cam0.scale
@@ -57,10 +64,11 @@ export const E10 = {
 
 export const E11 = {
 	id: 'E11',
-	title: 'Ansehen-Modus (Touch, 820×1180): keine Werkzeuge, Banner, Touch-Schwenk per CSS-Pfad',
+	needs: ['E03'], // its notes
+	title: 'Ansehen-Modus (Touch-Handy, 390×844; Tablets bearbeiten seit Job 653): keine Werkzeuge, Banner, Touch-Schwenk per CSS-Pfad',
 	async run(t, world) {
 		const s = await world.shared(t)
-		const tab = await world.actor('bob-tablet', { user: 'bob', touch: true })
+		const tab = await world.actor('bob-phone', { user: 'bob', touch: true, viewport: PHONE })
 		try {
 			await openBoard(tab, s.board)
 			const page = tab.page
@@ -121,7 +129,7 @@ export const E11 = {
 				return it && want2 && it.x === want2.x && it.y === want2.y
 			}, { timeout: 6000 })
 			t.check(want2 && before2 && want2.x !== before2.x, 'alice hat die Notiz verschoben', { before2, want2 })
-			t.check(seen, 'alices Verschiebung kommt auf dem Tablet an')
+			t.check(seen, 'alices Verschiebung kommt auf dem Handy an')
 		} finally {
 			await world.drop(tab)
 		}

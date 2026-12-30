@@ -43,7 +43,9 @@ use Psr\Log\LoggerInterface;
  *    besides the above TemplateStore::onUserDeleted and
  *    ShapeLibStore::onUserDeleted (like UserDeletedListener);
  *  - (job 249) for every orphan uid also CommentService::onUserDeleted (its
- *    @-mentions in comments become "Deleted user"; no count, like locks);
+ *    @-mentions in comments become "Deleted user"; no count, like locks) and
+ *    SyncService::forgetReactions (so do its emoji reactions) and
+ *    HistoryStore::forgetAccount (the same in the saved history states);
  *  - (job 247) an orphan folder: a shape library folder without owner file
  *    (made before job 247) whose hash matches no account Nextcloud knows
  *    (IUserManager::callForAllUsers, only while such folders exist): the
@@ -118,6 +120,7 @@ class OrphanReconciler {
         private TemplateStore $templates,
         private ShapeLibStore $shapeLibs,
         private ?CommentService $comments = null,
+        private ?HistoryStore $history = null,
     ) {
     }
 
@@ -396,6 +399,12 @@ class OrphanReconciler {
                 $this->logger->error('Knorke: reconciling a missing account failed (locks)', ['exception' => $e, 'app' => Application::APP_ID, 'uid' => $uid]);
             }
             try {
+                $this->sync->forgetReactions('u:' . $uid, (int)floor(microtime(true) * 1000));
+            } catch (\Throwable $e) {
+                $ok = false;
+                $this->logger->error('Knorke: reconciling a missing account failed (reactions)', ['exception' => $e, 'app' => Application::APP_ID, 'uid' => $uid]);
+            }
+            try {
                 $this->templates->onUserDeleted($uid);
             } catch (\Throwable $e) {
                 $ok = false;
@@ -412,6 +421,12 @@ class OrphanReconciler {
             } catch (\Throwable $e) {
                 $ok = false;
                 $this->logger->error('Knorke: reconciling a missing account failed (comment mentions)', ['exception' => $e, 'app' => Application::APP_ID, 'uid' => $uid]);
+            }
+            try {
+                $this->history?->forgetAccount($uid, (int)floor(microtime(true) * 1000));
+            } catch (\Throwable $e) {
+                $ok = false;
+                $this->logger->error('Knorke: reconciling a missing account failed (board history)', ['exception' => $e, 'app' => Application::APP_ID, 'uid' => $uid]);
             }
             if (!$ok || $this->leftOver([$uid], []) !== 0) {
                 $failed['u:' . $uid] = true;

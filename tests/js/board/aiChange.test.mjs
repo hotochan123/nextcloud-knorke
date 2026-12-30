@@ -492,7 +492,7 @@ test('AK8 the preview: statuses and counts, markup stays text', () => {
 	assert.doesNotMatch(vue, /v-html|innerHTML/)
 	assert.match(vue, /@keydown\.esc\.stop\.prevent="\$emit\('close'\)"/)
 	assert.match(vue, /:data-knorke-ai-status="b\.status"/)
-	assert.match(vue, /\{\{ b\.label \}\}<\/text>/)
+	assert.match(vue, /\{\{ ln\.text \}\}<\/tspan><\/text>/)
 	assert.match(vue, /class="knorke-aidialog__paper"[\s\S]*?fill="#f5f5f5"/, 'a light paper in both themes')
 	assert.match(vue, /<span v-if="i > 0">, <\/span><s>\{\{ r \}\}<\/s>/, 'removed nodes apart')
 })

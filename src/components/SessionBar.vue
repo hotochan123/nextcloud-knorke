@@ -12,7 +12,7 @@
 		data-knorke-chrome>
 		<div v-if="privateWriting" class="knorke-sessionbar__seg" data-knorke-session="private">
 			<NcIconSvgWrapper class="knorke-sessionbar__icon" :path="icons.eyeOff" :size="20" aria-hidden="true" />
-			<span class="knorke-votebar__text">
+			<span class="knorke-votebar__text" :title="privateWriting.frameTitle || null">
 				<b class="knorke-sessionbar__word">{{ t('knorke', 'Private writing') }}</b>
 				<span v-if="privateWriting.frameTitle" class="knorke-sessionbar__muted"> · {{ privateWriting.frameTitle }}</span>
 			</span>
@@ -171,13 +171,17 @@
 				<span class="knorke-sessionbar__line1">
 					<template v-if="hasVote && votes.open">{{ votes.canVote ? leftText : t('knorke', 'Voting') }}</template>
 					<NcButton v-else-if="hasVote"
-						variant="tertiary"
+						variant="secondary"
 						class="knorke-votebar__results"
 						data-knorke-bar="list"
 						data-knorke-action="vote-panel"
 						:aria-expanded="panelOpen ? 'true' : 'false'"
+						:aria-label="resultsText"
 						@click="$emit('panel')">
-						{{ resultsText }}
+						<span class="knorke-votebar__two">
+							<b>{{ t('knorke', 'Results') }}</b>
+							<span class="knorke-votebar__ended">{{ endedText }}</span>
+						</span>
 					</NcButton>
 					<TimerChip v-else-if="hasTimer"
 						:timer="timer"
@@ -361,7 +365,7 @@
  * Narrow (≤ 600 px): the full width at the viewport's bottom, two lines on
  * the left; lines, notices, Edit/Vote and "List" form one block that carries
  * the vote's hooks while a vote is there. Line 1: "{left} of {per} votes left" (else "Voting"), the
- * results button, the timer or "You're presenting"; line 2: the rest joined
+ * results button ("Results" over "Voting ended · {n} voted"), the timer or "You're presenting"; line 2: the rest joined
  * with " · " (the vote's time, the timer, "{n} voted", "You're presenting").
  * (Round 5) In the two lines the timer is text, not a button, also for
  * moderators (a 18 px line is no touch target): they open the timer dialog
@@ -421,6 +425,8 @@ const leftText = computed(() => n('knorke', '{left} of %n vote left', '{left} of
 /** moderators only (§7.2): the number of voters of an open session */
 const votedText = computed(() => (props.votes?.open && props.votes.mod && props.votes.voters !== null ? n('knorke', '%n voted', '%n voted', props.votes.voters) : null))
 const resultsText = computed(() => n('knorke', 'Voting ended · %n voted · Results', 'Voting ended · %n voted · Results', props.votes?.voters ?? 0))
+/** the two-line form: under "Results", the first to be cut */
+const endedText = computed(() => n('knorke', 'Voting ended · %n voted', 'Voting ended · %n voted', props.votes?.voters ?? 0))
 const voteLeftHook = computed(() => (hasVote.value && props.votes.open && props.votes.left !== null ? props.votes.left : null))
 /** job 175: the notice of a session with accountsOnly (the longer sentence for a guest kept from voting) */
 const accountsText = computed(() => (props.votes?.voteBlocked ? t('knorke', 'Only signed-in accounts can vote.') : t('knorke', 'Accounts only')))

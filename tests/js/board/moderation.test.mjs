@@ -633,6 +633,25 @@ test('sync answers of [B] (§4.5): only vote ops → acks.rev null; every vote o
 	h.s.destroy()
 })
 
+test('a vote in a frame reaches the notes of the frames inside it: the "+", the list, the counter of the dialog and the vote itself', async () => {
+	const [G, H, D] = [ID(41), ID(42), ID(43)]
+	const h = await open({
+		me: BOB,
+		meta: { vote: voteMeta({ cfg: { per: 3, perItem: 1, scope: F, types: ['sticky'] } }) },
+		votes: { sid: 12, mine: {}, left: 3 },
+		items: [
+			frame(F, { x: 0, y: 0, w: 800, h: 600 }), frame(G, { parent: F, x: 10, y: 10, w: 400, h: 400 }), frame(H, { x: 2000, y: 0, w: 400, h: 400 }),
+			sticky(A, { parent: F, x: 500, y: 10, data: { text: 'Outer' } }), sticky(B, { parent: G, x: 10, y: 300, data: { text: 'Inner' } }),
+			sticky(D, { parent: H, x: 10, y: 10, data: { text: 'Elsewhere' } }),
+		],
+	})
+	assert.deepEqual(h.s.votableItems().map((x) => x.text), ['Outer', 'Inner'])
+	assert.equal(h.s.votableCount({ types: ['sticky'], scope: F }), 2)
+	assert.equal(h.s.votableCount({ types: ['sticky'], scope: G }), 1)
+	const scene = h.s.sceneVoteState()
+	assert.deepEqual([A, B, D].map((id) => scene.votable(id)), [true, true, false])
+})
+
 test('R17 K4: with a session and the panel open, server changes (sticky added, removed, text edited, re-parented, frame renamed) refresh votableItems() and fire one ui.onVotes per tick; K2: a row on an item moved out of the scope still counts in mine/left but leaves the list', async () => {
 	const D = ID(4)
 	let next = null

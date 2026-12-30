@@ -216,6 +216,21 @@ export function coarseOrder(model) {
 }
 
 /**
+ * @return {object} (job 658) an empty layer of a coarse plan
+ */
+function layerOf() {
+	return { frames: [], groups: new Map(), shapes: new Map(), colors: [], lines: new Map(), caps: [], images: [] }
+}
+
+/**
+ * @param {object} l a layer of a coarse plan
+ * @return {boolean} (job 658) it holds content already: a frame after it needs a layer of its own
+ */
+function busy(l) {
+	return l.groups.size + l.shapes.size + l.lines.size + l.caps.length + l.images.length > 0
+}
+
+/**
  * What LOD 2 paints for the culled ids, in compareOrder.
  *
  * @param {object} model SceneModel
@@ -230,8 +245,9 @@ export function coarseOrder(model) {
  * @return {{frames:Array<{id:string, x:number, y:number, w:number, h:number, fill:string, title:string}>,
  *           groups:Map<string, number[]>, shapes:Map<string, object[]>, colors:string[],
  *           lines:Map<string, {color:string, px:number, list:object[]}>, caps:object[], painted:string[],
- *           images:Array<{x:number, y:number, w:number, h:number, r:number, src:(string|null)}>}|null}
- *   frames in order; content boxes per color (flat x, y, w, h); (job 202) the filled outlines per color
+ *           images:Array<{x:number, y:number, w:number, h:number, r:number, src:(string|null)}>, more:object[]}|null}
+ *   the first layer (job 658: a frame that comes after content opens the next layer, in more, each with
+ *   these fields but painted and more): frames in order; content boxes per color (flat x, y, w, h); (job 202) the filled outlines per color
  *   ({kind, x, y, w, h, r}); the fill colors in the order of their first box or outline; the lines per
  *   color and width in screen px (a shape outline, a connector's ConnGeom or a mind map's branches
  *   {branches, dx, dy}); the caps; the painted ids in paint order; (job 203) the own shapes in order;
@@ -247,7 +263,9 @@ export function planCoarse(model, hits, skip, order, fade = null, scale = 0, vie
 		ranks[k++] = r
 	}
 	const sorted = ranks.subarray(0, k).sort()
-	const plan = { frames: [], groups: new Map(), shapes: new Map(), colors: [], lines: new Map(), caps: [], painted: [], images: [] }
+	// (job 658) a frame painted after content opens a new layer: a frame with its content lies above older ones
+	const out = { ...layerOf(), painted: [], more: [] }
+	let plan = out
 	const s = Number.isFinite(scale) && scale > 0 ? scale : 0
 	// (job 568) the plans and chronologies by id: their views (null: none)
 	const held = new Map()
@@ -266,25 +284,29 @@ export function planCoarse(model, hits, skip, order, fade = null, scale = 0, vie
 		if (h?.kind === 'plan' && isTlShape(it)) {
 			const a = model.abs(id)
 			if (!a) continue
-			plan.painted.push(id)
+			out.painted.push(id)
 			boxesOf(plan, h.views.items.get(id)?.strong ?? rowStrong(h, a)).push(a.x, a.y, Math.max(a.w, 1 / s), Math.max(a.h, 1 / s))
 			continue
 		}
 		const look = coarseLook(it)
 		if (look.cls === 'skip') continue
 		if (look.cls === 'line') {
-			if (planLine(plan, look, model.geometryOf(id), s)) plan.painted.push(id)
+			if (planLine(plan, look, model.geometryOf(id), s)) out.painted.push(id)
 			continue
 		}
 		const a = model.abs(id)
 		if (!a) continue
-		plan.painted.push(id)
+		out.painted.push(id)
 		if (look.cls === 'ink') {
 			// job 273: the stroke's line, its points relative to its box
 			lineOf(plan, look.color, look.sw * s).push({ ink: pointsOf(it.data?.points), dx: a.x, dy: a.y })
 			continue
 		}
 		if (look.cls === 'frame') {
+			if (busy(plan)) {
+				plan = layerOf()
+				out.more.push(plan)
+			}
 			const f = { id, x: a.x, y: a.y, w: a.w, h: a.h, fill: look.color, stroke: look.stroke, title: look.title }
 			const fh = holder(id)
 			if (fh?.kind === 'chrono') f.chrono = chronoPart(model, id, fh.views, a, s, skip)
@@ -313,7 +335,7 @@ export function planCoarse(model, hits, skip, order, fade = null, scale = 0, vie
 			box.push(a.x, a.y, a.w, a.h)
 		}
 	}
-	return plan
+	return out
 }
 
 /**
@@ -347,8 +369,8 @@ function rowStrong(h, a) {
 }
 
 /**
- * (Job 568) What LOD 2 paints of a chronology (absolute world units): its line, the periods on it as bands, the
- * brackets as strokes, the density strip.
+ * (Job 568) What LOD 2 paints of a chronology (absolute world units): its line, the brackets of its periods as
+ * strokes, the density strip.
  *
  * @param {object} model SceneModel
  * @param {string} id the chronology
@@ -356,7 +378,7 @@ function rowStrong(h, a) {
  * @param {{x:number, y:number, w:number, h:number}} a its box
  * @param {number} s the camera scale (> 0)
  * @param {(id:string) => boolean} skip ids left out
- * @return {{line:{x:number, y:number, w:number, h:number}, bands:object[], brackets:object[], strip:object[]}}
+ * @return {{line:{x:number, y:number, w:number, h:number}, brackets:object[], strip:object[]}}
  */
 function chronoPart(model, id, views, a, s, skip) {
 	const v = views.items.get(id)
@@ -364,18 +386,15 @@ function chronoPart(model, id, views, a, s, skip) {
 	const k = 1 / s
 	const ly = a.y + v.lineY
 	const lw = lineAt(s, CH_LINE_W, 'over')
-	const hb = halfBand(s, 'over')
+	const hb = halfBand(s)
 	const x0 = a.x + padOf(ch)
 	const line = { x: x0, y: ly - lw / 2, w: Math.max(0, a.x + lineEnd(ch, a.w) - x0), h: lw }
-	const bands = []
 	const brackets = []
 	for (const cid of model.childrenOf(id) ?? []) {
 		const pv = views.items.get(cid)
 		if (pv?.kind !== 'chPeriod' || skip(cid)) continue
-		const b = model.abs(cid)
-		if (!b) continue
-		if (pv.bracket) brackets.push({ x: b.x, y: b.y, w: b.w, h: k, color: pv.strong })
-		else bands.push({ x: b.x, y: ly - hb, w: b.w, h: 2 * hb, color: pv.light })
+		const b = model.drawnBox(cid, s)
+		brackets.push({ x: b.x, y: b.y + b.h / 2, w: b.w, h: 2 * k, color: pv.strong })
 	}
 	const strip = []
 	const ov = typeof v.overview === 'function' ? v.overview(s) : null
@@ -388,7 +407,7 @@ function chronoPart(model, id, views, a, s, skip) {
 			yy -= k
 		}
 	}
-	return { line, bands, brackets, strip }
+	return { line, brackets, strip }
 }
 
 /**
@@ -544,7 +563,8 @@ export function fitTitle(measure, title, maxW) {
 
 /**
  * Paints a plan into a 2D context that already carries the camera transform
- * (world units): frames (fill, 1-px border, title), then the fills color by
+ * (world units), layer by layer (job 658: plan, then plan.more), each:
+ * frames (fill, 1-px border, title), then the fills color by
  * color (boxes, then (job 202) every outline with its own path), then the
  * lines per color and width (one stroke() each), then the caps. With
  * `rects`, every painted title leaves its rectangle there (R14-13), in paint
@@ -561,6 +581,20 @@ export function fitTitle(measure, title, maxW) {
  *   painted title rectangles (appended)
  */
 export function paintCoarse(ctx, plan, scale, titles = new Map(), rects = null) {
+	// (job 658) layer by layer: a frame with its content above the older ones
+	for (const l of [plan, ...plan.more ?? []]) paintLayer(ctx, l, scale, titles, rects)
+}
+
+/**
+ * (Job 658) Paints one layer of a coarse plan (see paintCoarse).
+ *
+ * @param {object} ctx 2D context
+ * @param {object} plan the layer
+ * @param {number} scale camera scale
+ * @param {Map<string, {text:string, px:number}>} titles remembered title fits
+ * @param {object[]|null} rects receives the painted title rectangles
+ */
+function paintLayer(ctx, plan, scale, titles, rects) {
 	const px = 1 / scale
 	let font = false
 	for (const f of plan.frames) {
@@ -650,7 +684,7 @@ function paintParts(ctx, f) {
 	const rects = []
 	if (f.rows) rects.push(...f.rows)
 	if (f.chrono) {
-		rects.push({ ...f.chrono.line, color: CH_LINE }, ...f.chrono.bands, ...f.chrono.brackets, ...f.chrono.strip)
+		rects.push({ ...f.chrono.line, color: CH_LINE }, ...f.chrono.brackets, ...f.chrono.strip)
 	}
 	for (const r of rects) {
 		ctx.fillStyle = r.color

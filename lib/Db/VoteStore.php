@@ -194,6 +194,21 @@ class VoteStore {
     }
 
     /**
+     * The parent of every live frame of the board, id => parent id or null
+     * (a vote in a frame covers the frames inside it).
+     *
+     * @return array<string, ?string>
+     */
+    public function liveFrameParents(int $board): array {
+        $out = [];
+        foreach ($this->select("SELECT id, parent_id FROM *PREFIX*knorke_items WHERE board_id = ? AND type = 'frame' AND deleted = 0 ORDER BY id", [$board], [self::INT]) as $r) {
+            $pid = (string)($r['parent_id'] ?? '');
+            $out[(string)$r['id']] = $pid === '' ? null : $pid;
+        }
+        return $out;
+    }
+
+    /**
      * Writes the differences of one voter: item id → n (0 = delete the row,
      * ≥ 1 = insert or update). $existing are the voter's rows before (rows()),
      * so every statement hits a known state: DELETE, UPDATE or INSERT.

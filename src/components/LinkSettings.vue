@@ -12,13 +12,23 @@
 				:model-value="draft.password"
 				:visible="shown"
 				:label="link && link.password ? t('knorke', 'New password') : t('knorke', 'Password')"
-				:helper-text="link && link.password ? t('knorke', 'A password is set. Enter a new one to change it.') : ''"
+				:helper-text="draft.password !== '' ? t('knorke', 'Copy the password now. After saving, it cannot be shown again.') : link && link.password ? t('knorke', 'A password is set. Enter a new one to change it.') : ''"
 				:error="!!passwordError"
 				:disabled="busy"
 				autocomplete="new-password"
 				data-knorke-field="link-password"
 				@update:visible="(v) => { shown = v }"
 				@update:model-value="(v) => update({ password: typeof v === 'string' ? v : '' })" />
+			<NcButton variant="tertiary"
+				:disabled="busy || draft.password === ''"
+				:aria-label="copied ? t('knorke', 'Copied') : t('knorke', 'Copy password')"
+				data-knorke-action="link-password-copy"
+				@click="copy">
+				<template #icon>
+					<NcIconSvgWrapper :path="icons.copy" />
+				</template>
+				{{ copied ? t('knorke', 'Copied') : t('knorke', 'Copy') }}
+			</NcButton>
 			<NcButton variant="tertiary"
 				:disabled="busy"
 				data-knorke-action="link-password-generate"
@@ -79,7 +89,10 @@
  *   an NcTextField with show/hide, §6.13). "Generate password" fills it
  *   locally and shows it (components/share.js generatePassword: 16
  *   characters from crypto.getRandomValues, no password_policy OCS call).
- *   "Remove password" (only when not enforced) loosens the link.
+ *   "Remove password" (only when not enforced) loosens the link. While the
+ *   field holds a password, a line says that it cannot be shown again after
+ *   saving, and "Copy" ([data-knorke-action=link-password-copy]) takes it
+ *   (job 774).
  * - Expiry: NcDateTimePickerNative type=date [data-knorke-field=link-expiry],
  *   sent as the calendar day "YYYY-MM-DD"; a day after today + expireMaxDays
  *   (or in the past) shows the text of expiry_too_far (expiry_past) at the
@@ -96,6 +109,8 @@ import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNa
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { t } from '../util/l10n.js'
+import { showInfo } from '../util/toast.js'
+import { copyText } from './copyText.js'
 import { icons } from './icons.js'
 import PasswordInput from './PasswordInput.vue'
 import { addDays, dateOfDay, dayOf, expiryProblem, generatePassword, saveDisabled, textOf } from './share.js'
@@ -120,6 +135,8 @@ const emit = defineEmits(['update:draft', 'save', 'remove-password'])
 
 /** the password is shown as text (after "Generate password" at once) */
 const shown = ref(false)
+/** (job 774) the password was just copied */
+const copied = ref(false)
 const disabled = computed(() => saveDisabled(props.link, props.draft, props.policy))
 const maxDate = computed(() => (props.policy.expireMaxDays !== null ? dateOfDay(addDays(props.today, props.policy.expireMaxDays)) : null))
 const passwordError = computed(() => (props.error && props.error.field === 'password' ? props.error : null))
@@ -139,6 +156,17 @@ const expiryError = computed(() => {
 /** @param {object} patch fields of the draft */
 function update(patch) {
 	emit('update:draft', { ...props.draft, ...patch })
+}
+
+/** (job 774) "Copy" of the typed or generated password */
+async function copy() {
+	if (await copyText(props.draft.password)) {
+		copied.value = true
+		setTimeout(() => { copied.value = false }, 2000)
+		return
+	}
+	shown.value = true
+	showInfo(t('knorke', 'Could not copy. Select the text and copy it.'))
 }
 
 function generate() {

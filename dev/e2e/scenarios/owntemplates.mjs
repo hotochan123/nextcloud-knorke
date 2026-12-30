@@ -16,7 +16,7 @@
  *       focused) and through the context menu of N (save-template right
  *       after export-csv) the note as B (Enter sends); the server keeps both
  *       pending, A with its note;
- *   (b) bob's "Insert template…": the 4 built-in tiles, then A and B as
+ *   (b) bob's "Insert template …": the 4 built-in tiles, then A and B as
  *       cards with "Waiting for approval", no buttons, a click inserts
  *       nothing; route 30 on A is 404; the withdraw button of B asks first
  *       ([data-knorke-dialog=template-withdraw], the insert dialog gone),
@@ -29,7 +29,7 @@
  *   (d) alice's dialog shows A after the 4 tiles; a click picks it (job
  *       237: marked, no item yet), "Insert" inserts its 3 items selected,
  *       the canvas focused; Ctrl+Z takes them away;
- *   (e) the admin's "⋯" says "Save as template…" (template-save, no note
+ *   (e) the admin's "⋯" says "Save as template …" (template-save, no note
  *       field) and saves the admin board as C at once (the info
  *       template-saved); alice sees C right away; in the settings the admin
  *       renames A to A2 (Enter) and deletes C after the question; alice
@@ -213,8 +213,8 @@ export const E72 = {
 			await pb.mouse.click(pN.x, pN.y, { button: 'right' })
 			t.must(await until(() => visible(pb, MENU), { timeout: 3000 }), '[C] (a) das Kontextmenü öffnet sich auf N')
 			const entries = await pb.locator(`${MENU} [data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-			t.check(entries[entries.indexOf('export-csv') + 1] === 'save-template', '[C] (a) save-template direkt nach export-csv', entries)
-			t.check(((await textOf(pb, `${MENU} [data-knorke-menu-item=save-template]`)) ?? '').includes('Suggest as template…'), '[C] (a) der Eintrag heißt „Suggest as template…“')
+			t.check(entries[entries.indexOf('export') + 1] === 'save-template', '[C] (a) save-template direkt nach „Export ▸“ (Job 639)', entries)
+			t.check(((await textOf(pb, `${MENU} [data-knorke-menu-item=save-template]`)) ?? '').includes('Suggest as template …'), '[C] (a) der Eintrag heißt „Suggest as template …“')
 			await pb.locator(`${MENU} [data-knorke-menu-item=save-template]`).first().click()
 			t.must(await until(() => visible(pb, SUGGEST), { timeout: 5000 }), '[C] (a) save-template im Kontextmenü öffnet den Dialog')
 			const nameB = pb.locator(`${SUGGEST} [data-knorke-template-name]`).first()

@@ -411,3 +411,30 @@ describe('handles at LOD 2', () => {
 		assert.ok(rcalls.length > 0)
 	})
 })
+
+describe('(job 658) LOD 2: a newer frame lies above an older one with its content, for the title hits too', () => {
+	const NA = '01JA00000000000000000000NA'
+	test('B\'s title over a note of A selects B; A\'s title under the inside of B selects nothing', () => {
+		h = setupScene([
+			frameItem(F2, { x: 100, y: 100, w: 600, h: 400, z: 'a0', data: { title: 'Alt' } }),
+			note(NA, { x: 300, y: 50, w: 200, h: 200, z: 'z9', parent: F2 }),
+			frameItem(F, { x: 250, y: 200, w: 600, h: 400, z: 'a1', data: { title: 'Neu' } }),
+		])
+		setStubLod(2)
+		const rects = paintStubCoarse(h.model, 1)
+		assert.deepEqual(rects.map((r) => r.id), [F2, F], 'A\'s title painted first')
+		// (310, 190): on NA and on B's title, which is painted above NA
+		click(310, 190)
+		assert.deepEqual(h.scene.getSelection(), [F])
+		h.scene.setSelection([])
+		h = setupScene([
+			frameItem(F2, { x: 100, y: 100, w: 600, h: 400, z: 'a0', data: { title: 'Alt' } }),
+			frameItem(F, { x: 50, y: 30, w: 300, h: 300, z: 'a1', data: { title: 'Neu' } }),
+		])
+		setStubLod(2)
+		paintStubCoarse(h.model, 1)
+		// (110, 90): A's title, covered by the inside of B
+		click(110, 90)
+		assert.deepEqual(h.scene.getSelection(), [])
+	})
+})

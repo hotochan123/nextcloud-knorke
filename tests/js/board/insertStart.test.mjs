@@ -170,7 +170,8 @@ test('job 532 AK3: each gallery entry inserts in the middle of the view (640, 40
 		assert.equal(put.id, id, key)
 		assert.ok(ok(put), key + ' ' + JSON.stringify(put.p.data).slice(0, 80))
 		assert.equal(put.p.x + put.p.w / 2, 640, key + ' centred x')
-		assert.equal(put.p.y + put.p.h / 2, 400, key + ' centred y')
+		// (job 646) a frame's box and its tab together in the middle
+		assert.equal(put.p.y + put.p.h / 2, put.t === 'frame' ? 400 + 20 : 400, key + ' centred y')
 		assert.equal(h.s.undoStack.done.length, 1, key)
 		assert.deepEqual(h.s.selection, [id], key)
 		assert.equal(h.scene.getTool(), 'select', key)

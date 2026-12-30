@@ -90,6 +90,11 @@
  * keeps its name, rule and key (Enter) and reads "Rename" when the
  * selection is exactly one frame.
  *
+ * Job 644 (pencil for periods and events): the bar's "Rename" also for the
+ * one unlocked event or period of an unlocked chronology (selection v2
+ * chItem), right before "Date" (ch-dates); renameLabel: "Edit text" for an
+ * event, "Rename" for a period and a frame.
+ *
  * Job 144 (filter the selection): selection v2 kinds ([{kind, count}],
  * model/groups.js filterKinds; [] or missing: not filterable). filterLabel
  * gives the texts "Only notes ({count})" …; the menu on items lists
@@ -169,12 +174,12 @@
  * between export-pdf and export-csv, under the same conditions.
  *
  * Job 180 (templates): the menu of the empty canvas lists insert-template
- * ("Insert template…", no shortcut) right after note-here, also on an empty
+ * ("Insert template …", no shortcut) right after note-here, also on an empty
  * board; the menu on items never does.
  *
  * Job 182 (template suggestions): the menu on items lists save-template (no
  * shortcut) right after export-csv while env.templateRight is 'suggest'
- * ("Suggest as template…") or 'save' (admins: "Save as template…"), never
+ * ("Suggest as template …") or 'save' (admins: "Save as template …"), never
  * on the guest page; the empty canvas does not (the top bar's "⋯" takes the
  * whole board).
  *
@@ -186,6 +191,17 @@
  * mode edit, while this person may edit) shows "Tags" in the bar
  * ([data-knorke-action=tags]) and the menu entry tags ("Tags", after
  * react, no shortcut) while it is > 0; both open the tag panel.
+ *
+ * Job 639 (export submenu): the menu on items, a chronology's and a plan's
+ * and the menu of views (tl-read, ch-read) no longer list the exports
+ * themselves but one entry export ("Export", no shortcut) where they stood,
+ * save-template right after it; ContextMenu.vue opens the exports
+ * (menuExports) in the same list behind export-back. The labels are those
+ * of "Export ▸" of the menu "More" (boardMenu.js): "As image (PNG)", "As
+ * SVG", "As PDF …", "As BPMN", "As CSV" (ch-csv and tl-csv too, which left
+ * the entries of the point). One export alone stands in the menu itself
+ * (exportRoot, "Export as …"). The context bar's "Export" of a plan or
+ * chronology (tl-export, ch-export) lists the same exports.
  */
 import { ENUMS, fieldDefault, fieldRule, fieldValue, textPathOf, typeInfo } from '../model/registry.js'
 import {
@@ -452,13 +468,16 @@ const FIELD_KEYS = Object.freeze(Object.fromEntries(Object.entries(SELECTION_FIE
  *   distribute: "Distribute" in the align panel (M2, never without itemAlign);
  *   sortColors: "Sort by color" in the align panel (job 139, sortable ≥ 2);
  *   sortFrame: "Sort notes by color" in the bar (job 139, frameSortable ≥ 2);
- *   rename: "Rename" in the bar (job 143, exactly one unlocked frame);
+ *   rename: "Rename" in the bar (job 143, exactly one unlocked frame; job 644: or the one unlocked event or period
+ *   of an unlocked chronology, "Edit text" for an event: renameLabel);
  *   header (job 173): only tables selected, {palette} of style.headerFill (the switch "Header row" is style.header);
  *   mmNode (job 195): {colors, shapes} of the focused node of the one unlocked mind map; mmLayout (job 198): {layouts}
  *   of its section "Layout"; align and valign (job 211): none when only labelled shapes are selected
  *   (sel.labelled: symbols, BPMN events and gateways; job 235: own shapes)
  *   stroke (job 260): the border palette with "Default" instead of Black only when sel.redesigned (basic and
  *   flowchart shapes only);
+ *   chCat (job 638): {ids, cat, cats} the category of the one unlocked event of a chronology, or of two or more
+ *   unlocked events of the same chronology (sel.chEvents); cat '' none, null when they differ
  */
 export function contextSections(sel) {
 	const fields = new Set(sel?.fields ?? [])
@@ -502,7 +521,8 @@ export function contextSections(sel) {
 		check: sel?.check === true,
 		// job 361: "Process text"
 		ptext: sel?.ptext === true,
-		rename: oneFrame(sel) && unlockedOf(sel) === 1,
+		// job 644: and the one unlocked event or period of an unlocked chronology
+		rename: (oneFrame(sel) && unlockedOf(sel) === 1) || oneChName(sel),
 		header: [...types].length > 0 && [...types].every((t) => t === 'table') && has('style.header') ? { palette: [...HEADER_FILLS] } : null,
 		// job 195: the focused node of the one unlocked mind map, and its layout
 		mmNode: sel?.mindmap && sel.mindmap.locked !== true && sel.mindmap.node
@@ -519,6 +539,8 @@ export function contextSections(sel) {
 		chEvent: sel?.chItem && sel.chItem.locked !== true && sel.chItem.kind === 'chEvent'
 			? { kinds: [...CH_EV_KINDS], icons: [...CH_ICONS], cats: Array.isArray(sel.chItem.cats) ? sel.chItem.cats : [], files: sel.chItem.files === true }
 			: null,
+		// job 638: the category of the one unlocked event, or of several unlocked events of one chronology
+		chCat: chCatOf(sel),
 		// job 524: the one unlocked milestone of a project plan (its line across all rows)
 		tlMs: sel?.tlMs && sel.tlMs.locked !== true ? { allRows: sel.tlMs.allRows === true } : null,
 		// job 526: the one unlocked bar of a project plan (its start, end, duration and progress)
@@ -619,9 +641,13 @@ export const MENU_ITEMS = Object.freeze([
 	'ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical', 'ch-csv', 'ch-flip',
 	// job 542: on the one selected bar of a plan
 	'detach',
+	// job 636: the hint of the whole text of an item that shows it cut
+	'whole-text',
 	'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group',
 	'ungroup', 'frame-around', 'lock', 'unlock',
 	'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'save-template', 'comment',
+	// job 639: the submenu "Export ▸" of the menu and its back entry (ContextMenu.vue shows them, never the session)
+	'export', 'export-back',
 	'only-sticky', 'only-shape', 'only-text', 'only-connector', 'only-frame', 'only-group',
 	'paste-here', 'note-here', 'pad-here', 'insert-template', 'select-all', 'fit', 'grid', 'grid-snap', 'wheel', 'cursors', 'unlock-all',
 ])
@@ -660,6 +686,25 @@ export function menuShortcut(name, apple) {
 }
 
 /**
+ * (Job 638) The bar's button "Category": the one unlocked event of a chronology, or two or more unlocked events of
+ * the same chronology (sel.chEvents, sessionChrono.js chronoEventsInfo).
+ *
+ * @param {object|null} sel selection v2
+ * @return {{ids: string[], cat: (string|null), cats: object[]}|null} cat '' none, null when they differ
+ */
+function chCatOf(sel) {
+	const one = sel?.chItem
+	if (one && one.locked !== true && one.kind === 'chEvent') {
+		return { ids: [one.id], cat: one.cat ?? '', cats: Array.isArray(one.cats) ? one.cats : [] }
+	}
+	const many = sel?.chEvents
+	if (many && many.locked !== true && Array.isArray(many.ids) && many.ids.length >= 2) {
+		return { ids: [...many.ids], cat: many.cat ?? null, cats: Array.isArray(many.cats) ? many.cats : [] }
+	}
+	return null
+}
+
+/**
  * @param {object|null} sel selection v2
  * @return {boolean} the selection is exactly one frame (job 143: "Rename")
  */
@@ -669,13 +714,35 @@ function oneFrame(sel) {
 }
 
 /**
+ * (Job 644) The one selected event or period of a chronology, neither it nor its chronology locked (sel.chItem).
+ *
+ * @param {object|null} sel selection v2
+ * @return {boolean} the bar's pencil opens its name
+ */
+function oneChName(sel) {
+	const one = sel?.chItem
+	return (sel?.count ?? 0) === 1 && !!one && one.locked !== true && (one.kind === 'chEvent' || one.kind === 'chPeriod')
+}
+
+/**
+ * (Job 644) The text of the bar's pencil (sections.rename): "Edit text" for an event of a chronology, else (a frame,
+ * a period) "Rename".
+ *
+ * @param {object|null} sel selection v2
+ * @return {string} its label
+ */
+export function renameLabel(sel) {
+	return !oneFrame(sel) && sel?.chItem?.kind === 'chEvent' ? t('knorke', 'Edit text') : t('knorke', 'Rename')
+}
+
+/**
  * @param {string} name entry name (MENU_ITEMS)
  * @param {object|null} [sel] selection v2 (unlock reads it: unlockLabel; edit-text: "Rename" for one frame;
  *   only-<kind>: the count of kinds)
  * @param {{unlockByName?: string|null, unlockByGuest?: boolean, wheel?: string, templateRight?: (string|null)}} [env]
  *   the menu's state (unlock-by reads the locker's name, plain text; (job 151) unlockByGuest true: that locker is a
  *   guest, the name gets "(guest)"; (job 154) wheel reads the stage 'zoom' or 'pan', anything else is Automatic;
- *   (job 182) save-template is "Save as template…" with templateRight 'save', else "Suggest as template…")
+ *   (job 182) save-template is "Save as template …" with templateRight 'save', else "Suggest as template …")
  * @return {string} its label (§6.11; the bar's texts where the bar has the action)
  */
 export function menuLabel(name, sel = null, env = {}) {
@@ -709,7 +776,7 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'tl-bar': return t('knorke', 'Add bar')
 	case 'tl-milestone': return t('knorke', 'Add milestone')
 	case 'tl-table': return t('knorke', 'Table')
-	case 'tl-csv': return t('knorke', 'Export as CSV')
+	case 'tl-csv': return t('knorke', 'As CSV')
 	case 'tl-unit-day': return t('knorke', 'Day')
 	case 'tl-unit-week': return t('knorke', 'Week')
 	case 'tl-unit-month': return t('knorke', 'Month')
@@ -719,9 +786,9 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'ch-even': return t('knorke', 'Even spacing')
 	case 'ch-lens': return t('knorke', 'Spacing with magnifier')
 	case 'ch-log': return t('knorke', 'Logarithmic spacing')
-	case 'ch-lanes': return t('knorke', 'Lanes')
+	case 'ch-lanes': return t('knorke', 'By category')
 	case 'ch-vertical': return t('knorke', 'Vertical')
-	case 'ch-csv': return t('knorke', 'Export as CSV')
+	case 'ch-csv': return t('knorke', 'As CSV')
 	case 'ch-flip': return t('knorke', 'Move card to other side')
 	case 'column-add': return t('knorke', 'Add column')
 	case 'column-rename': return t('knorke', 'Rename column')
@@ -738,10 +805,11 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'column-ungroup': return t('knorke', 'Dissolve column group')
 	case 'react': return t('knorke', 'Add reaction')
 	case 'tags': return t('knorke', 'Tags')
+	case 'whole-text': return t('knorke', 'Show whole text')
 	case 'edit-text': return oneFrame(sel) ? t('knorke', 'Rename') : t('knorke', 'Edit text')
 	case 'swap-direction': return t('knorke', 'Swap direction')
 	case 'connect': return t('knorke', 'Connect')
-	case 'arrange': return t('knorke', 'Arrange…')
+	case 'arrange': return t('knorke', 'Arrange …')
 	case 'sort-colors': return t('knorke', 'Sort by color')
 	case 'sort-frame': return t('knorke', 'Sort notes by color')
 	case 'group': return t('knorke', 'Group items')
@@ -753,12 +821,15 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'unlock-by': return t('knorke', 'Unlock all locked by {name}', { name: lockerName(env?.unlockByName, env?.unlockByGuest) })
 	case 'unlock-frame': return t('knorke', 'Unlock all in this frame')
 	case 'zoom-selection': return t('knorke', 'Zoom to selection')
-	case 'export-png': return t('knorke', 'Save as image (PNG)')
-	case 'export-svg': return t('knorke', 'Save as SVG')
-	case 'export-pdf': return t('knorke', 'Save as PDF…')
-	case 'export-bpmn': return t('knorke', 'Save as BPMN')
-	case 'export-csv': return t('knorke', 'Save as CSV')
-	case 'save-template': return env.templateRight === 'save' ? t('knorke', 'Save as template…') : t('knorke', 'Suggest as template…')
+	// job 639: the entries of the submenu "Export ▸", worded as under "Export" of the menu "More"
+	case 'export':
+	case 'export-back': return t('knorke', 'Export')
+	case 'export-png': return t('knorke', 'As image (PNG)')
+	case 'export-svg': return t('knorke', 'As SVG')
+	case 'export-pdf': return t('knorke', 'As PDF …')
+	case 'export-bpmn': return t('knorke', 'As BPMN')
+	case 'export-csv': return t('knorke', 'As CSV')
+	case 'save-template': return env.templateRight === 'save' ? t('knorke', 'Save as template …') : t('knorke', 'Suggest as template …')
 	case 'comment': return t('knorke', 'Comment')
 	case 'only-sticky':
 	case 'only-shape':
@@ -769,7 +840,7 @@ export function menuLabel(name, sel = null, env = {}) {
 	case 'paste-here': return t('knorke', 'Paste here')
 	case 'note-here': return t('knorke', 'Add note here')
 	case 'pad-here': return t('knorke', 'Add note pad here')
-	case 'insert-template': return t('knorke', 'Insert template…')
+	case 'insert-template': return t('knorke', 'Insert template …')
 	case 'select-all': return t('knorke', 'Select all')
 	case 'fit': return t('knorke', 'Show everything')
 	case 'grid': return t('knorke', 'Show grid')
@@ -820,7 +891,7 @@ export function menuName(id) {
  *   cell of the one selected table (env.table), (job 195) the node of the one
  *   selected mind map (env.mindmap), (job 199, 208, 225) the lane and column
  *   of the one selected frame with lanes (env.lanes); then (job 178, 200,
- *   205, 179) export-png, export-svg, export-pdf, export-bpmn, export-csv,
+ *   205, 179) the exports, (job 639) as one entry export (exportRoot of menuExports),
  *   always, and (job 182) save-template while env.templateRight is 'suggest'
  *   or 'save'; delete last (unlocked).
  * - On the empty canvas (id === null): (job 154) wheel while env.wheel is
@@ -857,17 +928,15 @@ export function menuGroups(selection, id, env = {}) {
 	if (id !== null && id !== undefined && env.spot === 'tl-unit') {
 		return [['tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter']]
 	}
-	if (id !== null && id !== undefined && env.spot === 'tl-export') {
-		return [['tl-csv', 'export-png', 'export-svg', 'export-pdf']]
-	}
-	// job 590: the same list of a chronology's context bar
-	if (id !== null && id !== undefined && env.spot === 'ch-export') {
-		return [['ch-csv', 'export-png', 'export-svg', 'export-pdf']]
+	// job 590: the same list of a chronology's context bar; job 639: in the order and words of "Export ▸"
+	if (id !== null && id !== undefined && (env.spot === 'tl-export' || env.spot === 'ch-export')) {
+		return [menuExports(selection, id, env)]
 	}
 	// job 588: the menu of views of a plan or chronology, for everyone who sees the board: its views, then its exports
+	// (job 639: under "Export ▸")
 	if (id !== null && id !== undefined && READ_SPOTS.includes(env.spot)) {
 		const tl = env.spot === 'tl-read'
-		return [tl ? ['tl-table'] : ['ch-lanes', 'ch-vertical'], [tl ? 'tl-csv' : 'ch-csv', 'export-png', 'export-svg', 'export-pdf']]
+		return [tl ? ['tl-table'] : ['ch-lanes', 'ch-vertical'], exportRoot(menuExports(selection, id, env))]
 	}
 	if (id !== null && id !== undefined) {
 		// job 559: the menu's own unlock-frame (env.unlockFrame, its target) stands below, not the bar's
@@ -887,8 +956,10 @@ export function menuGroups(selection, id, env = {}) {
 			groups.push(mass)
 		}
 		groups.push(pointEntries(env))
-		// job 178: always on items, locked ones too; job 200: SVG and PDF after it; job 205: BPMN; job 179: then the CSV
-		const out = ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv']
+		// job 636: the item of the menu shows a cut text: its whole text in a hint
+		if (env.wholeText === true) groups.push(['whole-text'])
+		// job 178: always on items, locked ones too; job 639: under one entry "Export ▸" (menuExports)
+		const out = exportRoot(menuExports(selection, id, env))
 		// job 182: an account suggests the selection as a template (an admin saves it)
 		if (env.templateRight === 'suggest' || env.templateRight === 'save') {
 			out.push('save-template')
@@ -917,6 +988,66 @@ export function menuGroups(selection, id, env = {}) {
 		grid.push('grid-snap')
 	}
 	return [first, grid].filter((g) => g.length > 0)
+}
+
+/**
+ * (Job 639) The exports of a menu, the entries of its submenu "Export ▸", in
+ * the order of "Export ▸" of the menu "More" (PNG, SVG, PDF, BPMN, CSV), only
+ * those the target can export: on the one selected chronology (env.chrono)
+ * and in the spots ch-read and ch-export its own CSV (ch-csv), on the one
+ * selected project plan (env.timeline) and in tl-read and tl-export the
+ * plan's (tl-csv), neither with BPMN; on other items export-bpmn only while
+ * the selection holds a BPMN shape (selection v2 bpmn), then export-csv.
+ * None on the empty canvas and in the other spots.
+ *
+ * @param {object|null} selection selection v2
+ * @param {string|null} id target of the menu
+ * @param {object} [env] as menuGroups
+ * @return {string[]} entry names (MENU_ITEMS)
+ */
+export function menuExports(selection, id, env = {}) {
+	if (id === null || id === undefined) {
+		return []
+	}
+	const base = ['export-png', 'export-svg', 'export-pdf']
+	if (env.spot === 'ch-read' || env.spot === 'ch-export') return [...base, 'ch-csv']
+	if (env.spot === 'tl-read' || env.spot === 'tl-export') return [...base, 'tl-csv']
+	if (SPOT_KINDS.includes(env.spot) || env.spot === 'tl-unit') return []
+	if (env.chrono && typeof env.chrono === 'object') return [...base, 'ch-csv']
+	if (env.timeline && typeof env.timeline === 'object') return [...base, 'tl-csv']
+	return [...base, ...(selection?.bpmn === true ? ['export-bpmn'] : []), 'export-csv']
+}
+
+/**
+ * (Job 639) What of the exports stands in the menu itself: "Export ▸"
+ * (export) for two or more, the one export itself for one (its label
+ * exportRootLabel), nothing for none.
+ *
+ * @param {string[]} exports menuExports
+ * @return {string[]} entry names
+ */
+export function exportRoot(exports) {
+	return exports.length > 1 ? ['export'] : [...exports]
+}
+
+/**
+ * (Job 639) The label of an export standing alone in the menu (exportRoot):
+ * "Export as …", the submenu's name and the entry's label together.
+ *
+ * @param {string} name an export (menuExports)
+ * @return {string} its label
+ */
+export function exportRootLabel(name) {
+	switch (name) {
+	case 'export-png': return t('knorke', 'Export as image (PNG)')
+	case 'export-svg': return t('knorke', 'Export as SVG')
+	case 'export-pdf': return t('knorke', 'Export as PDF …')
+	case 'export-bpmn': return t('knorke', 'Export as BPMN')
+	case 'export-csv':
+	case 'ch-csv':
+	case 'tl-csv': return t('knorke', 'Export as CSV')
+	default: return menuLabel(name)
+	}
 }
 
 /**
@@ -1046,7 +1177,8 @@ function pointEntries(env) {
 			out.push('tl-bar', 'tl-milestone')
 		}
 		// job 588: its table (read-only while locked), like the context bar's button
-		out.push('tl-table', 'tl-csv')
+		// job 639: its CSV stands under "Export ▸" (menuExports)
+		out.push('tl-table')
 	}
 	// job 509: a chronology: events, periods, its spacing and its CSV (also locked); an event's side
 	const ch = env.chrono
@@ -1055,7 +1187,8 @@ function pointEntries(env) {
 			out.push('ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log')
 		}
 		// job 588: its views, like the context bar's buttons
-		out.push('ch-lanes', 'ch-vertical', 'ch-csv')
+		// job 639: its CSV stands under "Export ▸" (menuExports)
+		out.push('ch-lanes', 'ch-vertical')
 	}
 	// (job 547, round 6b step 6) key events and picture cards always lie above
 	if (env.chEvent && typeof env.chEvent === 'object' && env.chEvent.locked !== true && !alwaysAbove(env.chEvent.evKind)) {
@@ -1153,7 +1286,7 @@ export const FORMAT_ITEMS = Object.freeze(['bold', 'italic', 'strike', 'list'])
  * (Job 230) The elements of the context bar in their fixed order, in groups
  * (a separator between two groups): [chip or count, "Align items", colour
  * dot] · the type's toggles (kind, label, rename, route, caps, header,
- * mm-node, mm-layout) · collaboration (react, comment, tags) · (job 267) AI
+ * mm-node, (job 774) mm-role on a card, mm-layout) · collaboration (react, comment, tags) · (job 267) AI
  * (ai-summarise, ai-cluster, job 341 ai-change), before it (job 360)
  * check-diagram (job 361: and process-text) in a group of its own · lock badge and
  * "Select n locked items" · "…" (more). The chip ('chip') from two items on
@@ -1191,11 +1324,14 @@ export function barGroups(sel) {
 	if (sec.startCap || sec.endCap) type.push('caps')
 	if (sec.header) type.push('header')
 	if (sec.mmNode) type.push('mm-node')
+	// job 774: a card's role, also from a keyboard without Shift+Enter
+	if (sec.mmNode && isBoxLayout(sel.mindmap.layout)) type.push('mm-role')
 	if (sec.mmLayout) type.push('mm-layout')
 	if (sec.timeline) type.push('timeline')
 	if (sec.chrono) type.push('chrono')
 	if (sec.chDates) type.push('ch-dates')
-	// job 530
+	// job 530; job 638: the event's category first, a button of its own
+	if (sec.chCat) type.push('ch-cat')
 	if (sec.chEvent) type.push('ch-event')
 	if (sec.chCats) type.push('ch-cats')
 	if (sec.tlMs) type.push('tl-ms')

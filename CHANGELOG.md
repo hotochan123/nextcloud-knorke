@@ -10,6 +10,84 @@ All notable changes to Knorke are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] – 2026-12-30
+
+### Added
+- Typing on a selected note, shape, text, event, period, mind map node or
+  table cell writes into it. Tool letters (S, N, C …) act when the selection
+  takes no typing, and a short notice names the tool.
+- A frame, swimlanes, project plan or chronology made with a click, and the
+  frames of an inserted template, take in the free notes, shapes and texts
+  lying completely inside them, as a drawn frame does.
+- Diagrams from "Insert" go to a free spot in the visible part of the board
+  instead of landing on notes or frames.
+- Categories of a chronology have their own button in the context bar of an
+  event. The view "Lanes" is now "By category": there you add, rename,
+  recolour, delete and sort categories and drag events between them.
+- A pencil in the context bar opens the name of an event or period, no double
+  click needed.
+- A chronology's line gets longer by dragging an event to its start, and
+  shorter with the button "shorten" at either end.
+- A text cut with "…" shows whole in a hint: with a resting mouse, a tap
+  outside edit mode, a held finger or "Show whole text" in the menu.
+- PNG, SVG and PDF exports can show cut texts whole: a short dialog offers
+  "As seen" or "Uncut".
+
+### Changed
+- Tablets with a large screen edit with the finger, no pen needed. Phones stay
+  at view and vote.
+- Overlapping frames, project plans, chronologies and swimlanes lie as wholes:
+  the upper one covers the older one together with its content, on the board
+  and in exports.
+- New frames and diagrams land wholly in view, with their title visible.
+- Chronologies: event names stay readable down to 25 % zoom, every period is a
+  bracket below the line, and an end set by hand stays until you change it.
+  Existing chronologies show the brackets too; cards below the line move down
+  to make room.
+- The title and the switch of the chronology views and of the plan table stay
+  at the top while the view scrolls.
+- The text of a picture card is edited over the whole card, without scroll
+  bars squeezed into it.
+- Deleting a chronology or project plan deletes everything in it, locked items
+  too; one undo brings it all back.
+- The board search names each hit by what it is and also finds mind map nodes
+  and the titles of note pads.
+- The right-click menu has one entry "Export ▸" for all formats.
+- Turning off a link, leaving the share dialog with unsaved people and leaving
+  the administration page with unsaved settings ask first.
+- The board history also saves the end of a session and counts comments and
+  votes as changes.
+- Opening a board takes you into a presentation only while the presenter is
+  there.
+- Colours, the shapes panel, the board title and the view switches are large
+  enough for a finger.
+
+### Fixed
+- Nothing written is lost any more when the connection or the sign-in ends:
+  after signing in again the unsent changes are sent, or shown to copy when
+  the access ended.
+- Lists, history, shares, comments and settings that could not be loaded say
+  so and offer "Try again" instead of looking empty.
+- Comments: a comment no longer covers an open panel, a thread opens at its
+  newest comment, and a comment sent twice is stored once.
+- Chronologies: titles, names and dates no longer run over each other in the
+  views, long names wrap or end in "…", and a wrong drag no longer gives an
+  event a date far before the line.
+- Project plans: dependency lines no longer run over names or dates, month
+  names no longer lie under a milestone's flag, and long names wrap in the
+  table.
+- Cut or covered controls are whole again, among them the timer dialog, the
+  buttons of a long comment and an event's sheet on the phone.
+- A finger or pen on an item beside the selected one selects that item, also
+  close to a handle of the selected one.
+- Diagrams no longer slip into a frame they land on by accident.
+- Workshops: equal votes share a place, notes in the vote list show up to three
+  lines, and votes in a frame reach the frames inside it.
+- Swimlanes made of a list keep their heading, BPMN files in other encodings
+  open, and CSV and BPMN files carry no Markdown marks.
+- Deleting an account also removes its name from reactions and saved history
+  states.
+
 ## [0.6.1] – 2026-12-11
 
 ### Fixed

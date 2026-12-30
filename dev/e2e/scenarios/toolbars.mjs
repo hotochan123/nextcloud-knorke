@@ -8,7 +8,7 @@
  *
  * E94 alice with one board of her own (a frame F), Chromium 1280 × 800,
  * mouse, mode edit:
- *   (a) the tool bar: eight buttons in this order (select, hand | sticky,
+ *   (a) the tool bar: ten buttons in this order (select, hand | sticky,
  *       shape, text, connector, frame, more); its top edge 8 px (± 1) under
  *       the left island, its left edge 8 px (± 1) from the canvas;
  *   (b) the note tool (job 239): the first click chooses it and opens
@@ -29,7 +29,7 @@
  *       data-knorke-tool-picked=table;
  *   (d) the shape tool opens the shapes panel (no "Shapes" button):
  *       "Recently used" holds 3 of the 8 shapes stored before, the foot with
- *       "Import shapes…" stays in place while the list scrolls; a second
+ *       "Import shapes …" stays in place while the list scrolls; a second
  *       click closes it and select comes back; the key S opens it with the
  *       canvas keeping the focus, so N then chooses the note tool (without
  *       its variants, job 239);
@@ -72,8 +72,8 @@ const PANEL = '[data-knorke-shapes]'
 const UNDO = '.knorke-undo'
 const ZOOM = '.knorke-zoom'
 const DIALOG = '[data-knorke-dialog="shortcuts"]'
-/** The eight buttons of the bar, in order (src/components/toolbar.js TOOL_GROUPS). */
-const ORDER = ['select', 'hand', 'sticky', 'shape', 'text', 'connector', 'frame', 'more']
+/** The ten buttons of the bar, in order (src/components/toolbar.js TOOL_GROUPS). */
+const ORDER = ['select', 'hand', 'sticky', 'shape', 'text', 'pen', 'connector', 'frame', 'more', 'insert']
 /** Eight shapes "used" before (localStorage knorke.shapes): the panel keeps the newest three. */
 const STORED = ['basic.rect', 'basic.roundRect', 'basic.ellipse', 'basic.diamond', 'basic.triangle', 'basic.arrowRight', 'flowchart.process', 'flowchart.decision']
 /** Rounding of positions (px). */
@@ -117,7 +117,7 @@ async function freePoint(page, fx, fy) {
 
 export const E94 = {
 	id: 'E94',
-	title: 'Werkzeug- und Zoomleiste (Job 229): acht Knöpfe oben links unter der linken Insel, Varianten per erstem Klick (Job 239) oder Rechtsklick, „Mehr Werkzeuge“, das Form-Werkzeug öffnet das Formen-Panel, Rückgängig-Insel unten links, Zoom-Menü mit 100 %, Auswahl, Frames und Tastenkürzel',
+	title: 'Werkzeug- und Zoomleiste (Job 229): zehn Knöpfe oben links unter der linken Insel, Varianten per erstem Klick (Job 239) oder Rechtsklick, „Mehr Werkzeuge“, das Form-Werkzeug öffnet das Formen-Panel, Rückgängig-Insel unten links, Zoom-Menü mit 100 %, Auswahl, Frames und Tastenkürzel',
 	async run(t, world) {
 		const { board, F } = await toolbarBoard(t, world)
 		const a = await world.actor('alice-leisten', { user: 'alice', viewport: VIEW })
@@ -130,9 +130,9 @@ export const E94 = {
 			// round 1 (fresh review): without history both buttons of the undo island are disabled
 			t.check(await p.locator(`${UNDO} [data-knorke-action=undo]`).first().isDisabled() && await p.locator(`${UNDO} [data-knorke-action=redo]`).first().isDisabled(), '[C] ohne Verlauf sind Rückgängig und Wiederholen ausgegraut')
 
-			t.step('(a) acht Knöpfe oben links unter der linken Insel')
+			t.step('(a) zehn Knöpfe oben links unter der linken Insel')
 			const order = await p.locator(`${BAR} [data-knorke-tool]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-tool')))
-			t.check(JSON.stringify(order) === JSON.stringify(ORDER), '[C] (a) die Knöpfe Auswählen, Schwenken | Notiz, Form, Text, Verbinder, Frame, Mehr Werkzeuge', order)
+			t.check(JSON.stringify(order) === JSON.stringify(ORDER), '[C] (a) die Knöpfe Auswählen, Schwenken | Notiz, Form, Text, Stift, Verbinder, Frame, Mehr Werkzeuge, Einfügen', order)
 			const bar = await box(p, BAR)
 			const island = await box(p, '[data-knorke-island=left]')
 			const canvas = await box(p, CANVAS)
@@ -235,7 +235,7 @@ export const E94 = {
 			const recent = await p.locator(`${PANEL} [data-knorke-shape-lib=recent] [data-knorke-shape]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-shape')))
 			t.check(JSON.stringify(recent) === JSON.stringify(STORED.slice(0, 3)), '[C] (d) „Recently used“ zeigt die drei neuesten der acht gespeicherten Formen', recent)
 			const foot0 = await box(p, `${PANEL} .knorke-shapes__foot`)
-			t.check(!!foot0 && await shown(p, `${PANEL} [data-knorke-action=shapes-import]`), '[C] (d) der Fuß zeigt „Import shapes…“', foot0)
+			t.check(!!foot0 && await shown(p, `${PANEL} [data-knorke-action=shapes-import]`), '[C] (d) der Fuß zeigt „Import shapes …“', foot0)
 			await p.locator(`${PANEL} .knorke-shapes__body`).first().evaluate((el) => { el.scrollTop = el.scrollHeight })
 			await sleep(200)
 			const scrolled = await p.locator(`${PANEL} .knorke-shapes__body`).first().evaluate((el) => el.scrollTop)
@@ -250,8 +250,11 @@ export const E94 = {
 			t.check(await canvasFocused(p), '[C] (d) die Leinwand behält den Fokus')
 			await p.keyboard.press('n')
 			t.check(await until(async () => (await toolPressed(p, 'sticky')) === 'true', { timeout: 2000 }), '[S] (d) N danach wählt das Notizwerkzeug (nichts landet in der Suche)')
-			t.check((await p.locator('[data-knorke-shapes-search]').first().inputValue().catch(() => null)) === '', '[C] (d) die Suche bleibt leer')
+			t.check(await until(async () => !(await shown(p, PANEL)), { timeout: 2000 }), '[C] (d) und schließt das Panel (Job 774)')
 			t.check(!(await shown(p, '[data-knorke-tool-variants]')), '[C] (d) die Taste N öffnet keine Varianten')
+			await p.keyboard.press('s')
+			t.must(await until(() => shown(p, PANEL), { timeout: 2000 }), '[C] (d) S öffnet es wieder')
+			t.check((await p.locator('[data-knorke-shapes-search]').first().inputValue().catch(() => null)) === '', '[C] (d) die Suche ist leer')
 			await p.locator(`${PANEL} [data-knorke-action=shapes-close]`).first().click()
 			t.check(await until(async () => !(await shown(p, PANEL)), { timeout: 2000 }), '[C] (d) × schließt das Panel')
 			await p.locator(`${BAR} [data-knorke-tool=select]`).first().click()
@@ -389,10 +392,10 @@ export const E94_PHONE = {
 			t.must(await until(() => shown(p, PANEL), { timeout: 3000 }), '[D] das Formen-Panel ist wieder offen')
 			await p.locator(CANVAS).first().focus()
 			await p.keyboard.press('n')
-			t.must(await until(async () => (await toolPressed(p, 'sticky')) === 'true', { timeout: 2000 }) && await shown(p, PANEL), '[D] N wählt die Notiz, das Panel bleibt offen')
+			t.must(await until(async () => (await toolPressed(p, 'sticky')) === 'true', { timeout: 2000 }) && await until(async () => !(await shown(p, PANEL)), { timeout: 2000 }), '[C] N wählt die Notiz und schließt das Panel (Job 774)')
 			await p.locator(`${BAR} [data-knorke-tool=sticky]`).first().click()
 			t.must(await until(() => shown(p, '[data-knorke-tool-variants=sticky]'), { timeout: 2000 }), '[D] die Varianten der Notiz sind offen')
-			t.check(await onTop('[data-knorke-tool-variants=sticky]'), '[C] die Varianten liegen über dem Formen-Panel')
+			t.check(await onTop('[data-knorke-tool-variants=sticky]'), '[C] die Varianten liegen ganz obenauf')
 			await p.keyboard.press('Escape')
 		} finally {
 			await world.drop(a)

@@ -10,7 +10,7 @@
  * Paths relative to the app root.
  */
 export const LAZY_AREAS = Object.freeze({
-	vector: Object.freeze(['src/scene/vectorContext.js', 'src/scene/exportSvg.js', 'src/scene/exportPdf.js', 'src/components/PdfExportDialog.vue']),
+	vector: Object.freeze(['src/scene/vectorContext.js', 'src/scene/layoutCheck.js', 'src/scene/exportSvg.js', 'src/scene/exportPdf.js', 'src/components/PdfExportDialog.vue', 'src/components/ExportCutDialog.vue', 'src/components/ExportTextsChoice.vue']),
 	bpmn: Object.freeze(['src/board/bpmnFile.js', 'src/util/xmlRead.js']),
 	csv: Object.freeze(['src/board/csvFile.js']),
 	shapelib: Object.freeze(['src/board/shapeImport.js', 'src/components/ShapeLibDialog.vue']),

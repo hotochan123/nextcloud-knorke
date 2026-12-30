@@ -61,7 +61,7 @@ final class PublicCommentController extends Controller {
     public function create(int $id): Response {
         return $this->run(function () use ($id): Response {
             $this->refuseCrossSite();
-            $body = JsonBody::read($this->request, ['text', 'thread', 'x', 'y', 'item', 'node']);
+            $body = JsonBody::read($this->request, ['text', 'thread', 'x', 'y', 'item', 'node', 'cid']);
             $a = $this->access->forGuest($this->request->getHeader(PublicSyncController::GUEST_HEADER), $id);
             return $this->json($this->comments->create($a->principal, $id, $body, $this->request->getRemoteAddress(), self::nowMs()), 201);
         });

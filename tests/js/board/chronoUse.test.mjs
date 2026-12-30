@@ -20,7 +20,8 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { BoardSession } from '../../../src/board/BoardSession.js'
-import { checkChronoFrame } from '../../../src/model/chronoFrame.js'
+import { CARD_W, checkChronoFrame, eventSize, layoutOps } from '../../../src/model/chronoFrame.js'
+import { SceneModel } from '../../../src/model/SceneModel.js'
 import { PLACEMENT, applyPatch, itemFromPut } from '../../../src/model/paths.js'
 import { FakeClock } from '../sync/fakeClock.mjs'
 import { FakeScene, ID, RoutedModel, memoryStorage } from './fakes.mjs'
@@ -429,8 +430,8 @@ test('job 570 AK3: "Fit to content" shortens a line lengthened by hand to its co
 	assert.equal(live(h).w, 960)
 	h.s.emitSelection()
 	assert.deepEqual([h.sels.at(-1).chrono.end, h.sels.at(-1).chrono.fit], ['2028', true])
-	// a line that ends by its content: nothing to offer
-	const e = await open({ items: [chrono(), event(1, '2027', { x: yx(2027) - 80 })] })
+	// a line that starts and (job 631) ends by its content: nothing to offer
+	const e = await open({ items: [chrono(), event(1, '2027', { x: yx(2027) - 80 }), event(2, '2016')] })
 	e.s.select([F])
 	assert.equal(e.sels.at(-1).chrono.fit, false)
 	// locked, mode view, logarithmic: not offered, nothing sent
@@ -446,6 +447,85 @@ test('job 570 AK3: "Fit to content" shortens a line lengthened by hand to its co
 	const g = await open({ items: [chrono({}, { start: '1900', unit: 'year', scale: 'log' }), event(1, '2000')] })
 	g.s.select([F])
 	assert.equal(g.sels.at(-1).chrono.fit, false)
+})
+
+test('job 631 AK4: "shorten" at one end (intent chFit) and "Fit to content" at both: one undo step each, dates and places stay', async () => {
+	const items = () => [chrono(), event(1, '2019', { x: yx(2019) - 80 }), event(2, '2024', { x: yx(2024) - 80 })]
+	const line = (h) => [live(h).data.ch.start, h.s.chronoEnd(h.model.get(F))]
+	for (const [run, want] of [
+		[(h) => intent(h, { type: 'chFit', id: F, side: 'left' }), ['2019', '2028']],
+		[(h) => intent(h, { type: 'chFit', id: F, side: 'right' }), ['2016', '2025']],
+		[(h) => h.s.chronoEdit(F, 'fit', null, null), ['2019', '2025']],
+	]) {
+		const h = await open({ items: items() })
+		h.s.select([F])
+		const before = [F, ID('E1'), ID('E2')].map((id) => structuredClone(live(h, id)))
+		run(h)
+		await opsAfter(h, 0)
+		assert.deepEqual(line(h), want)
+		assert.equal(h.s.undoStack.done.length, 1, 'one undo step')
+		assert.deepEqual([live(h, ID('E1')).data.at, live(h, ID('E2')).data.at], ['2019', '2024'])
+		const n = h.tr.calls.length
+		run(h)
+		assert.equal((await opsAfter(h, n)).length, 0, 'a second time nothing')
+		h.s.undo()
+		await opsAfter(h, 0)
+		assert.deepEqual([F, ID('E1'), ID('E2')].map((id) => [live(h, id).x, live(h, id).w, live(h, id).data]), before.map((i) => [i.x, i.w, i.data]))
+	}
+	// only the left end is too long: offered
+	const l = await open({ items: [chrono(), event(1, '2019', { x: yx(2019) - 80 }), event(2, '2027', { x: yx(2027) - 80 })] })
+	l.s.select([F])
+	assert.equal(l.sels.at(-1).chrono.fit, true)
+	assert.equal(l.s.chronoEdit(F, 'fit', null, null), true)
+	await opsAfter(l, 0)
+	assert.deepEqual(line(l), ['2019', '2028'])
+	l.s.emitSelection()
+	assert.equal(l.sels.at(-1).chrono.fit, false)
+})
+
+test('job 631 AK4: a locked event holds the left end: a notice; "Fit to content" still shortens the right one; locked, mode view: nothing', async () => {
+	// as the layout lays them, so a locked card has no reason to move on the right
+	const laid = async () => {
+		const h = await open({ items: [chrono(), event(1, '2019', { x: yx(2019) - 80 }), event(2, '2024', { x: yx(2024) - 80 })] })
+		h.s.chronoExtend(F, 'right', 1)
+		await opsAfter(h, 0)
+		return [...h.srv.live.values()].map((i) => structuredClone(i.id === ID('E1') ? { ...i, lock: { by: 'x' } } : i))
+	}
+	const h = await open({ items: await laid() })
+	intent(h, { type: 'chFit', id: F, side: 'left' })
+	assert.equal((await opsAfter(h, 0)).length, 0)
+	assert.equal(h.infos.at(-1)[1], 'ch-locked')
+	const said = h.infos.length
+	assert.equal(h.s.chronoEdit(F, 'fit', null, null), true)
+	await opsAfter(h, 0)
+	assert.deepEqual([live(h).data.ch.start, h.s.chronoEnd(h.model.get(F))], ['2016', '2025'])
+	assert.equal(h.infos.length, said)
+	assert.equal(h.s.chronoEdit(F, 'fit', null, null), false, 'only the left end is left')
+	assert.equal(h.infos.at(-1)[1], 'ch-locked')
+	for (const [extra, mode] of [[{ lock: { by: 'x' } }, 'edit'], [{}, 'view']]) {
+		const v = await open({ items: [chrono(extra), event(1, '2019'), event(2, '2024')] })
+		v.s.clientMode = mode
+		for (const side of ['left', 'right', null]) assert.equal(v.s.chronoFit(F, side), false)
+		assert.equal((await opsAfter(v, 0)).length, 0)
+	}
+})
+
+test('job 631: the bar of the selected chronology follows the dates others give its events, the frame as it was', async () => {
+	const h = await open({ items: [chrono(), event(1, '2019', { x: yx(2019) - 80 }), event(2, '2027', { x: yx(2027) - 80 })] })
+	h.s.select([F])
+	assert.equal(h.sels.at(-1).chrono.fit, true)
+	const other = async (at) => {
+		h.srv.apply([{ o: 'patch', id: ID('E1'), p: { 'data.at': at } }])
+		await h.clock.advance(10000)
+		assert.equal(h.model.get(ID('E1')).data.at, at)
+	}
+	await other('2016')
+	assert.equal(h.sels.at(-1).chrono.fit, false, 'the content fills the line')
+	const n = h.sels.length
+	await other('2016-03-01')
+	assert.equal(h.sels.length, n, 'nothing new to say')
+	await other('2018')
+	assert.equal(h.sels.at(-1).chrono.fit, true)
 })
 
 test('job 582 AK1/AK4: Alt+→ and Alt+← on an event (intent neighbour r, l): the next event one unit later, earlier, in the chronology; one undo step each', async () => {
@@ -651,4 +731,139 @@ test('job 583: mode view: an arrow key moves nothing', async () => {
 	const n = h.tr.calls.length
 	await keys(h, [ID('E1'), ID('E2')], 1, 0)
 	assert.equal((await opsAfter(h, n)).length, 0)
+})
+
+/** Factory job 633: the stored items as a model, laid out once more without a change. */
+function relayout(h) {
+	const m = new SceneModel()
+	m.load([...h.srv.live.values()].map((it) => structuredClone(it)))
+	return layoutOps(m, F, { today: '2026-12-15' })
+}
+
+test('job 633 AK1/AK2: a picture dropped on the line gets the size of a picture card at once, above the line; the next layout leaves it where it is', async () => {
+	fakeImage()
+	const h = await open({ items: [chrono(), event(1, '2020', { x: yx(2020) - 80 })] })
+	assert.equal(await h.s.chronoPicture(null, { chrono: F, at: '2023' }, new Blob([PNG], { type: 'image/png' })), true)
+	const put = puts(await opsAfter(h, 0)).at(-1)
+	const nid = put.id
+	const it = live(h, nid)
+	const size = eventSize(it.data)
+	assert.equal(size.kind, 'image')
+	assert.notEqual(size.w, CARD_W)
+	assert.equal(it.w, size.w, 'the box has the width of a picture card')
+	assert.ok(it.h >= size.h, 'its card fits: ' + it.h + ' ≥ ' + size.h)
+	assert.equal(it.data.side, 'above')
+	const again = relayout(h).ops.filter((o) => o.id === nid)
+	for (const o of again) for (const k of ['x', 'y', 'w', 'h', 'data.side']) assert.equal(o.p[k], undefined, k + ' changes on the next layout: ' + JSON.stringify(o.p))
+})
+
+test('job 633 risk: a picture card at the end of the line widens it in the same step; one undo takes card and width back', async () => {
+	fakeImage()
+	const h = await open({ items: [chrono()] })
+	assert.equal(await h.s.chronoPicture(null, { chrono: F, at: '2027' }, new Blob([PNG], { type: 'image/png' })), true)
+	const nid = puts(await opsAfter(h, 0)).at(-1).id
+	assert.equal(live(h, nid).w, eventSize(live(h, nid).data).w)
+	assert.ok(live(h).w > 960 && live(h).data.ch.fw > 0, 'the line got room right of its end: ' + live(h).w)
+	assert.deepEqual(relayout(h).ops.filter((o) => o.id === nid || o.id === F), [], 'nothing moves or grows afterwards')
+	h.s.undo()
+	await opsAfter(h, 0)
+	assert.equal(live(h, nid), undefined)
+	assert.deepEqual([live(h).w, live(h).data.ch.fw], [960, undefined])
+})
+
+// ---- job 638: the button "Category" for one or several events, the order of the categories ----
+
+const CATS = [{ id: 'c1', name: 'Politik', color: 'gelb' }, { id: 'c2', name: 'Kunst', color: 'lila' }]
+
+test('job 638 AK2: two or more events of one chronology give chEvents (common category, \'\' none, null mixed); with another item or another chronology none', async () => {
+	const h = await open({ items: [chrono({}, { start: '2016', unit: 'year', scale: 'even', cats: CATS }), event(1, '2018', {}, { cat: 'c1' }), event(2, '2020', {}, { cat: 'c1' }), event(3, '2022')] })
+	h.s.select([ID('E1'), ID('E2')])
+	let x = h.sels.at(-1).chEvents
+	assert.deepEqual([x.ids, x.cat, x.cats.length, x.locked], [[ID('E1'), ID('E2')], 'c1', 2, false])
+	h.s.select([ID('E1'), ID('E3')])
+	assert.equal(h.sels.at(-1).chEvents.cat, null, 'they differ')
+	h.s.select([ID('E3')])
+	assert.equal(h.sels.at(-1).chEvents, null, 'one event: chItem')
+	assert.equal(h.sels.at(-1).chItem.cat, null)
+	h.s.select([ID('E1'), F])
+	assert.equal(h.sels.at(-1).chEvents, null, 'with the chronology itself')
+})
+
+test('job 638 AK3: chronoCatSet sets the category of two events in one undo step; \'+\' makes a new one for both; \'\' none; a locked one refuses', async () => {
+	const h = await open({ items: [chrono({}, { start: '2016', unit: 'year', scale: 'even', cats: CATS }), event(1, '2018', { x: yx(2018) - 80 }, { cat: 'c1' }), event(2, '2022', { x: yx(2022) - 80 })] })
+	const both = [ID('E1'), ID('E2')]
+	assert.equal(h.s.chronoCatSet(both, 'c2'), true)
+	await opsAfter(h, 0)
+	assert.deepEqual([live(h, ID('E1')).data.cat, live(h, ID('E2')).data.cat], ['c2', 'c2'])
+	assert.equal(h.s.chronoCatSet(both, 'c2'), false, 'nothing changes')
+	assert.equal(h.s.chronoCatSet(both, 'c9'), false, 'no such category')
+	h.s.undo()
+	await opsAfter(h, 0)
+	assert.deepEqual([live(h, ID('E1')).data.cat, live(h, ID('E2')).data.cat], ['c1', undefined], 'one step back for both')
+	assert.equal(h.s.chronoCatSet(both, '+', '  Wirtschaft '), true)
+	await opsAfter(h, 0)
+	assert.deepEqual(live(h).data.ch.cats.at(-1), { id: 'c3', name: 'Wirtschaft', color: 'hellblau' })
+	assert.deepEqual([live(h, ID('E1')).data.cat, live(h, ID('E2')).data.cat], ['c3', 'c3'])
+	assert.equal(h.s.chronoCatSet(both, '+', '   '), false, 'no name')
+	assert.equal(h.s.chronoCatSet(both, ''), true)
+	await opsAfter(h, 0)
+	assert.deepEqual([live(h, ID('E1')).data.cat, live(h, ID('E2')).data.cat], [undefined, undefined])
+	const g = await open({ items: [chrono({}, { start: '2016', unit: 'year', scale: 'even', cats: CATS }), event(1, '2018'), event(2, '2020', { lock: { by: 'x' } })] })
+	const n = g.tr.calls.length
+	assert.equal(g.s.chronoCatSet([ID('E1'), ID('E2')], 'c1'), false)
+	assert.equal((await opsAfter(g, n)).length, 0, 'not even the unlocked one')
+	assert.equal(g.s.chronoCatSet([ID('E1'), F], 'c1'), false, 'only events')
+})
+
+test('job 638 AK3: chronoCatSet in mode view or on a locked chronology sends nothing', async () => {
+	const h = await open({ items: [chrono({ lock: { by: 'x' } }, { start: '2016', unit: 'year', scale: 'even', cats: CATS }), event(1, '2018')] })
+	const n = h.tr.calls.length
+	assert.equal(h.s.chronoCatSet([ID('E1')], 'c1'), false)
+	const g = await open({ items: [chrono({}, { start: '2016', unit: 'year', scale: 'even', cats: CATS }), event(1, '2018')] })
+	g.s.clientMode = 'view'
+	assert.equal(g.s.chronoCatSet([ID('E1')], 'c1'), false)
+	assert.equal((await opsAfter(h, n)).length, 0)
+})
+
+test('job 638 AK4: cat-move puts a category at another place of the list, one undo step; an unknown id or place nothing', async () => {
+	const three = [...CATS, { id: 'c3', name: 'Sport', color: 'orange' }]
+	const h = await open({ items: [chrono({}, { start: '2016', unit: 'year', scale: 'even', cats: three }), event(1, '2018', { x: yx(2018) - 80 }, { cat: 'c3' })] })
+	assert.equal(h.s.chronoEdit(F, 'cat-move', 'c3', 0), true)
+	await opsAfter(h, 0)
+	assert.deepEqual(live(h).data.ch.cats.map((c) => c.id), ['c3', 'c1', 'c2'])
+	assert.equal(live(h, ID('E1')).data.cat, 'c3', 'its events keep it')
+	assert.equal(h.s.chronoEdit(F, 'cat-move', 'c3', 0), false, 'already there')
+	assert.equal(h.s.chronoEdit(F, 'cat-move', 'c9', 1), false)
+	assert.equal(h.s.chronoEdit(F, 'cat-move', 'c1', 3), false)
+	assert.equal(h.s.chronoEdit(F, 'cat-move', 'c1', 1.5), false)
+	assert.equal(h.s.chronoEdit(F, 'cat-move', 'c1', 2), true)
+	await opsAfter(h, 0)
+	assert.deepEqual(live(h).data.ch.cats.map((c) => c.id), ['c3', 'c2', 'c1'])
+	h.s.undo()
+	await opsAfter(h, 0)
+	assert.deepEqual(live(h).data.ch.cats.map((c) => c.id), ['c3', 'c1', 'c2'])
+})
+
+test('job 644 AK3: the bar\'s pencil (renameSelected) opens the editor of the one event or period, like Enter; not when it or its chronology is locked, for two, or view-only', async () => {
+	const LOCK = { by: 'pidbob0000000001', name: 'Bob' }
+	const h = await open({ items: [chrono(), event(1, '2018'), period(1, '2019', '2022'), event(2, '2020', { lock: LOCK })] })
+	const opened = () => h.scene.callsOf('openTextEditor').map((c) => c[1])
+	h.s.select([ID('E1')])
+	assert.equal(h.s.renameSelected(), true)
+	h.s.select([ID('P1')])
+	assert.equal(h.s.renameSelected(), true)
+	assert.deepEqual(opened(), [ID('E1'), ID('P1')])
+	h.s.select([ID('E2')])
+	assert.equal(h.s.renameSelected(), false, 'a locked event')
+	h.s.select([ID('E1'), ID('P1')])
+	assert.equal(h.s.renameSelected(), false, 'two')
+	h.s.select([F])
+	assert.equal(h.s.renameSelected(), true, 'the chronology itself is a frame: its title, as "Rename" before')
+	assert.equal(opened().length, 3)
+	h.s.destroy()
+	const l = await open({ items: [chrono({ lock: LOCK }), event(1, '2018')] })
+	l.s.select([ID('E1')])
+	assert.equal(l.s.renameSelected(), false, 'a locked chronology')
+	assert.equal(l.scene.callsOf('openTextEditor').length, 0)
+	l.s.destroy()
 })

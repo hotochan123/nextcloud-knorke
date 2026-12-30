@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Knorke\Tests\Unit;
 
+use OCA\Knorke\Service\Access;
 use OCA\Knorke\Service\Reactions;
+use OCA\Knorke\Tests\Support\VoteHarness;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -96,5 +98,38 @@ final class ReactionsTest extends TestCase {
         // no reactions at all: the item as it was
         $plain = ['t' => 'sticky', 'data' => ['text' => 'A'], 'style' => []];
         $this->assertSame($plain, Reactions::filterPut($plain, true, true));
+    }
+
+    /**
+     * A deleted account's reactions: the count stays, name and key go, on
+     * every board, with a new rev for open clients (real SQL).
+     */
+    public function testReactionsOfADeletedAccountStayWithoutTheAccount(): void {
+        $h = new VoteHarness();
+        [$a, $b, $c] = [$h->sql->addBoard('alice', 'A', 5), $h->sql->addBoard('alice', 'B', 5), $h->sql->addBoard('alice', 'C', 5)];
+        $key = static fn (int $board, string $uid): string => 'p' . Access::derivePid('', $board, 'u:' . $uid);
+        [$n1, $n2, $n3] = ['01JV0000000000000000000001', '01JV0000000000000000000002', '01JV0000000000000000000003'];
+        $set = function (int $board, string $id, string $data) use ($h): void {
+            $h->sql->addItem($board, $id, 'sticky');
+            $h->sql->all('UPDATE oc_knorke_items SET data = ? WHERE board_id = ? AND id = ?', [$data, $board, $id]);
+            $h->sql->all('UPDATE oc_knorke_boards SET item_bytes = item_bytes + ? WHERE id = ?', [strlen($data), $board]);
+        };
+        $set($a, $n1, '{"text":"é","m":{},"react":{"' . $key($a, 'dora') . '":{"e":"1f44d","n":"Dora"},"' . $key($a, 'bob') . '":{"e":"1f44d","n":"Bob"}}}');
+        $set($a, $n2, '{"react":{"' . $key($a, 'bob') . '":{"e":"1f44d","n":"Bob"}}}');
+        $set($b, $n3, '{"react":{"' . $key($b, 'dora') . '":{"e":"1f389","n":"Dora"}}}');
+        $set($c, $n1, '{"text":"' . $key($c, 'dora') . '"}');
+        $data = fn (int $board, string $id): string => (string)$h->sql->one('SELECT data FROM oc_knorke_items WHERE board_id = ? AND id = ?', [$board, $id]);
+        $other = $data($a, $n2);
+        $this->assertSame(2, $h->sync->forgetReactions('u:dora', $h->now));
+        $this->assertMatchesRegularExpression('/^\{"text":"é","m":\{\},"react":\{"' . $key($a, 'bob') . '":\{"e":"1f44d","n":"Bob"\},"p00000000[0-9a-f]{8}":\{"e":"1f44d","n":"Deleted user"\}\}\}$/', $data($a, $n1));
+        $this->assertSame($other, $data($a, $n2));
+        $this->assertStringNotContainsString('Dora', $data($b, $n3));
+        $revs = array_column($h->sql->all('SELECT id, rev FROM oc_knorke_boards ORDER BY id'), 'rev');
+        $this->assertSame([6, 6, 5], array_map('intval', $revs), 'only the boards with such a reaction');
+        $since = $h->items->itemsSince($a, 5, 6, 100)[0];
+        $this->assertSame([$n1], array_column($since, 'id'), 'open clients get the note');
+        $sum = array_sum(array_map(static fn (array $r): int => strlen($r['data']), $h->sql->all('SELECT data FROM oc_knorke_items WHERE board_id = ?', [$a])));
+        $this->assertSame($sum, (int)$h->sql->one('SELECT item_bytes FROM oc_knorke_boards WHERE id = ?', [$a]));
+        $this->assertSame(0, $h->sync->forgetReactions('u:dora', $h->now), 'nothing left');
     }
 }

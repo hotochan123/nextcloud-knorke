@@ -11,6 +11,8 @@ use OCA\Knorke\BackgroundJob\VoteCloseJob;
 use OCA\Knorke\Controller\ModerationApiController;
 use OCA\Knorke\Db\VoteStore;
 use OCA\Knorke\Listener\UserDeletedListener;
+use OCA\Knorke\Service\CommentService;
+use OCA\Knorke\Service\HistoryStore;
 use OCA\Knorke\Service\MetaService;
 use OCA\Knorke\Service\Principal;
 use OCA\Knorke\Service\Role;
@@ -159,6 +161,47 @@ final class VoteFlowIntegrationTest extends IntegrationCase {
         $this->assertSame(0, $this->voteRows($sid));
         $this->assertSame($this->dbRev($b), $closed['metaRev']);
         $this->assertSame($closed['metaRev'], $this->cache->getRev($b), 'bumped after the COMMIT');
+    }
+
+    /** Job 774 F102, F103: the reactions and the history states of a deleted account, through the real services. */
+    public function testADeletedAccountLeavesReactionsAndHistoryStates(): void {
+        $uid = 'knorke-it-gone-' . bin2hex(random_bytes(4));
+        // CommentService writes only for an existing account
+        $account = Server::get(IUserManager::class)->createUser($uid, 'Kt1!' . bin2hex(random_bytes(12)));
+        $this->assertInstanceOf(IUser::class, $account);
+        $b = $this->board();
+        $item = $this->stickies($b, 1)[0];
+        $key = 'p' . $this->access->pid($b, 'u:' . $uid);
+        $this->db->executeStatement('UPDATE *PREFIX*knorke_items SET data = ? WHERE board_id = ? AND id = ?',
+            [json_encode(['text' => 'R', 'react' => [$key => ['e' => '1f44d', 'n' => 'Gone Person']]]), $b, $item]);
+        $gone = new Principal('u:' . $uid, Role::Edit, 'Gone Person', $this->access->pid($b, 'u:' . $uid), false, $uid, 'share');
+        Server::get(CommentService::class)->create($gone, $b, ['text' => 'Mine', 'x' => 0, 'y' => 0], '127.0.0.1', self::nowMs());
+        $history = Server::get(HistoryStore::class);
+        $sid = $history->createNamed($this->owner($b), $b, 'Before', self::nowMs())['id'];
+        $copies = [];
+        try {
+            $rev = $this->dbRev($b);
+            Server::get(UserDeletedListener::class)->handle(new UserDeletedEvent($account));
+            $row = $this->one('SELECT data, rev FROM *PREFIX*knorke_items WHERE board_id = ? AND id = ?', [$b, $item]);
+            $this->assertStringNotContainsString($key, $row['data'], self::dbKind());
+            $this->assertStringNotContainsString('Gone Person', $row['data']);
+            $this->assertStringContainsString('1f44d', $row['data'], 'the reaction still counts');
+            $this->assertSame([$rev + 1, $rev + 1], [(int)$row['rev'], $this->dbRev($b)], 'one new rev, clients read it with the sync');
+            $this->assertSame($rev + 1, $this->cache->getRev($b), 'bumped after the COMMIT');
+            foreach (['waiting', 'rewritten'] as $when) {
+                $copies[] = $copy = $history->restore($this->owner($b), $b, $sid, 'Copy', self::nowMs());
+                $data = (string)$this->one('SELECT data FROM *PREFIX*knorke_items WHERE board_id = ?', [$copy])['data'];
+                $this->assertStringContainsString('1f44d', $data, $when);
+                $this->assertStringNotContainsString('Gone Person', $data, $when);
+                $this->assertSame(0, (int)$this->one("SELECT COUNT(*) AS n FROM *PREFIX*comments WHERE object_type = 'knorke_board' AND object_id = ? AND actor_id = ?", [(string)$copy, $uid])['n'], $when);
+                $this->assertFalse($history->forgetPending(static fn (): bool => true), 'every board was tried');
+            }
+        } finally {
+            $history->deleteBoard($b);
+            foreach ($copies as $copy) {
+                Server::get(\OCA\Knorke\Service\BoardService::class)->delete($this->uid, $copy);
+            }
+        }
     }
 
     public function testVotersAreSerialisedByTheBoardLock(): void {

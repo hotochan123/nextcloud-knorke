@@ -151,7 +151,7 @@ export const FRAME_TITLE_SIZE = 22
 export const FRAME_TITLE_WEIGHT = '600'
 export const FRAME_TITLE_COLOR = TEXT_COLOR
 /**
- * (job 143) The grey "Add title…" hint above a selected frame without a
+ * (job 143) The grey "Add title …" hint above a selected frame without a
  * title: lighter than FRAME_TITLE_COLOR, still 4.6 : 1 on BOARD_BACKGROUND.
  * (Job 243) In a dashed tab (FRAME_TITLE_HINT_DASH, screen px), regular weight.
  */

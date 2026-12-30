@@ -66,6 +66,7 @@ export const E06 = {
 
 export const E07 = {
 	id: 'E07',
+	needs: ['E03'], // its notes
 	title: 'Offline: Banner, Änderungen offline, Löschen + Rückgängig, Abgleich nach Rückkehr',
 	async run(t, world) {
 		const s = await world.shared(t)

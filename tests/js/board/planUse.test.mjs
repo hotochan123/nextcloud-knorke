@@ -695,3 +695,19 @@ test('job 583 AK7: a bar of a plan and an event of a chronology: → moves the b
 	await nudge(k, [B1, E1], 1, 0)
 	assert.deepEqual([live(k, B1).x, live(k, E1).data.at], [256, '2019'])
 })
+
+test('job 774 F48: a bar off the unit lines shows and takes its duration in days', async () => {
+	const h = await open([plan(), { ...bar(), w: 5 / 7 * 80 }])
+	h.s.select([B1])
+	const at = () => {
+		const { start, end, units, unit } = h.sels.at(-1).tlBar
+		return [start, end, units, unit]
+	}
+	assert.deepEqual(at(), ['2030-01-14', '2030-01-18', 5, 'day'])
+	assert.equal(h.s.setPlanField(B1, 'duration', '3'), true)
+	await opsAfter(h, 0)
+	assert.deepEqual(at(), ['2030-01-14', '2030-01-16', 3, 'day'])
+	assert.equal(h.s.setPlanField(B1, 'duration', '7'), true)
+	await opsAfter(h, 0)
+	assert.deepEqual(at(), ['2030-01-14', '2030-01-18', 1, 'week'], 'the whole week counts as one again')
+})

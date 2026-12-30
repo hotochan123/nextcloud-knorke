@@ -10,11 +10,11 @@
  *       dot, "Add reaction", "Comment", "Tags" and "…", in this order;
  *   (2) the dot opens the panel 'color' on the tab "Fill" (tabs Fill, Text);
  *       the panel overlaps neither the bar nor N3; "Yellow" fills N3,
- *       "Custom color…" shows the hex field, the tab "Text" sets L (32);
+ *       "Custom color …" shows the hex field, the tab "Text" sets L (32);
  *   (3) S: the tabs Fill, Border, Text and "Change shape" in the bar;
  *   (4) "…" of S: cut, copy, duplicate | front, back | arrange | lock |
  *       delete, "Delete" last in another (reddish) colour;
- *   (4b) by key: Enter on "…" › "Duplicate" gives "…" the focus back, "Arrange…"
+ *   (4b) by key: Enter on "…" › "Duplicate" gives "…" the focus back, "Arrange …"
  *       puts it into the field X, Esc there back to "…";
  *   (5) Ctrl+A (four items): the chip "4 selected" first, "Align items"
  *       right after it; "Only notes (3)" narrows to the notes; Ctrl+A
@@ -98,7 +98,7 @@ const selection = async (page) => [...((await K.selection(page)) || [])].sort()
 
 export const E95 = {
 	id: 'E95',
-	title: 'Kontextleiste neu (Job 230): Notiz = Farbpunkt, Reaktion, Kommentar, Tags, „…“; Farb-Panel mit Reitern neben der Auswahl, „Custom color…“; „…“ in festen Gruppen mit Delete zuletzt; Chip „4 selected“ grenzt nach Typ und Tag ein; Rechtsklick wählt aus und zeigt dieselben Gruppen; leere Fläche nur Raster und Co.; Schwarz mit Rand im Dunkelmodus; Tablet mit Stift',
+	title: 'Kontextleiste neu (Job 230): Notiz = Farbpunkt, Reaktion, Kommentar, Tags, „…“; Farb-Panel mit Reitern neben der Auswahl, „Custom color …“; „…“ in festen Gruppen mit Delete zuletzt; Chip „4 selected“ grenzt nach Typ und Tag ein; Rechtsklick wählt aus und zeigt dieselben Gruppen; leere Fläche nur Raster und Co.; Schwarz mit Rand im Dunkelmodus; Tablet mit Stift',
 	async run(t, world) {
 		const B = await world.board(TITLE)
 		const tag = { id: ulid(), name: 'A', color: '#0275a9' }
@@ -128,7 +128,7 @@ export const E95 = {
 			t.check(await until(async () => (await barOrder(p))?.join() === 'section:color,action:react,action:comment,action:tags,menu:selection', { timeout: 3000 }),
 				'[C] (1) die Leiste: Farbpunkt, „Add reaction“, „Comment“, „Tags“, „…“', await barOrder(p))
 
-			t.step('(2) Farbpunkt: Reiter Fill/Text, Panel neben der Auswahl; Gelb, „Custom color…“, Text L')
+			t.step('(2) Farbpunkt: Reiter Fill/Text, Panel neben der Auswahl; Gelb, „Custom color …“, Text L')
 			await p.locator(`${BAR} [data-knorke-section=color]`).first().click()
 			t.must(await until(async () => !!(await box(p, '[data-knorke-panel=color]')), { timeout: 3000 }), '[C] (2) der Farbpunkt öffnet [data-knorke-panel=color]')
 			const tabs = await p.locator('[data-knorke-panel=color] [role=tab]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-knorke-tab'), e.getAttribute('aria-selected')]))
@@ -145,7 +145,7 @@ export const E95 = {
 			await p.locator('[data-knorke-panel=color] [data-knorke-style="style.fill"][data-knorke-value="#faea89"]').first().click()
 			t.check(await until(async () => (await itemMap(p)).get(N3)?.style?.fill === '#faea89', { timeout: 3000 }), '[C] (2) „Yellow“ färbt N3', (await itemMap(p)).get(N3)?.style)
 			await p.locator('[data-knorke-panel=color] [data-knorke-action=custom-color]').first().click()
-			t.check(await until(() => p.locator('[data-knorke-panel=color] input[data-knorke-hex="style.fill"]').first().isVisible().catch(() => false), { timeout: 2000 }), '[C] (2) „Custom color…“ zeigt das Hex-Feld')
+			t.check(await until(() => p.locator('[data-knorke-panel=color] input[data-knorke-hex="style.fill"]').first().isVisible().catch(() => false), { timeout: 2000 }), '[C] (2) „Custom color …“ zeigt das Hex-Feld')
 			await p.locator('[data-knorke-panel=color] [data-knorke-tab=text]').first().click()
 			await p.locator('[data-knorke-panel=color] [data-knorke-style="style.fontSize"][data-knorke-value="32"]').first().click()
 			t.check(await until(async () => (await itemMap(p)).get(N3)?.style?.fontSize === 32, { timeout: 3000 }), '[C] (2) der Reiter Text setzt L (32)', (await itemMap(p)).get(N3)?.style)
@@ -167,7 +167,7 @@ export const E95 = {
 			t.step('(4) „…“ von S: feste Gruppen, Delete zuletzt in anderer Farbe')
 			t.must(await openMore(p), '[C] (4) „…“ öffnet sein Menü')
 			const more = await moreOrder(p)
-			t.check(more.join() === 'cut,copy,duplicate,|,front,back,|,arrange,|,lock,|,delete', '[C] (4) Einträge und Trenner von „…“', more)
+			t.check(more.join() === 'cut,copy,duplicate,|,front,back,|,arrange,|,frame-around,|,lock,|,delete', '[C] (4) Einträge und Trenner von „…“ (Job 278: „Frame around“)', more)
 			const colors = await p.evaluate((m) => {
 				const c = (n) => getComputedStyle(document.querySelector(`${m} [data-knorke-action=${n}] button`)).color
 				return { cut: c('cut'), del: c('delete') }
@@ -178,11 +178,16 @@ export const E95 = {
 			await p.keyboard.press('Escape')
 			await until(async () => (await moreOrder(p)).length === 0, { timeout: 3000 })
 
-			t.step('(4b) Tastatur: Enter auf „…“ › „Duplicate“ gibt „…“ den Fokus zurück; „Arrange…“ fokussiert sein erstes Feld')
+			t.step('(4b) Tastatur: Enter auf „…“ › „Duplicate“ gibt „…“ den Fokus zurück; „Arrange …“ fokussiert sein erstes Feld')
 			const trig = p.locator(`${BAR} [data-knorke-menu=selection] button`).first()
 			/** Opens "…" with Enter and moves down to the entry; returns whether it has the focus. */
 			const keyTo = async (name) => {
-				await trig.focus()
+				// the bar is still being built for a moment after a selection and drops the focus: Enter would then open the item's editor
+				if (!(await until(async () => {
+					await trig.focus()
+					await p.waitForTimeout(200)
+					return p.evaluate((b) => !!document.activeElement?.closest?.(`${b} [data-knorke-menu=selection]`), BAR)
+				}, { timeout: 5000 }))) return false
 				await p.keyboard.press('Enter')
 				// NcActions puts the focus on the first entry once the menu stands
 				if (!(await until(() => p.evaluate((m) => !!document.activeElement?.closest?.(m), MENUS), { timeout: 3000 }))) return false
@@ -202,12 +207,15 @@ export const E95 = {
 			await p.locator(CANVAS).first().focus()
 			await p.keyboard.press('Control+z')
 			t.must(await until(async () => (await itemMap(p)).size === count4, { timeout: 3000 }), '[D] (4b) Strg+Z nimmt die Kopie wieder weg')
+			// a click on S while it is still selected would open its text editor
+			await p.keyboard.press('Escape')
+			t.must(await until(async () => (await selection(p)).length === 0, { timeout: 3000 }), '[D] (4b) Esc hebt die Auswahl auf')
 			await p.mouse.click(cs.x, cs.y)
 			await until(async () => (await selection(p)).join() === S, { timeout: 3000 })
-			t.must(await keyToSafe(keyTo, 'arrange'), '[D] (4b) Vorbedingung: „Arrange…“ hat im Menü den Fokus')
+			t.must(await keyToSafe(keyTo, 'arrange'), '[D] (4b) Vorbedingung: „Arrange …“ hat im Menü den Fokus', await p.evaluate((m) => ({ fokus: document.activeElement?.outerHTML?.slice(0, 200), menü: [...document.querySelectorAll(`${m} [data-knorke-action]`)].map((e) => e.getAttribute('data-knorke-action')) }), MENUS))
 			await p.keyboard.press('Enter')
 			t.check(await until(() => p.evaluate(() => document.activeElement?.closest?.('[data-knorke-field]')?.getAttribute('data-knorke-field') === 'arrange-x'), { timeout: 3000 }),
-				'[C] (4b) „Arrange…“ per Enter: das Feld X hat den Fokus', await p.evaluate(() => document.activeElement?.className))
+				'[C] (4b) „Arrange …“ per Enter: das Feld X hat den Fokus', await p.evaluate(() => document.activeElement?.className))
 			await p.keyboard.press('Escape')
 			t.check(await until(() => p.evaluate((b) => !!document.activeElement?.closest?.(`${b} [data-knorke-menu=selection]`), BAR), { timeout: 2000 }), '[C] (4b) Esc im Panel gibt „…“ den Fokus')
 
@@ -249,7 +257,7 @@ export const E95 = {
 			t.check((await selection(p)).join() === N3, '[S] (6) der Rechtsklick hat N3 gewählt', await selection(p))
 			const items6 = await menuItems(p)
 			t.check(JSON.stringify(items6.filter((x) => moreN3.includes(x))) === JSON.stringify(moreN3), '[C] (6) die Einträge von „…“ in derselben Reihenfolge', { menu: items6, more: moreN3 })
-			t.check(items6.at(-1) === 'delete' && items6.indexOf('export-png') > items6.indexOf('lock') && items6.indexOf('export-csv') < items6.indexOf('delete'), '[C] (6) die Exporte vor „Delete“, „Delete“ zuletzt', items6)
+			t.check(items6.at(-1) === 'delete' && items6.indexOf('export') > items6.indexOf('lock') && items6.indexOf('export') < items6.indexOf('delete'), '[C] (6) „Export ▸“ (Job 639) vor „Delete“, „Delete“ zuletzt', items6)
 			const seps = await p.locator(`${MENU} [role=separator]`).count()
 			t.check(seps >= 4, '[C] (6) Trenner zwischen den Gruppen', seps)
 			await p.keyboard.press('Escape')
@@ -308,10 +316,12 @@ export const E95 = {
 			const mb = await box(q, `${BAR} [data-knorke-menu=selection] button`)
 			await q.touchscreen.tap(mb.x + mb.w / 2, mb.y + mb.h / 2)
 			t.must(await until(async () => (await moreOrder(q)).length > 0, { timeout: 3000 }), '[C] (9) ein Tipp öffnet „…“')
-			// the popover scales in (floating-vue): measure once it stands
-			await q.waitForTimeout(500)
-			const heights = await q.evaluate((m) => [...document.querySelectorAll(`${m} [data-knorke-action] button`)].map((e) => e.getBoundingClientRect().height), MENUS)
-			t.check(heights.length > 0 && heights.every((h) => h >= 44 - TOL), '[C] (9) jeder Eintrag ist mindestens 44 px hoch', heights)
+			// the popover scales in (floating-vue), slower on a busy host: wait until it stands
+			let heights = []
+			t.check(await until(async () => {
+				heights = await q.evaluate((m) => [...document.querySelectorAll(`${m} [data-knorke-action] button`)].map((e) => e.getBoundingClientRect().height), MENUS)
+				return heights.length > 0 && heights.every((h) => h >= 44 - TOL)
+			}, { timeout: 3000 }), '[C] (9) jeder Eintrag ist mindestens 44 px hoch', heights)
 			await q.keyboard.press('Escape')
 			await until(async () => (await moreOrder(q)).length === 0, { timeout: 3000 })
 			const dot = await box(q, `${BAR} [data-knorke-section=color]`)

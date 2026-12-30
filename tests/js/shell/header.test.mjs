@@ -90,12 +90,12 @@ test('job 228 AK1 roles: Share only for owners and moderators and never for gues
 	assert.doesNotMatch(narrowGuest, /data-knorke-action="share"/, 'nor in the overflow menu')
 })
 
-test('job 228 AK1 middle width: the participants only as "+n", the chip only its icon with a name', async () => {
+test('job 228 AK1 middle width: the participants only as their number, the chip only its icon with a name', async () => {
 	const html = await render(TopBar, { ...owner, linkBadge: true, mid: true })
 	const right = island(html, 'right')
 	assert.ok(right, 'still two islands')
 	assert.doesNotMatch(right, /data-knorke-participant=|knorke-presence__item--self/, 'no avatar in the bar')
-	assert.match(right, /data-knorke-action="participants"[^>]*>\s*\+6</)
+	assert.match(right, /data-knorke-action="participants"[^>]*>\s*6\s*</)
 	assert.match(island(html, 'left'), /class="[^"]*knorke-topbar__linkbadge--icon[^"]*"[^>]*aria-label="Open by link"/)
 	assert.doesNotMatch(island(html, 'left'), /knorke-topbar__linkbadge-text/)
 })

@@ -11,7 +11,7 @@
 			<h2 class="knorke-list__heading">
 				{{ heading }}
 			</h2>
-			<NcActions v-if="boards.length > 0 && !error"
+			<NcActions v-if="boards.length > 0"
 				class="knorke-list__sort"
 				variant="tertiary"
 				container="#knorke-menus"
@@ -32,7 +32,7 @@
 					{{ sortLabel(s) }}
 				</NcActionRadio>
 			</NcActions>
-			<div v-if="boards.length > 0 && !error"
+			<div v-if="boards.length > 0"
 				class="knorke-list__views"
 				role="group"
 				:aria-label="t('knorke', 'View')"
@@ -51,14 +51,28 @@
 				</NcButton>
 			</div>
 		</div>
+		<NcNoteCard v-if="error && boards.length > 0"
+			type="error"
+			:heading="t('knorke', 'Could not load the boards')"
+			data-knorke-error="list">
+			<p>{{ error }}</p>
+			<NcButton data-knorke-action="list-retry" @click="$emit('retry')">
+				{{ signedOut ? t('knorke', 'Sign in again') : t('knorke', 'Try again') }}
+			</NcButton>
+		</NcNoteCard>
 		<div v-if="loading && boards.length === 0" class="knorke-list__loading">
 			<NcLoadingIcon :size="32" :name="t('knorke', 'Loading boards …')" />
 		</div>
-		<NcEmptyContent v-else-if="error"
+		<NcEmptyContent v-else-if="error && boards.length === 0"
 			:name="t('knorke', 'Could not load the boards')"
 			:description="error">
 			<template #icon>
 				<NcIconSvgWrapper :path="icons.board" />
+			</template>
+			<template #action>
+				<NcButton variant="primary" data-knorke-action="list-retry" @click="$emit('retry')">
+					{{ signedOut ? t('knorke', 'Sign in again') : t('knorke', 'Try again') }}
+				</NcButton>
 			</template>
 		</NcEmptyContent>
 		<NcEmptyContent v-else-if="shown.length === 0 && filter === 'favorites'"
@@ -112,8 +126,9 @@
 					@pointercancel="press.cancel">
 					<BoardSketch :board-id="b.id" :updated-at="b.updatedAt" />
 					<span class="knorke-list__main">
-						<span class="knorke-list__title">{{ b.title }}</span>
+						<span class="knorke-list__title" :title="b.title">{{ b.title }}</span>
 						<span class="knorke-list__meta">{{ relative(b.updatedAt) }}</span>
+						<span v-if="ownerLine(b)" class="knorke-list__meta" :title="ownerLine(b)">{{ ownerLine(b) }}</span>
 						<span v-if="origin(b)" class="knorke-list__meta knorke-list__origin">{{ origin(b) }}</span>
 						<span v-if="narrow && b.favorite === true" class="hidden-visually">{{ t('knorke', 'Favorite') }}</span>
 					</span>
@@ -142,13 +157,13 @@
 						<template #icon>
 							<NcIconSvgWrapper :path="icons.dotsHorizontal" />
 						</template>
-						<NcActionButton data-knorke-action="rename" @click="$emit('rename', b)">
+						<NcActionButton close-after-click data-knorke-action="rename" @click="$emit('rename', b)">
 							<template #icon>
 								<NcIconSvgWrapper :path="icons.pencil" />
 							</template>
 							{{ t('knorke', 'Rename') }}
 						</NcActionButton>
-						<NcActionButton data-knorke-action="delete" @click="$emit('delete', b)">
+						<NcActionButton close-after-click data-knorke-action="delete" @click="$emit('delete', b)">
 							<template #icon>
 								<NcIconSvgWrapper :path="icons.trash" />
 							</template>
@@ -214,7 +229,8 @@
  * Factory job 232 (redesign, docs/redesign/ P9, P9b, V14): the rows are
  * cards in a grid (minmax 240 px; the picture on top at 240 : 150, the
  * title in up to two lines, the time muted, a board not of one's own names
- * its owner, origin and access in a second muted line). The star sits on
+ * its owner in a second and its origin and access in a third muted line;
+ * only the name is ever cut, job 774). The star sits on
  * the picture: set it always shows, unset only under the pointer or with
  * the focus in the card (CSS, only where the device can hover). The
  * owner's "…" [NcActions "Actions for {title}"] beside the title holds
@@ -229,6 +245,10 @@
  * BoardActionsSheet with the star, Rename and Delete instead of the
  * browser's menu; the click after a long press does not open the board.
  * Closing the sheet gives the focus back to the card's link.
+ *
+ * Factory job 774 (F2): a failed load offers [data-knorke-action=list-retry]
+ * ("Sign in again" with signedOut); boards loaded before stay, the error
+ * then shows above them ([data-knorke-error=list]).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getLanguage } from '@nextcloud/l10n'
@@ -240,6 +260,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import BoardActionsSheet from '../components/BoardActionsSheet.vue'
 import BoardSketch from '../components/BoardSketch.vue'
 import { NARROW_QUERY } from '../components/bars.js'
@@ -253,6 +274,8 @@ const props = defineProps({
 	boards: { type: Array, default: () => [] },
 	loading: { type: Boolean, default: false },
 	error: { type: String, default: '' },
+	/** (job 774) the error is an ended session */
+	signedOut: { type: Boolean, default: false },
 	/** 'all' | 'favorites' | 'mine' | 'shared' (navigation, R13, job 219) */
 	filter: { type: String, default: 'all' },
 	/** ids of the boards whose star request runs (job 219) */
@@ -279,7 +302,7 @@ const heading = computed(() => (props.filter === 'mine'
 		? t('knorke', 'Shared with me')
 		: props.filter === 'favorites' ? t('knorke', 'Favorites') : t('knorke', 'All boards')))
 
-const emit = defineEmits(['open', 'rename', 'delete', 'favorite'])
+const emit = defineEmits(['open', 'rename', 'delete', 'favorite', 'retry'])
 
 /** (job 232) the long press of the phone layout */
 const press = createLongPress((b) => openSheet(b))
@@ -367,17 +390,18 @@ function starLabel(b) {
 
 /**
  * @param {object} b board
- * @return {string} (job 232) owner, origin and access of a board not of one's own, else ''
+ * @return {string} (job 232) the owner of a board not of one's own, else ''
+ */
+function ownerLine(b) {
+	return b.role !== 'owner' && b.owner ? t('knorke', 'by {name}', { name: b.owner.name }) : ''
+}
+
+/**
+ * @param {object} b board
+ * @return {string} (job 232) origin and access of a board not of one's own, else ''; never cut off (job 774, F9)
  */
 function origin(b) {
-	const parts = []
-	if (b.role !== 'owner' && b.owner) {
-		parts.push(t('knorke', 'by {name}', { name: b.owner.name }))
-	}
-	if (sourceOf(b) !== 'own') {
-		parts.push(sourceLabel(sourceOf(b)), accessLabel(boardAccess(b)))
-	}
-	return parts.join(' · ')
+	return sourceOf(b) !== 'own' ? [sourceLabel(sourceOf(b)), accessLabel(boardAccess(b))].join(' · ') : ''
 }
 
 /**

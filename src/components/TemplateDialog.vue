@@ -26,7 +26,7 @@
 <script setup>
 /*
  * The template dialog (factory job 180), opened by the board menu's
- * "Insert template…" and the context menu's entry insert-template. Since
+ * "Insert template …" and the context menu's entry insert-template. Since
  * factory job 232 its tiles are TemplateGrid's mode 'insert' (the grid of
  * "New board" and the empty board): four built-in tiles in the order of
  * board/templates.js TEMPLATE_KEYS [data-knorke-template=<key>], each with

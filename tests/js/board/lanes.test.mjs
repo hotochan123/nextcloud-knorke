@@ -166,7 +166,8 @@ test('AK3: create by a click: 1200 × 600 with "Lane 1" to "Lane 3" of 200; one 
 	assert.equal(ops.length, 1)
 	const put = ops[0]
 	assert.equal(put.t, 'frame')
-	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [0, 100, 1200, 600], 'centred on the point')
+	// (job 646) 1200 wide in a canvas of 1280: moved right until it keeps 16 px from the left edge
+	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [16, 100, 1200, 600], 'centred on the point, moved into the free part')
 	assert.ok(checkLanes(put.p.data.lanes))
 	assert.deepEqual(orderedLanes(put.p.data.lanes).map((l) => [l.h, l.t]), [[200, 'Lane 1'], [200, 'Lane 2'], [200, 'Lane 3']])
 	assert.equal(h.s.undoStack.done.length, 1)

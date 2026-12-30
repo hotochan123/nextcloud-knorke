@@ -30,7 +30,11 @@
  *       deletes it with Delete: the area is gone (fw 0) at bob; Ctrl+Z
  *       brings the event and the area back;
  *   (7) "Export as CSV" downloads "E112 Zeitstrahl - Chronology.csv" with the
- *       head and one line per event and period.
+ *       head and one line per event and period ((job 639) through "Export ▸");
+ *   (8) (job 639) carol (shared with "view") on a phone (390 × 844, touch):
+ *       a finger held on the chronology opens its short menu with "Export",
+ *       a tap opens the exports in the same list (PNG, SVG, PDF, CSV), a tap
+ *       on "As image (PNG)" downloads a PNG.
  * Own board, no instance setting: before E09, directly after E111. Flake
  * gate: --only E112 --repeat 3.
  *
@@ -40,7 +44,8 @@
  * Waiting polls from Node with until() (Nextcloud's CSP, ENTWICKLUNG trap
  * 9.10).
  */
-import { K, CANVAS, api, openBoard, until, settle, itemMap, idSet, serverMap, dragPath } from '../lib/harness.mjs'
+import { K, CANVAS, PHONE, api, openBoard, until, settle, itemMap, idSet, serverMap, dragPath, sleep } from '../lib/harness.mjs'
+import { contextExport, contextExports } from '../lib/moderation.mjs'
 
 /** The camera both open with: world (0, 0) 600 px right of and 120 px below the canvas corner, 100 %. */
 const CAM = Object.freeze({ x: -600, y: -120, scale: 1 })
@@ -83,7 +88,7 @@ async function cardPoint(page, id, c) {
 	const it = m.get(c)
 	if (!f || !it) return null
 	const y = it.data?.kind === 'chEvent' ? (it.data.side === 'below' ? it.y + it.h - 30 : it.y + 30) : it.y + it.h / 2
-	// (job 530) a period on the line by its name (12 in from its left end): the rest of the band adds an event there
+	// a period by its bracket, near its left end
 	const x = it.data?.kind === 'chPeriod' ? it.x + 20 : it.x + it.w / 2
 	return K.w2s(page, f.x + x, f.y + y)
 }
@@ -123,14 +128,15 @@ async function typeDate(page, id, c, f, text) {
 
 export const E112 = {
 	id: 'E112',
-	title: 'Zeitstrahl (Job 509): alice legt mit „Chronology“ einen Zeitstrahl an, bob sieht ihn ≤ 3 s; „Add event“ „Mauerfall“ am 9. November (Start + 1); Ziehen um 2,3 Einheiten gibt ein Jahr; Ereignis unten, Zeitraum „Krieg“ (Start + 5 bis + 8); logarithmisch und zurück per Strg+Z; „65 Mio. v. Chr.“; „Export as CSV“',
+	title: 'Zeitstrahl (Job 509): alice legt mit „Chronology“ einen Zeitstrahl an, bob sieht ihn ≤ 3 s; „Add event“ „Mauerfall“ am 9. November (Start + 1); Ziehen um 2,3 Einheiten gibt ein Jahr; Ereignis unten, Zeitraum „Krieg“ (Start + 5 bis + 8); logarithmisch und zurück per Strg+Z; „65 Mio. v. Chr.“; „Export ▸“ › „As CSV“; carol am Telefon: Finger halten › „Export“ › „As image (PNG)“ (Job 639)',
 	async run(t, world) {
 		const board = await world.board('E112 Zeitstrahl')
-		await shareWith(board, [{ kind: 'user', id: 'bob', role: 'edit' }])
+		await shareWith(board, [{ kind: 'user', id: 'bob', role: 'edit' }, { kind: 'user', id: 'carol', role: 'view' }])
 		const a = await world.actor('alice-zeitstrahl', { user: 'alice' })
 		const b = await world.actor('bob-zeitstrahl', { user: 'bob' })
 		const pa = a.page
 		const pb = b.page
+		let c = null
 		try {
 			for (const x of [a, b]) {
 				await storeCamera(x.page, board, CAM)
@@ -159,6 +165,23 @@ export const E112 = {
 			const D1 = `${Y0 + 1}-11-09`
 			const KF = String(Y0 + 5)
 			const KT = String(Y0 + 8)
+
+			// (job 620) a new line squeezes its empty stretches; on even spacing the units below hold
+			t.must(await menuAt(pa, await inside(pa, F, 2.5, 100)), '[S] (1) das Menü für „Even“')
+			await menuItem(pa, 'ch-even')
+			t.must(await until(async () => (await sceneCh(pb, F))?.scale === 'even', { timeout: 3000 }), '[C] (1) bob sieht gleichmäßige Abstände')
+			await pa.keyboard.press('Escape')
+			await settle([pa, pb])
+			// (job 566) the line ends with its content: an event near its end keeps it long, until (6)
+			const before1 = await idSet(pa)
+			t.must(await menuAt(pa, await inside(pa, F, 11.7, 100)), '[S] (1) das Menü am Ende der Linie')
+			await menuItem(pa, 'ch-event')
+			const E0 = await newChild(pa, before1, 'chEvent')
+			t.must(E0, '[S] (1) das Ereignis am Ende')
+			await pa.keyboard.type('Ende')
+			await pa.keyboard.press('Escape')
+			await pa.keyboard.press('Escape')
+			await settle([pa, pb])
 
 			t.step('(2) „Add event“, Text „Mauerfall“, Datum 9. November (Start + 1)')
 			const before2 = await idSet(pa)
@@ -226,9 +249,9 @@ export const E112 = {
 			t.step('(5) logarithmisch und zurück')
 			const at5 = (await itemMap(pb)).get(E1).data.at
 			const x5 = (await itemMap(pb)).get(E2).x
-			t.must(await menuAt(pa, await inside(pa, F, 10.5, 40)), '[S] (5) das Menü des Zeitstrahls')
+			t.must(await menuAt(pa, await inside(pa, F, 10.1, 340)), '[S] (5) das Menü des Zeitstrahls')
 			const names = await pa.locator(`${MENU} button[data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-			t.check(['ch-event', 'ch-period', 'ch-even', 'ch-log', 'ch-csv'].every((x) => names.includes(x)), '[S] (5) Ereignis, Zeitraum, beide Abstände, CSV', names)
+			t.check(['ch-event', 'ch-period', 'ch-even', 'ch-log', 'export'].every((x) => names.includes(x)), '[S] (5) Ereignis, Zeitraum, beide Abstände, „Export ▸“ (Job 639)', names)
 			await menuItem(pa, 'ch-log')
 			t.check(await until(async () => (await sceneCh(pb, F))?.scale === 'log', { timeout: 5000 }), '[C] (5) bob sieht logarithmische Abstände')
 			await settle([pa, pb])
@@ -241,7 +264,13 @@ export const E112 = {
 			await settle([pa, pb])
 
 			t.step('(6) logarithmisch, ein Ereignis „65 Mio. v. Chr.“')
-			t.must(await menuAt(pa, await inside(pa, F, 10.5, 40)), '[S] (6) das Menü des Zeitstrahls')
+			const c0 = await cardPoint(pa, F, E0)
+			await pa.mouse.click(c0.x, c0.y)
+			await until(async () => JSON.stringify(await K.selection(pa)) === JSON.stringify([E0]), { timeout: 3000 })
+			await pa.keyboard.press('Delete')
+			t.must(await until(async () => !(await itemMap(pb)).has(E0), { timeout: 3000 }), '[C] (6) das Ereignis am Ende gelöscht')
+			await settle([pa, pb])
+			t.must(await menuAt(pa, await inside(pa, F, (await itemMap(pa)).get(F).w / UNIT - 0.3, 340)), '[S] (6) das Menü des Zeitstrahls')
 			await menuItem(pa, 'ch-log')
 			t.must(await until(async () => (await sceneCh(pa, F))?.scale === 'log', { timeout: 3000 }), '[S] (6) logarithmisch')
 			await settle([pa, pb])
@@ -293,7 +322,7 @@ export const E112 = {
 			t.step('(7) „Export as CSV“')
 			const m7 = await itemMap(pa)
 			t.must(await menuAt(pa, await inside(pa, F, (m7.get(F).w / UNIT) - 0.5, 40)), '[S] (7) das Menü des Zeitstrahls')
-			const [download] = await Promise.all([pa.waitForEvent('download', { timeout: 5000 }), menuItem(pa, 'ch-csv')])
+			const [download] = await Promise.all([pa.waitForEvent('download', { timeout: 5000 }), contextExport(pa, 'ch-csv')])
 			t.check(download.suggestedFilename() === 'E112 Zeitstrahl - Chronology.csv', '[C] (7) Dateiname „<Board> - Chronology.csv“', download.suggestedFilename())
 			const chunks = []
 			for await (const c of await download.createReadStream()) chunks.push(c)
@@ -305,7 +334,42 @@ export const E112 = {
 			const krieg = lines.find((l) => l.split(sep)[1] === 'Krieg')?.split(sep) ?? []
 			t.check(krieg[2] === KF && krieg[3] === KT, '[C] (7) „Krieg“ mit seinen beiden Jahren', krieg)
 			t.check(lines.some((l) => l.split(sep)[2] === '-65000000'), '[C] (7) die Dinosaurier mit -65000000', text)
+			await pa.keyboard.press('Escape')
+			await settle([pa, pb])
+
+			t.step('(8) carol (Ansehen) am Telefon: Finger halten, „Export“, „As image (PNG)“')
+			const f8 = (await itemMap(pa)).get(F)
+			const sc = Math.min(0.35, 340 / f8.w)
+			c = await world.actor('carol-zeitstrahl', { user: 'carol', viewport: PHONE, touch: true })
+			const pc = c.page
+			await storeCamera(pc, board, { x: f8.x - 20 / sc, y: f8.y - 260 / sc, scale: sc })
+			await openBoard(c, board)
+			t.must(await until(async () => (await itemMap(pc)).has(F), { timeout: 5000 }), '[D] (8) carol sieht den Zeitstrahl')
+			const p8 = await K.w2s(pc, f8.x + f8.w / 2, f8.y + 40)
+			const cdp = await c.ctx.newCDPSession(pc)
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p8.x, y: p8.y }] })
+			await sleep(800)
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+			t.must(await until(async () => (await pc.locator(MENU).count()) > 0, { timeout: 3000 }), '[S] (8) der Finger öffnet das kurze Menü', p8)
+			const root8 = await pc.locator(`${MENU} button[data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
+			t.check(JSON.stringify(root8) === JSON.stringify(['ch-lanes', 'ch-vertical', 'export']), '[S] (8) Ansichten, dann „Export ▸“', root8)
+			const exps8 = await contextExports(pc, { touch: true })
+			t.check(JSON.stringify(exps8) === JSON.stringify(['export-png', 'export-svg', 'export-pdf', 'ch-csv']), '[S] (8) der Tipp zeigt PNG, SVG, PDF, CSV in derselben Liste', exps8)
+			const box8 = await pc.locator(MENU).first().boundingBox()
+			t.check(!!box8 && box8.x >= 0 && box8.y >= 0 && box8.x + box8.width <= PHONE.width && box8.y + box8.height <= PHONE.height, '[S] (8) das Menü bleibt im Bild', box8)
+			const [png8] = await Promise.all([
+				pc.waitForEvent('download', { timeout: 8000 }),
+				(async () => {
+					await pc.locator(`${MENU} button[data-knorke-menu-item="export-png"]`).first().tap({ timeout: 3000 })
+					// (job 635) cut texts: the dialog asks first
+					if (await until(async () => (await pc.locator('[data-knorke-dialog=export-cut]').count()) > 0, { timeout: 1500 })) {
+						await pc.locator('[data-knorke-dialog=export-cut] [data-knorke-action=export-cut-save]').first().tap({ timeout: 3000 })
+					}
+				})(),
+			])
+			t.check(png8.suggestedFilename().endsWith('.png'), '[C] (8) ein PNG wird geladen', png8.suggestedFilename())
 		} finally {
+			if (c) await world.drop(c)
 			await world.drop(b)
 			await world.drop(a)
 		}

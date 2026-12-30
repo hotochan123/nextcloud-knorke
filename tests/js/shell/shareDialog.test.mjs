@@ -349,12 +349,12 @@ test('R14-12 (stage 3, FEATURES.voting): a board-list row with access vote says 
 		],
 	}))
 	const rows = Object.fromEntries([...html.matchAll(/<li [^>]*data-knorke-board="(\d+)"[^>]*data-knorke-board-access="([a-z]+)"[^>]*>([\s\S]*?)<\/li>/g)]
-		// job 232: owner, origin and access in the card's second muted line
+		// job 232, 774: origin and access in the card's last muted line
 		.map(([, id, access, inner]) => [id, { access, meta: inner.match(/knorke-list__origin">([\s\S]*?)<\/span>/)?.[1].replace(/<!--[[\]]?-->/g, '') ?? '' }]))
 	assert.equal(rows[2].access, 'vote', '[data-knorke-board-access=vote] stays')
-	assert.equal(rows[2].meta, 'by Bob · Shared with you · Can vote')
+	assert.equal(rows[2].meta, 'Shared with you · Can vote')
 	assert.equal(rows[3].access, 'vote')
-	assert.equal(rows[3].meta, 'by Bob · Joined through a link · Can vote')
+	assert.equal(rows[3].meta, 'Joined through a link · Can vote')
 	assert.match(rows[4].meta, /Can facilitate/)
 	assert.equal(rows[4].access, 'moderate')
 	assert.match(rows[5].meta, /Can edit/)
@@ -550,4 +550,169 @@ test('job 248: yes with two links — the first renewal hits 403 links_disabled,
 	assert.equal(calls.length, 3, 'one POST only')
 	assert.equal(b.linksAllowed.value, false)
 	assert.equal(b.confirm.value, null)
+})
+
+// ---- job 774 ---------------------------------------------------------------------
+
+/** @param {object} b ShareDialog bindings @return {Promise<string>} HTML of the "People" tab with the dialog's state */
+const renderPeople = (b) => renderToString(createSSRApp(SharePeople, {
+	boardId: BOARD, shares: b.draft.value, stored: b.stored.value, policy: b.policy.value, loaded: b.sharesLoaded.value, failed: b.sharesFailed.value, busy: b.busy.value, error: b.peopleError.value,
+}))
+
+test('F54: a failed load of the shares never leads to a save: "People" shows only the error with "Try again", and saving sends nothing', async () => {
+	for (const failure of [new HttpError(0, 'network'), new HttpError(500, 'http_500'), new HttpError(401, 'http_401'), {}, null]) {
+		const { b } = dialog({ linkPolicy: null })
+		calls = []
+		answers.push(failure)
+		await b.load()
+		let html = await renderPeople(b)
+		assert.match(html, /data-knorke-error="shares-load"[\s\S]*data-knorke-action="shares-retry"/)
+		assert.doesNotMatch(html, /Not shared with anyone yet|sharee-search|share-save/)
+		b.onDraft([{ kind: 'user', id: 'eve', name: 'Eve', role: 'edit', available: true }])
+		await b.saveShares()
+		assert.deepEqual(calls.map((c) => c.method), ['GET'], 'no PUT without the stored list')
+
+		answers.push(withShares([BOB_MOD, STAFF_MOD]))
+		await b.load()
+		html = await renderPeople(b)
+		assert.doesNotMatch(html, /shares-load/)
+		assert.match(html, /data-knorke-share-item="user:bob"[\s\S]*data-knorke-share-item="group:staff"[\s\S]*share-save/)
+		assert.equal(b.draft.value.length, 2, 'the stored list is what gets edited')
+	}
+})
+
+test('F54: while the shares still load, "People" offers nothing to edit and nothing is saved', async () => {
+	const { b } = dialog({ linkPolicy: null })
+	const slow = deferred()
+	answers.push(slow.answer)
+	const loading = b.load()
+	assert.doesNotMatch(await renderPeople(b), /Not shared|sharee-search|share-save|shares-load/)
+	await b.saveShares()
+	assert.equal(calls.length, 1)
+	slow.resolve(withShares([BOB_MOD]))
+	await loading
+	assert.match(await renderPeople(b), /data-knorke-share-item="user:bob"/)
+})
+
+test('F58: the answer to a link change is lost: the dialog shows what holds on the server; the picked people stay', async () => {
+	const lost = () => new HttpError(0, 'network')
+	const { b } = dialog({ linkPolicy: null })
+	answers.push(withShares([BOB_MOD]))
+	await b.load()
+	b.onDraft([BOB_MOD, STAFF_MOD])
+
+	answers.push(lost(), withShares([BOB_MOD], { links: { edit: LINK(URL_EDIT), vote: null } }))
+	await b.toggleLink('edit')
+	assert.deepEqual(calls.slice(1).map((c) => c.method), ['POST', 'GET'])
+	assert.equal(b.links.value.edit?.url, URL_EDIT, 'the link is on')
+	assert.equal(b.draft.value.length, 2, 'the picked people stay')
+
+	answers.push(lost(), withShares([BOB_MOD], { links: { edit: { ...LINK(URL_EDIT), password: true }, vote: null } }))
+	b.settingsOpen.edit = true
+	await b.postLink('edit', { password: 'x' })
+	assert.equal(b.links.value.edit.password, true)
+	assert.equal(b.settingsOpen.edit, false, 'as after an answer')
+
+	// nothing changed on the server, or it does not answer at all: as before
+	answers.push(lost(), withShares([BOB_MOD], { links: { edit: { ...LINK(URL_EDIT), password: true }, vote: null } }))
+	await b.postLink('edit', { rotate: true })
+	assert.equal(b.links.value.edit.url, URL_EDIT)
+	answers.push(lost(), lost())
+	await b.postLink('edit', { rotate: true })
+	assert.equal(b.links.value.edit.url, URL_EDIT)
+	assert.equal(b.busy.value, false)
+})
+
+test('F109: "Turn off link" asks first; cancel keeps the link, yes turns it off', async () => {
+	const { b } = dialog({ linkPolicy: null, links: { edit: LINK(URL_EDIT), vote: null } })
+	await b.toggleLink('edit')
+	assert.deepEqual(b.confirm.value, { kind: 'off', role: 'edit' })
+	assert.equal(b.question.value.name, 'Turn off link?')
+	assert.equal(calls.length, 0, 'nothing is sent yet')
+	b.confirm.value = null
+	assert.equal(b.links.value.edit.url, URL_EDIT)
+	await b.toggleLink('edit')
+	b.qrOpen.edit = true
+	answers.push({})
+	await b.onConfirm()
+	assert.deepEqual(calls.map((c) => c.method), ['DELETE'])
+	assert.equal(b.links.value.edit, null)
+	assert.equal(b.qrOpen.edit, false)
+	assert.equal(b.confirm.value, null)
+})
+
+test('F56: the first password of a link asks in words of its own, a later one says "again"; a password in the field can be copied and says that it is not shown again', async () => {
+	const { b } = dialog({ linkPolicy: null, links: { edit: LINK(URL_EDIT), vote: null } })
+	b.setDraft('edit', { ...b.drafts.edit, password: 'S3cret!pw' })
+	await b.saveLink('edit')
+	assert.equal(b.confirm.value.kind, 'tighten')
+	assert.equal(b.question.value.name, 'Set a password?')
+	assert.doesNotMatch(b.question.value.message, /again/)
+	const html = await renderSettings(b)
+	assert.match(html, /helper-text="Copy the password now\. After saving, it cannot be shown again\."/)
+	assert.match(html, /data-stub="NcButton" variant="tertiary" aria-label="Copy password"/)
+	b.confirm.value = null
+	b.setLinks({ edit: { ...LINK(URL_EDIT), password: true }, vote: null })
+	assert.match(await renderSettings(b), / disabled[^>]*data-knorke-action="link-password-copy"/, 'nothing in the field, nothing to copy')
+	b.setDraft('edit', { ...b.drafts.edit, password: 'other' })
+	await b.saveLink('edit')
+	assert.equal(b.question.value.name, 'Set a new password?')
+	assert.match(b.question.value.message, /again/)
+})
+
+test('F108: closing with picked people that are not saved asks; "Save" saves and closes, "Discard" closes, back keeps them; nothing unsaved: it just closes', async () => {
+	const closes = (emitted) => emitted.filter(([name]) => name === 'close').length
+	const opened = async () => {
+		const d = dialog({ linkPolicy: null })
+		calls = []
+		answers.push(withShares([BOB_MOD]))
+		await d.b.load()
+		return d
+	}
+	const eve = { kind: 'user', id: 'eve', name: 'Eve', role: 'edit', available: true }
+
+	const same = await opened()
+	same.b.onDraft([BOB_MOD, eve])
+	same.b.onDraft([BOB_MOD])
+	same.b.onClose()
+	assert.equal(same.b.confirm.value, null, 'back to the saved list: no question')
+	assert.equal(closes(same.emitted), 1)
+
+	const { b, emitted } = await opened()
+	b.onDraft([BOB_MOD, eve])
+	b.onClose()
+	assert.equal(b.confirm.value.kind, 'unsaved')
+	assert.equal(b.question.value.confirm, 'Save')
+	b.onCancel()
+	assert.equal(b.confirm.value, null)
+	assert.equal(b.draft.value.length, 2, 'the picked people are still there')
+	assert.equal(closes(emitted), 0)
+
+	b.onClose()
+	answers.push(err(400, 'too_many_new_shares', { max: 1 }))
+	await b.onConfirm()
+	assert.equal(b.confirm.value, null, 'a refused save leads back to the list')
+	assert.equal(b.tab.value, 'people')
+	assert.equal(b.peopleError.value.code, 'too_many_new_shares')
+	assert.equal(closes(emitted), 0)
+
+	b.onClose()
+	answers.push(withShares([BOB_MOD, eve]))
+	await b.onConfirm()
+	assert.equal(calls.at(-1).method, 'PUT')
+	assert.equal(closes(emitted), 1)
+
+	// a dropped facilitator still asks about the links, then the dialog closes
+	const c = dialog({ linkPolicy: null })
+	await loadedWithModerators(c.b)
+	c.b.onDraft([STAFF_MOD])
+	c.b.onClose()
+	answers.push(withShares([STAFF_MOD], { links: { edit: LINK(URL_EDIT), vote: LINK(URL_VOTE) } }))
+	await c.b.onConfirm()
+	assert.equal(c.b.confirm.value.kind, 'renew')
+	assert.equal(closes(c.emitted), 0)
+	c.b.onCancel()
+	assert.equal(closes(c.emitted), 1)
+	const src = readFileSync(new URL('../../../src/components/ShareDialog.vue', import.meta.url), 'utf8')
+	assert.match(src, /@update:open="\(o\) => !o && onClose\(\)"/, 'X and Esc go through NcDialog')
 })

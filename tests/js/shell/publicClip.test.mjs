@@ -20,3 +20,10 @@ test('PublicApp removes knorke.clip on pagehide (and unhooks itself)', () => {
 	assert.match(src, /addEventListener\('pagehide', dropClip\)/)
 	assert.match(src, /removeEventListener\('pagehide', dropClip\)/)
 })
+
+test('F59: "Try again" after a failed join uses the typed name again instead of a reload that forgets it', () => {
+	const app = readFileSync(new URL('../../../src/PublicApp.vue', import.meta.url), 'utf8')
+	const view = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
+	assert.match(view, /if \(props\.mode === 'guest' && props\.guestName\) \{\s*emit\('retry'\)\s*return\s*\}\s*window\.location\.reload\(\)/)
+	assert.match(app, /:key="viewKey"[\s\S]*:guest-name="guestName"[\s\S]*@retry="viewKey\+\+"/)
+})

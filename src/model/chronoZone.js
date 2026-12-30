@@ -13,10 +13,14 @@
  *   plan, planZones.js): its box for the camera scale, a hit, and what a
  *   release there does (zoneDates: the child's dates within one unit more,
  *   n: the units the line grows)
- * A logarithmic line has none of this (its right end is its reference).
+ * A logarithmic line has none of this at its right end (its reference).
+ * (Job 627) The same zone left of the frame, on every scale, for a child
+ * dragged to the first date (lineStartOf): a release adds one unit before
+ * the start, on a logarithmic line one step of "‹ earlier" (startZoneDates).
  */
-import { chLabel, checkDate, chronoTexts, contentEnd, dateAt, evenUnitsAt, isChShape, lastDate, lineEnd, unitDate, unitW, xOf, yearValue } from './chrono.js'
-import { CH_W_MAX, chronoLine, clampDates, eventPointDx, isChrono, lastOn } from './chronoFrame.js'
+import { chLabel, checkDate, chronoTexts, contentEnd, dateAt, evenUnitsAt, isChShape, lastDate, lineEnd, localToday, logReach, reachYears, unitDate, unitW, xOf, yearValue, yearsText } from './chrono.js'
+import { extendPlan } from './chronoEdit.js'
+import { CH_W_MAX, chronoLine, clampDates, clampStart, eventPointDx, firstOn, isChrono, lastOn } from './chronoFrame.js'
 import { isLocked } from './locks.js'
 import { unitCount } from './planEdit.js'
 import { ZONE_END_W_PX, ZONE_GAP_PX, ZONE_MIN_PX } from './planZones.js'
@@ -43,7 +47,22 @@ export function lineEndOf(model, id, today) {
 	return { a, ch, x, end, last: lastOn(ch, end) }
 }
 
-export { clampDates }
+/**
+ * @param {object} model SceneModel
+ * @param {string} id a chronology
+ * @param {string} today the local date of today
+ * @return {{a: object, ch: object, first: string}|null} its box (world), the line (chronoLine) and the first date a child
+ *   may take in a drag (firstOn), on every scale; null: no chronology
+ */
+export function lineStartOf(model, id, today) {
+	const it = model?.has?.(id) ? model.get(id) : null
+	const a = isChrono(it) ? model.abs(id) : null
+	if (!a || a.r) return null
+	const ch = chronoLine(model, id)
+	return { a, ch, first: firstOn(ch, a.w, today) }
+}
+
+export { clampDates, clampStart }
 
 /**
  * @param {string} last the last date (lineEndOf)
@@ -51,6 +70,14 @@ export { clampDates }
  */
 export function edgeText(last) {
 	return chronoTexts().edgeEnd.replace('{date}', chLabel(last))
+}
+
+/**
+ * @param {string} first the first date (lineStartOf)
+ * @return {string} the badge "Start of line · 1 Sep 1989"
+ */
+export function startText(first) {
+	return chronoTexts().edgeStart.replace('{date}', chLabel(first))
 }
 
 /**
@@ -77,13 +104,38 @@ export function dragDates(model, c, o, dx, today) {
 }
 
 /**
+ * (Job 627) The line one release on the left zone longer: one unit earlier, a logarithmic one by one step of "‹ earlier".
+ *
  * @param {object} model SceneModel
  * @param {string} id a chronology
- * @return {boolean} the zone may show: an even or "lens" chronology that is not locked and stays within CH_W_MAX
+ * @param {string} today the local date of today
+ * @return {{L: object, ch: object, W: number, first: string, ext: {ch: (object|null), extend: object}}|null} L: lineStartOf,
+ *   ch, W, first: the longer line, its frame's width and its first date, ext: the layoutOps options; null: it cannot
+ *   start earlier (the first date, CH_W_MAX)
  */
-export function zonePossible(model, id) {
+function earlierLine(model, id, today) {
+	const L = lineStartOf(model, id, today)
+	const p = L !== null ? extendPlan(model, id, 'left', 1, today, 1) : null
+	if (p === null) return null
+	const ch = p.ch ?? L.ch
+	const W = L.a.w + p.extend.left
+	const first = p.ch !== null ? ch.start : firstOn(ch, W, today)
+	return W <= CH_W_MAX && yearValue(first) < yearValue(L.first) ? { L, ch, W, first, ext: { ch: p.ch, extend: p.extend } } : null
+}
+
+/**
+ * @param {object} model SceneModel
+ * @param {string} id a chronology
+ * @param {'end'|'start'} [side] (job 627) the zone right or left of the frame
+ * @param {string} [today] the local date of today
+ * @return {boolean} the zone may show: a chronology that is not locked and stays within CH_W_MAX; at its end an even or
+ *   "lens" one only, at its start one that can start earlier
+ */
+export function zonePossible(model, id, side = 'end', today = localToday()) {
 	const it = model?.has?.(id) ? model.get(id) : null
-	if (!isChrono(it) || isLocked(it) || it.data.ch.scale === 'log') return false
+	if (!isChrono(it) || isLocked(it)) return false
+	if (side === 'start') return earlierLine(model, id, today) !== null
+	if (it.data.ch.scale === 'log') return false
 	const a = model.abs(id)
 	return !!a && !a.r && a.w + unitW(chronoLine(model, id)) * ZONE_UNITS <= CH_W_MAX
 }
@@ -91,12 +143,13 @@ export function zonePossible(model, id) {
 /**
  * @param {{x: number, y: number, w: number, h: number}} a the chronology's box (world)
  * @param {number} scale camera scale
- * @return {{x: number, y: number, w: number, h: number}} the zone "Extend line" (world): 12 screen px right of the
+ * @param {'end'|'start'} [side] right or (job 627) left of the frame
+ * @return {{x: number, y: number, w: number, h: number}} the zone "Extend line" (world): 12 screen px beside the
  *   frame, 64 wide, as high as the frame (at least ZONE_MIN_PX)
  */
-export function zoneRect(a, scale) {
+export function zoneRect(a, scale, side = 'end') {
 	const s = Number.isFinite(scale) && scale > 0 ? scale : 1
-	return { x: a.x + a.w + ZONE_GAP_PX / s, y: a.y, w: ZONE_END_W_PX / s, h: Math.max(a.h, ZONE_MIN_PX / s) }
+	return { x: side === 'start' ? a.x - (ZONE_GAP_PX + ZONE_END_W_PX) / s : a.x + a.w + ZONE_GAP_PX / s, y: a.y, w: ZONE_END_W_PX / s, h: Math.max(a.h, ZONE_MIN_PX / s) }
 }
 
 /**
@@ -144,19 +197,42 @@ export function zoneDates(model, c, today) {
 }
 
 /**
- * @param {{unit: string}} ch the line
- * @param {number} n units
+ * (Job 627) A release on the left zone: the child moves into the new unit before the line's start, an event on its
+ * first day, a period with its start there and its length on the line kept; on a logarithmic line to the first date
+ * one step of "‹ earlier" further back. The line starts exactly there (ext).
+ *
+ * @param {object} model SceneModel
+ * @param {object} c the dragged child
+ * @param {string} today the local date of today
+ * @return {{dates: object, n: number, ext: {ch: (object|null), extend: object}}|null} its dates, what the line grows by
+ *   (units; on a logarithmic line years, rounded as reachYears) and the layoutOps options; null: no zone here
+ */
+export function startZoneDates(model, c, today) {
+	const E = isChShape(c) ? earlierLine(model, c.parent ?? null, today) : null
+	if (E === null) return null
+	const { L, ch, W, first, ext } = E
+	const n = ch.scale === 'log' ? reachYears(logReach(ch, W).back - logReach(L.ch, L.a.w).back) : ZONE_UNITS
+	if (c.data.kind === 'chEvent') return { dates: { at: first }, n, ext }
+	const len = checkDate(c.data.from) && checkDate(c.data.to) ? xOf(L.ch, c.data.to, L.a.w, today) - xOf(L.ch, c.data.from, L.a.w, today) : 0
+	const to = dateAt(ch, xOf(ch, first, W, today) + Math.max(0, len), W, today)
+	return { dates: { from: first, to: yearValue(to) < yearValue(first) ? first : to }, n, ext }
+}
+
+/**
+ * @param {{unit: string, scale: string}} ch the line
+ * @param {number} n units (a logarithmic line: years)
  * @return {string} "1 month", "2 years"
  */
 export function lineUnits(ch, n) {
 	const T = chronoTexts()
+	if (ch.scale === 'log') return n === 1 ? T.dYear1 : T.dYears.replace('{n}', yearsText(n))
 	if (ch.unit === 'year') return n === 1 ? T.dYear1 : T.dYears.replace('{n}', String(n))
 	return unitCount(ch.unit, n)
 }
 
 /**
  * @param {object} ch the line
- * @param {number} n units the release adds
+ * @param {number} n units the release adds (lineUnits)
  * @return {string} the badge "Release: line +1 month"
  */
 export function releaseText(ch, n) {

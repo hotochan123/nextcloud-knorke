@@ -48,7 +48,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { K, APP, CANVAS, api, put, ulid, seedOps, openBoard, waitReady, until, sleep, field, action, itemMap } from '../lib/harness.mjs'
 import { bridge, outDir } from '../lib/bridge.mjs'
-import { BOARD_MENUS, menuAction } from '../lib/moderation.mjs'
+import { BOARD_MENUS, contextExports, menuAction } from '../lib/moderation.mjs'
 import { decodePng, isPng, pixelIs, pngHeader } from '../lib/png.mjs'
 
 /** The camera alice and bob open with: world (0, 0) 300 px right of and 250 px below the canvas corner, 100 %. */
@@ -192,13 +192,14 @@ export const E67 = {
 			t.must(await until(async () => ((await K.scene(pa))?.reactions ?? []).some((r) => r.id === N1 && same(r.shown.map(([e, n]) => [e, n]), [[THUMBS, 1]])), { timeout: 5000 }),
 				'[D] Vorbedingung: N1 zeigt 👍 1', (await K.scene(pa))?.reactions)
 			await pa.keyboard.press('Escape')
-			// the grid on (G with the canvas focus), N2 locked and selected
+			// the grid on (G with the canvas focus; job 648: with nothing selected), N2 locked and selected
+			await pa.keyboard.press('Escape')
+			await pa.keyboard.press('g')
+			t.must(await until(async () => (await K.scene(pa))?.grid === true, { timeout: 3000 }), '[D] Vorbedingung: das Raster ist an (G)', (await K.scene(pa))?.grid)
 			const c2 = await K.w2s(pa, 100, 500)
 			t.must(await canvasAt(pa, c2), '[D] Vorbedingung: die Mitte von N2 liegt frei auf der Leinwand', c2)
 			await pa.mouse.click(c2.x, c2.y)
 			t.must(await until(async () => same(await K.selection(pa), [N2]), { timeout: 3000 }), '[D] Vorbedingung: N2 gewählt', await K.selection(pa))
-			await pa.keyboard.press('g')
-			t.must(await until(async () => (await K.scene(pa))?.grid === true, { timeout: 3000 }), '[D] Vorbedingung: das Raster ist an (G)', (await K.scene(pa))?.grid)
 			await pa.keyboard.press('Control+Shift+L')
 			t.must(await until(async () => !!(await itemMap(pa)).get(N2)?.lock, { timeout: 3000 }), '[D] Vorbedingung: N2 gesperrt (Strg+Umschalt+L)', (await itemMap(pa)).get(N2)?.lock)
 			t.must(same(await K.selection(pa), [N2]), '[D] Vorbedingung: N2 bleibt gewählt', await K.selection(pa))
@@ -276,8 +277,10 @@ export const E67 = {
 			t.must(await until(() => pa.locator(MENU).first().isVisible().catch(() => false), { timeout: 3000 }), '[C] (e) das Kontextmenü öffnet sich auf F')
 			t.check(same(await K.selection(pa), [F]), '[C] (e) der Rechtsklick wählt F', await K.selection(pa))
 			const entries = await pa.locator(`${MENU} [data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-			// job 230: the exports of the selection stand before "Delete", the last entry
-			t.check(entries.slice(entries.indexOf('export-png'), entries.indexOf('export-png') + 5).join() === 'export-png,export-svg,export-pdf,export-bpmn,export-csv' && entries.at(-1) === 'delete', '[C] (e) export-png zuerst der Exporte, „Delete“ zuletzt', entries)
+			// job 230: the exports of the selection stand before "Delete", the last entry; job 639: under "Export ▸"
+			t.check(entries.indexOf('export') >= 0 && entries.indexOf('export') < entries.indexOf('delete') && entries.at(-1) === 'delete', '[C] (e) „Export ▸“ vor „Delete“, „Delete“ zuletzt', entries)
+			const exps = await contextExports(pa)
+			t.check(exps[0] === 'export-png', '[C] (e) export-png zuerst der Exporte', exps)
 			const fe = await download(pa, () => pa.locator(`${MENU} [data-knorke-menu-item=export-png]`).first().click())
 			t.must(!!fe, '[C] (e) export-png aus dem Kontextmenü lädt eine Datei')
 			const le = await lastExport(pa)

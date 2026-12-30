@@ -283,7 +283,7 @@ export const E92 = {
 			t.must(await until(async () => !!(await look(p, TOOLPOP)), { timeout: 5000 }), '[D] Vorbedingung: die Varianten des Frames sind offen')
 			const frameIcons = await p.evaluate(() => [...document.querySelectorAll('[data-knorke-tool-variants] [data-knorke-tool-option]')].map((el) => !!el.querySelector('svg path[d]')))
 			await picture(p, 'frame-options')
-			t.check(frameIcons.length === 2 && frameIcons.every(Boolean), '[C] (1) Frame und Swimlanes zeigen je ein Bild', frameIcons)
+			t.check(frameIcons.length === 4 && frameIcons.every(Boolean), '[C] (1) Frame, Swimlanes, Projektplan und Chronik zeigen je ein Bild', frameIcons)
 			await p.keyboard.press('Escape')
 			t.must(await until(async () => !(await look(p, TOOLPOP)), { timeout: 5000 }), '[D] Vorbedingung: das Frame-Popover ist zu')
 

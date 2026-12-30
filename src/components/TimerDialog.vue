@@ -14,41 +14,8 @@
 			{{ view.state === 'done' ? t('knorke', 'Time\'s up') : view.text }}
 			<span v-if="view.state === 'paused'">({{ t('knorke', 'Paused') }})</span>
 		</p>
-		<div class="knorke-timerdialog__row" role="group" :aria-label="t('knorke', 'Duration')">
-			<button v-for="m in PRESETS"
-				:key="m"
-				type="button"
-				class="knorke-chip"
-				:class="{ 'knorke-chip--active': minutes === String(m) }"
-				:disabled="busy"
-				:aria-pressed="minutes === String(m) ? 'true' : 'false'"
-				@click="minutes = String(m)">
-				{{ n('knorke', '%n min', '%n min', m) }}
-			</button>
-		</div>
-		<label class="knorke-timerdialog__field">
-			<span>{{ t('knorke', 'Minutes') }}</span>
-			<input v-model="minutes"
-				type="number"
-				min="0.1"
-				max="99.98"
-				step="any"
-				inputmode="decimal"
-				:disabled="busy"
-				data-knorke-field="timer-minutes"
-				@keydown.enter.prevent="start">
-		</label>
-		<p v-if="tooLong" class="knorke-dialog__error" role="alert">
-			{{ t('knorke', 'At most 99:59.') }}
-		</p>
-		<label class="knorke-timerdialog__mute">
-			<input type="checkbox"
-				:checked="muted"
-				@change="(e) => $emit('mute', e.target.checked)">
-			<span>{{ t('knorke', 'Mute sound') }}</span>
-		</label>
-		</div>
-		<template #actions>
+		<!-- (job 781) what acts on the timer that exists: under its rest, wrapping, so every label stays whole -->
+		<div v-if="timer" class="knorke-timerdialog__now" role="group" :aria-label="t('knorke', 'Timer')">
 			<NcButton v-if="running"
 				variant="secondary"
 				:disabled="busy"
@@ -84,6 +51,42 @@
 				@click="$emit('action', 'stop')">
 				{{ t('knorke', 'Stop') }}
 			</NcButton>
+		</div>
+		<div class="knorke-timerdialog__row" role="group" :aria-label="t('knorke', 'Duration')">
+			<button v-for="m in PRESETS"
+				:key="m"
+				type="button"
+				class="knorke-chip"
+				:class="{ 'knorke-chip--active': minutes === String(m) }"
+				:disabled="busy"
+				:aria-pressed="minutes === String(m) ? 'true' : 'false'"
+				@click="minutes = String(m)">
+				{{ n('knorke', '%n min', '%n min', m) }}
+			</button>
+		</div>
+		<label class="knorke-timerdialog__field">
+			<span>{{ t('knorke', 'Minutes') }}</span>
+			<input v-model="minutes"
+				type="number"
+				min="0.1"
+				max="99.98"
+				step="any"
+				inputmode="decimal"
+				:disabled="busy"
+				data-knorke-field="timer-minutes"
+				@keydown.enter.prevent="start">
+		</label>
+		<p v-if="tooLong" class="knorke-dialog__error" role="alert">
+			{{ t('knorke', 'At most 99:59.') }}
+		</p>
+		<label class="knorke-timerdialog__mute">
+			<input type="checkbox"
+				:checked="muted"
+				@change="(e) => $emit('mute', e.target.checked)">
+			<span>{{ t('knorke', 'Mute sound') }}</span>
+		</label>
+		</div>
+		<template #actions>
 			<NcButton variant="primary"
 				:disabled="busy || ms === null"
 				data-knorke-action="timer-start"

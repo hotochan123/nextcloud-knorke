@@ -162,6 +162,6 @@ test('shell wiring (R13, stage 3): ConnectionBanner shows exactly the one role b
 	assert.match(view, /:role-banner="roleBanner"/)
 	assert.match(view, /<Toolbar v-if="ready && uiMode === 'edit' && !frozen"/)
 	// job 190: also without a selection while locked items are offered
-	assert.match(view, /<ContextBar v-if="ready && uiMode === 'edit' && !frozen && \(selection\.count > 0 \|\| selection\.lockedOffer > 0\)"/)
+	assert.match(view, /<ContextBar v-if="ready && uiMode === 'edit' && !frozen && !selection\.editorNotice && \(selection\.count > 0 \|\| selection\.lockedOffer > 0\)"/)
 	assert.match(view, /onMode: \(x\) => \{ uiMode\.value = x \}/)
 })

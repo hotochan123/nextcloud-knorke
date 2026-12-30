@@ -44,7 +44,8 @@ use Psr\Log\LoggerInterface;
  *          limit (per item, per person against the state after the earlier
  *          ops of the batch) / ok. Type, scope, perItem and per are checked
  *          only for an increase (R17-K1, R17-K2): n ≤ the voter's current
- *          row on a live item is always ok. Only votes on LIVE items count
+ *          row on a live item is always ok. The scope is the frame with
+ *          the frames inside it, at any depth. Only votes on LIVE items count
  *          (R16): `mine`, `left` and the budget, with no scope filter (rows
  *          on items moved out of the scope frame keep counting, R17-K2);
  *          n = 0 on a deleted item is ok and deletes the row. Nothing
@@ -79,6 +80,8 @@ class VoteService {
         private FastCache $cache,
         private IDBConnection $db,
         private LoggerInterface $logger,
+        // queues the automatic board history state after a meta write (null in tests)
+        private ?HistoryTrigger $history = null,
     ) {
     }
 
@@ -376,6 +379,18 @@ class VoteService {
         }
         $items = $this->store->items($board, array_map('strval', $ids));
         $live = static fn (string $id): bool => isset($items[$id]) && !$items[$id]['deleted'];
+        // The scope frame and the frames inside it, read only for an item that is no direct child.
+        $area = null;
+        $inScope = function (array $item) use ($board, $cfg, &$area): bool {
+            if ($cfg['scope'] === null || $item['parent_id'] === $cfg['scope']) {
+                return true;
+            }
+            if ($item['parent_id'] === null) {
+                return false;
+            }
+            $area ??= PrivateWriting::framesIn($cfg['scope'], $this->store->liveFrameParents($board));
+            return isset($area[$item['parent_id']]);
+        };
         $cur = $rows;
         foreach ($ops as $i => $op) {
             if ($res[$i] !== null) {
@@ -407,7 +422,7 @@ class VoteService {
             // scope. Lowering or taking back a vote is always possible, also
             // after an editor moved the item out of the scope frame.
             $raise = $n > ($cur[$id] ?? 0);
-            if ($raise && (!in_array($item['type'], $cfg['types'], true) || ($cfg['scope'] !== null && $item['parent_id'] !== $cfg['scope']))) {
+            if ($raise && (!in_array($item['type'], $cfg['types'], true) || !$inScope($item))) {
                 $res[$i] = 'bad';
                 continue;
             }
@@ -687,6 +702,7 @@ class VoteService {
     private function afterCommit(int $board, ?array $write): void {
         if ($write !== null && ($write['written'] ?? true)) {
             $this->cache->bumpRev($board, $write['metaRev']);
+            $this->history?->changed($board);
         }
     }
 

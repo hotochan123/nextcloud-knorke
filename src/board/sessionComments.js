@@ -81,6 +81,7 @@
  * switch "Show bubbles" is localStorage knorke.bubbles = '0' (every board of
  * this browser). No comment action is an undo step.
  */
+import { ulid } from '../model/ids.js'
 import { mindTree, nodesOf, visibleAncestor } from '../model/mindmap.js'
 import { isEmoji, reactionOf, reactionPatch, summarize } from '../model/reactions.js'
 import { HttpError } from '../sync/http.js'
@@ -106,6 +107,8 @@ export class SessionComments {
 	 */
 	constructor(h) {
 		this.h = h
+		/** @type {Map<string, string>} job 774: content of a comment whose Send failed -> its id */
+		this.unsent = new Map()
 	}
 
 	// ---- job 172: emoji reactions ------------------------------------------
@@ -516,14 +519,30 @@ export class SessionComments {
 	}
 
 	/**
+	 * Job 774: a new comment with an id of its own. After an error the same
+	 * comment goes out with the same id again: when only the answer got
+	 * lost, the server finds it and stores no second one.
+	 *
+	 * @param {object} body body of route 36/41
+	 * @return {Promise<object>} the thread
+	 */
+	async sendComment(body) {
+		const content = JSON.stringify(body)
+		const cid = this.unsent.get(content) ?? ulid()
+		this.unsent.set(content, cid)
+		const res = await this.commentCall((api) => api.create({ ...body, cid }))
+		this.unsent.delete(content)
+		return res.thread
+	}
+
+	/**
 	 * @param {{text: string, item: (string|null), node?: (string|null), x: number, y: number}} o a new thread
 	 *   (job 195: node, the node of a mind map item)
 	 * @return {Promise<object>} the thread
 	 */
 	async createThread({ text, item = null, node = null, x, y }) {
 		const on = typeof item === 'string' && typeof node === 'string' ? { node } : {}
-		const res = await this.commentCall((api) => api.create({ text, x, y, item: typeof item === 'string' ? item : null, ...on }))
-		return res.thread
+		return this.sendComment({ text, x, y, item: typeof item === 'string' ? item : null, ...on })
 	}
 
 	/**
@@ -532,7 +551,7 @@ export class SessionComments {
 	 * @return {Promise<object>} the thread
 	 */
 	async replyTo(thread, text) {
-		return (await this.commentCall((api) => api.create({ text, thread }))).thread
+		return this.sendComment({ text, thread })
 	}
 
 	/**

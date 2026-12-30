@@ -4,7 +4,13 @@
 -->
 <template>
 	<div class="knorke-people">
-		<div v-if="!loaded" class="knorke-people__loading">
+		<NcNoteCard v-if="failed" type="error" data-knorke-error="shares-load">
+			<p>{{ t('knorke', 'Could not load who has access.') }}</p>
+			<NcButton data-knorke-action="shares-retry" @click="$emit('retry')">
+				{{ t('knorke', 'Try again') }}
+			</NcButton>
+		</NcNoteCard>
+		<div v-else-if="!loaded" class="knorke-people__loading">
 			<NcLoadingIcon :size="28" :name="t('knorke', 'Loading …')" />
 		</div>
 		<template v-else>
@@ -208,12 +214,14 @@ const props = defineProps({
 	/** sharing policy of the owner {sharing, groups, teams, groupMembersOnly} or null (not loaded) */
 	policy: { type: Object, default: null },
 	loaded: { type: Boolean, default: false },
+	/** (job 774) the share list could not be loaded: only the error and "Try again" */
+	failed: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
 	/** error of the last save: {code, text, at} */
 	error: { type: Object, default: null },
 })
 
-const emit = defineEmits(['update:shares', 'save'])
+const emit = defineEmits(['update:shares', 'save', 'retry'])
 
 const picked = ref(null)
 const options = ref([])

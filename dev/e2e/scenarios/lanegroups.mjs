@@ -18,7 +18,7 @@
  *       lane 3's height, at both; Ctrl+Z puts it back, at both;
  *   (4) "Dissolve lane group": gw 0 again, N at its first x, at both and at
  *       the server;
- *   (5) "Create column group" on the head of column 1: bob sees cg 48.
+ *   (5) "Create column group" on the head of column 1: bob sees cg 44.
  * Own board, no instance setting: before E09, directly after E86. Flake
  * gate: --only E91 --repeat 3.
  *
@@ -186,8 +186,8 @@ export const E91 = {
 			await menuItem(pa, 'column-group')
 			t.check(await until(async () => (await pa.locator(EDITOR).count()) > 0, { timeout: 3000 }), '[S] (5) der Editor der Spaltengruppe öffnet sich')
 			await pa.keyboard.press('Escape')
-			t.check(await until(async () => (await sceneLanes(pb, F))?.cg === 48 && (await sceneLanes(pb, F))?.cgroups.length === 1, { timeout: 5000 }),
-				'[C] (5) bob sieht die Spaltengruppe (cg 48)', await sceneLanes(pb, F))
+			t.check(await until(async () => (await sceneLanes(pb, F))?.cg === 44 && (await sceneLanes(pb, F))?.cgroups.length === 1, { timeout: 5000 }),
+				'[C] (5) bob sieht die Spaltengruppe (cg 44)', await sceneLanes(pb, F))
 		} finally {
 			await world.drop(b)
 			await world.drop(a)

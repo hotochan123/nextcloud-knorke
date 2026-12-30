@@ -28,7 +28,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { layoutOps, eventSize, CH_LINE_BAND_H } from '../../../src/model/chronoFrame.js'
+import { layoutOps, eventSize, BRACKET_H } from '../../../src/model/chronoFrame.js'
 import { applyPatch } from '../../../src/model/paths.js'
 import { IMAGE_CHUNK } from '../../../src/model/shapeImage.js'
 import { PALETTE } from '../../../src/model/tokens.js'
@@ -133,7 +133,7 @@ function modelOf(items) {
  */
 function addChild(items, fid, child, id, z, widen = false) {
 	const data = child.kind === 'chEvent' ? { ...child.data, kind: 'chEvent', at: child.at, side: 'auto' } : { ...child.data, kind: 'chPeriod', from: child.from, to: child.to }
-	const size = child.kind === 'chEvent' ? { w: eventSize(data).w, h: eventSize(data).h + 64 } : { w: 160, h: CH_LINE_BAND_H }
+	const size = child.kind === 'chEvent' ? { w: eventSize(data).w, h: eventSize(data).h + 64 } : { w: 160, h: BRACKET_H }
 	const lay = layoutOps(modelOf(items), fid, { today: TODAY, add: { ...data, ...size }, widen })
 	if (lay.error) throw new Error('layout ' + lay.error + ' for ' + JSON.stringify(child))
 	for (const op of lay.ops) applyPatch(items.find((i) => i.id === op.id), op.p)
@@ -161,14 +161,14 @@ function out(items) {
  * @param {string} title the chronology's title
  * @param {object} ch its data.ch
  * @param {number} w its width at the start
- * @param {Array} events [date, title, category, kind?]
+ * @param {Array} events [date, title, category, kind?] (kind 'big', 'image' or, job 637, an object of more data)
  * @param {Array} periods [from, to, name, palette key, bracket?]
  * @param {string} letter of its ids
  * @param {Function} [newId] ids instead (a seed: lib/harness.mjs ulid)
  * @param {boolean} [widen] (job 569) laid by the app today (false: as before job 569, as existing boards are)
  * @return {{items: object[], ops: object[], id: string}}
  */
-function chronology(title, ch, w, events, periods, letter, newId, widen = false) {
+export function chronology(title, ch, w, events, periods, letter, newId, widen = false) {
 	const id = newId ?? ids(letter)
 	const z = zs()
 	const fid = id()
@@ -181,6 +181,8 @@ function chronology(title, ch, w, events, periods, letter, newId, widen = false)
 		const data = { text, cat: CAT[cat] }
 		if (kind === 'big') data.evKind = 'big'
 		if (kind === 'image') Object.assign(data, { evKind: 'image', ...mauerfallPicture(), src: MAUERFALL_SRC })
+		// (job 637) the reference boards: any other data of the event (evKind, img, imgR, src) as given
+		if (kind !== null && typeof kind === 'object') Object.assign(data, kind)
 		addChild(items, fid, { kind: 'chEvent', at, data }, id, z, widen)
 	}
 	return { ...out(items), id: fid }

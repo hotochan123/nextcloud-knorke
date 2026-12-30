@@ -29,7 +29,7 @@
  *   (marker: none of the class names "Ellipse", "Arrow", "Star", "Wedge",
  *   "RegularPolygon"; "Transformer" and Filters are no markers, Konva core
  *   mentions them itself)
- * - the three JS files main, vendor and canvas together exceed 620 KiB
+ * - the three JS files main, vendor and canvas together exceed 649 KiB
  *   with gzip -9 (350 until factory job 155, whose undo rule needed the
  *   room: main stood at 349.8; 360 until factory job 172, reactions: 364.2;
  *   370 until factory job 173, tables: 374.9 after the merge with job 172;
@@ -188,7 +188,25 @@
  *   keep out of every label of the plan: 616.54; 617 until factory job 620,
  *   squeezed gaps of a chronology with magnifier: 618.53 after the merge
  *   with job 619; 619 until factory job 623, a dropped picture file never
- *   opens a new tab: 619.3)
+ *   opens a new tab: 619.3; 620 until factory job 624, a finger on a
+ *   neighbour hits it, not a handle: 620.27 after the merge with job 625;
+ *   621 until factory job 626, periods of a chronology are always
+ *   brackets: 621.22 after the merge with job 627; 622 until factory job
+ *   631, a chronology shortened at its ends: 622.9; 623 until factory job
+ *   633, a new picture event of a chronology has its size at once: 623.0;
+ *   624 until factory job 635, exports with uncut texts: 626.9; 627 until
+ *   factory job 636, the hint of a cut text's whole text: 628.99; 629 until its round 1, the hint's place beside the item: 629.3;
+ *   630 until factory job 639, the submenu "Export ▸" of the right-click menu: 630.6; 631
+ *   until factory job 638, the category button of chronology events and the
+ *   editable view "By category": 631.7 after the merge with job 639; 632 until factory job
+ *   640, the editor of a card with a picture covers it, grows and is seen whole when it opens: 633.2 after the merge with job 638;
+ *   634 until factory job 646, large new items land fully in view: 634.4; 635 until
+ *   factory job 648, typing into the selected item: 635.2 after the merge with job 647;
+ *   636 until factory job 656, new large items on top, end pills and start card in view: 636.1;
+ *   637 until factory job 660, new items from "Insert" avoid existing content: 637.7;
+ *   638 until factory job 661, typing into mind map nodes and table cells: 638.4 after the merge with job 660;
+ *   639 until factory job 774, the bughunt's 108 fixes: 646.1; 647 until factory job 781, the finds of the acceptance run: 647.1;
+ *   648 until factory job 784, the comment window beside open panels: 648.0)
  * - the bundle does not match src/ on disk (build/check-fresh.mjs: a source
  *   saved while vite was bundling, or no source maps to tell)
  * - (SPEC-M1 §24, R13) a bundled package without a LICENSE file of its own
@@ -208,7 +226,7 @@ import { constants, gzipSync } from 'node:zlib'
 import { checkFresh } from './check-fresh.mjs'
 import { LAZY_AREAS } from './lazy-areas.mjs'
 
-export const GZIP_BUDGET = 620 * 1024
+export const GZIP_BUDGET = 649 * 1024
 /** (job 172) gzip -9 budget of the one lazy emoji chunk. */
 export const EMOJI_BUDGET = 160 * 1024
 /** (job 217) The lazy parts: chunk name → the roots it must hold (build/lazy-areas.mjs). */

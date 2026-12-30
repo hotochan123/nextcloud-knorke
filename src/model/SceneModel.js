@@ -84,10 +84,10 @@
  * Items returned by get() are the model's own objects: read, never mutate.
  */
 import RBush from 'rbush'
-import { localToday } from './chrono.js'
-import { chronoLine, eventSize, isChrono } from './chronoFrame.js'
-import { CARD_STEP, LABEL_STEP } from './chronoZoom.js'
-import { denseEvents, eventGeometry } from './chronoView.js'
+import { isChShape, localToday } from './chrono.js'
+import { BRACKET_STEP, bracketTop, chronoLine, eventSize, isChrono, lineYOf } from './chronoFrame.js'
+import { CARD_STEP, LABEL_STEP, bracketRow } from './chronoZoom.js'
+import { denseEvents, eventGeometry, settledBrackets } from './chronoView.js'
 import { capSize, labelBox, normalizeEndpoint, routeConnector } from './connectors.js'
 import { distToPolyline, pointInPolygon, rotatedBBox, toLocal } from './geometry.js'
 import { fieldValue, layerRank, textPathOf, typeInfo } from './registry.js'
@@ -494,11 +494,18 @@ export class SceneModel {
 	 */
 	#chronoHit = new Map()
 	/**
-	 * (Job 620) The stored x and w of the items a local preview moved or sized (moveLocal, setBoxesLocal), until
+	 * (Job 620) The stored x, y and w of the items a local preview moved or sized (moveLocal, setBoxesLocal), until
 	 * their upsert, their removal, load() or the preview taking them back: a chronology reads from them whether it
 	 * was laid with squeezed gaps (chronoFrame.js laidWithGaps), which a drag must not change.
 	 */
 	#storedBox = new Map()
+	/**
+	 * (Job 626) The items of a chronology that show elsewhere than stored (chronoView.js settledBrackets), as they
+	 * arrived: their y and h (a chronology: h and data.chLine) in #items are the shown ones.
+	 *
+	 * @type {Map<string, WireItem>}
+	 */
+	#stored = new Map()
 	/**
 	 * (job 591) the text boxes each dependency's route was made with (#labelKey; none: no entry)
 	 * @type {Map<string, string>}
@@ -509,6 +516,8 @@ export class SceneModel {
 	 * @type {Map<string, object|null>}
 	 */
 	#planViews = new Map()
+	/** (Job 774) The model of an export with uncut texts: its dependencies keep out of the labels as that export draws them. */
+	uncut = false
 
 	/**
 	 * (Job 615) plan id → its top bar {z, id} by (z, id), or null for a plan
@@ -518,6 +527,10 @@ export class SceneModel {
 	 * @type {Map<string, {z:string, id:string}|null>}
 	 */
 	#topBar = new Map()
+	/** (job 658) the chains of #containerChain, cleared with every change */
+	#chains = new Map()
+	/** (job 658) every item's place in the stacking order, null after a change of the order */
+	#ranks = null
 
 	/**
 	 * Bulk load (snapshot or resync): replaces everything (local connector
@@ -531,6 +544,8 @@ export class SceneModel {
 		this.#beside.clear()
 		this.#planViews.clear()
 		this.#topBar.clear()
+		this.#chains.clear()
+		this.#ranks = null
 		this.#items.clear()
 		this.#abs.clear()
 		this.#kids.clear()
@@ -544,7 +559,8 @@ export class SceneModel {
 		this.#groups.clear()
 		this.#watch.clear()
 		this.#watchEntries.clear()
-		for (const src of items ?? []) {
+		this.#stored.clear()
+		for (const src of this.#settle(items ?? [], [])) {
 			if (!src || typeof src.id !== 'string') continue
 			const old = this.#items.get(src.id)
 			if (old) {
@@ -604,17 +620,22 @@ export class SceneModel {
 	apply({ upserts = [], removes = [] } = {}) {
 		this.#chronoHit.clear()
 		this.#topBar.clear()
+		this.#chains.clear()
 		const summary = { added: [], removed: [], updated: new Map(), geometry: new Set(), reordered: false }
 		const dirty = new Set()
 		const added = new Set()
 		const touched = new Set()
 		const goneEntries = []
+		const all = this.#settle(upserts, removes)
 		// (job 591) the containers a change happens in: a plan's dependencies follow the texts of its bars
 		const plans = new Set()
+		// (job 782) a dependency's tip takes room from the text before the bar it enters
+		const entered = (it) => plans.add(this.#items.get(it?.data?.end?.item)?.parent ?? null)
 		for (const id of removes) {
 			const it = this.#items.get(id)
 			if (!it) continue
 			plans.add(it.parent)
+			entered(it)
 			this.#items.delete(id)
 			this.#storedBox.delete(id)
 			this.#unlinkKid(it.parent, id)
@@ -636,11 +657,12 @@ export class SceneModel {
 				for (const k of kids) dirty.add(k)
 			}
 		}
-		for (const src of upserts) {
+		for (const src of all) {
 			if (!src || typeof src.id !== 'string') continue
 			const it = normalize(src)
 			const old = this.#items.get(it.id)
-			this.#storedBox.delete(it.id)
+			entered(old)
+			entered(it)
 			if (!old) {
 				this.#items.set(it.id, it)
 				this.#linkKid(it.parent, it.id)
@@ -683,12 +705,109 @@ export class SceneModel {
 			// a connector's route, caps and label box follow its data, style and label
 			else if (isRouted(it.t)) dirty.add(it.id)
 			if (fields.has('type') && isRouted(old.t) && !isRouted(it.t)) this.#dropConnState(it.id)
-			if (fields.has('z') || fields.has('type') || (fields.has('parent') && typeInfo(it.t).container)) summary.reordered = true
+			// (job 658) an item that changes its parent changes its place in the tree order
+			if (fields.has('z') || fields.has('type') || fields.has('parent')) summary.reordered = true
 			// (job 615) a bar or milestone that joins or leaves a plan or changes its kind moves the plan's milestones
 			if ((fields.has('parent') || fields.has('data')) && (isTlShape(old) || isTlShape(it))) summary.reordered = true
 		}
 		this.#recompute(dirty, added, summary.geometry, touched, goneEntries, plans)
+		// (job 658) the ranks hold until the order changes
+		if (summary.reordered || summary.added.length > 0 || summary.removed.length > 0) this.#ranks = null
 		return summary
+	}
+
+	/**
+	 * (Job 626) Puts the brackets of the chronologies a change touches where they show (settledBrackets), and keeps
+	 * what is stored for stored(). An item of the change ends its local preview (#storedBox); one that only follows
+	 * its chronology keeps it.
+	 *
+	 * @param {WireItem[]} upserts the change's items
+	 * @param {string[]} removes the ids it drops
+	 * @return {WireItem[]} the items as shown, with those their chronology shows elsewhere now (a removed one: undefined)
+	 */
+	#settle(upserts, removes) {
+		const inc = new Map()
+		const kidsIn = new Map()
+		const frames = new Set()
+		const touch = (it) => {
+			if (it?.t === 'frame') frames.add(it.id)
+			if (it?.parent) frames.add(it.parent)
+		}
+		for (const id of removes) {
+			touch(this.#items.get(id))
+			inc.set(id)
+			this.#stored.delete(id)
+		}
+		for (const it of upserts) {
+			if (!it || typeof it.id !== 'string') continue
+			touch(this.#items.get(it.id))
+			touch(it)
+			inc.set(it.id, it)
+			if (kidsIn.has(it.parent)) kidsIn.get(it.parent).push(it.id)
+			else kidsIn.set(it.parent, [it.id])
+			this.#stored.delete(it.id)
+			this.#storedBox.delete(it.id)
+		}
+		// (a removed one: undefined)
+		const now = (id) => {
+			if (inc.has(id)) return inc.get(id)
+			const it = this.stored(id)
+			// one in a local preview counts where it lay before
+			return this.#stored.has(id) || !this.#storedBox.has(id) ? it : { ...it, ...this.#storedBox.get(id) }
+		}
+		const out = new Map(inc)
+		for (const fid of frames) {
+			const f = now(fid)
+			const chrono = isChrono(f)
+			if (!chrono && this.#stored.size === 0) continue
+			const kids = [...new Set([...(this.#kids.get(fid) ?? []), ...(kidsIn.get(fid) ?? [])])].map(now).filter((c) => c?.parent === fid && isChShape(c))
+			const show = chrono ? settledBrackets(f, kids) : new Map()
+			for (const it of f ? [f, ...kids] : kids) {
+				const p = show.get(it.id)
+				if (!p && !this.#stored.has(it.id)) continue
+				const cur = inc.get(it.id) ?? this.#items.get(it.id)
+				// back as stored: no y of a chronology
+				const next = { ...cur, ...(p ?? { h: it.h, data: it.data }) }
+				if (it !== f) {
+					const y = p?.y ?? it.y
+					// one in a local preview keeps its way
+					const b = inc.has(it.id) ? null : this.#storedBox.get(it.id)
+					next.y = b ? cur.y + y - b.y : y
+					if (b) b.y = y
+				}
+				if (p) this.#stored.set(it.id, it)
+				else this.#stored.delete(it.id)
+				out.set(it.id, next)
+			}
+		}
+		return [...out.values()]
+	}
+
+	/**
+	 * @param {string} id item id
+	 * @return {WireItem|undefined} (job 626) the item as stored: as get(), but a period, an event's card below the
+	 *   line or a chronology that shows elsewhere than stored (settledBrackets) with its stored y, h and data.chLine
+	 */
+	stored(id) {
+		return this.#stored.get(id) ?? this.#items.get(id)
+	}
+
+	/**
+	 * (Job 626) Where an item is drawn: its box, but the bracket of a period below the card step in its row under the
+	 * years in screen size (chronoZoom.js bracketRow; its level from its place, as settledBrackets lays it).
+	 *
+	 * @param {string} id item id
+	 * @param {number|null} scale the camera scale (null: the box)
+	 * @param {object} [a] its box (absolute), e.g. during a local preview
+	 * @return {object} a itself, or a copy with the y and h of the row (12 screen px high)
+	 */
+	drawnBox(id, scale, a = this.abs(id)) {
+		const it = this.#items.get(id)
+		const f = this.#items.get(it?.parent)
+		if (!((scale ?? 1) < CARD_STEP && it?.data.kind === 'chPeriod' && isChrono(f))) return a
+		const L = lineYOf(f.data, f.h)
+		const row = bracketRow(Math.max(0, Math.round((it.y - L - bracketTop(0)) / BRACKET_STEP)), scale, f.h - L)
+		return { ...a, y: a.y - it.y + L + row.y - 6 / scale, h: 12 / scale }
 	}
 
 	/**
@@ -778,21 +897,21 @@ export class SceneModel {
 	 * @param {object} it the item
 	 */
 	#keepStored(id, it) {
-		if (!this.#storedBox.has(id)) this.#storedBox.set(id, { x: it.x, w: it.w })
+		if (!this.#storedBox.has(id)) this.#storedBox.set(id, { x: it.x, y: it.y, w: it.w })
 	}
 
 	/**
 	 * @param {string} id an item changed locally
-	 * @param {object} it the item: back at its stored x and w, it is no longer kept
+	 * @param {object} it the item: back at its stored x, y and w, it is no longer kept
 	 */
 	#dropStored(id, it) {
 		const s = this.#storedBox.get(id)
-		if (s && Math.abs(it.x - s.x) < 1e-6 && Math.abs(it.w - s.w) < 1e-6) this.#storedBox.delete(id)
+		if (s && Math.abs(it.x - s.x) < 1e-6 && Math.abs(it.y - s.y) < 1e-6 && Math.abs(it.w - s.w) < 1e-6) this.#storedBox.delete(id)
 	}
 
 	/**
 	 * @param {string} id an item
-	 * @return {{x: number, w: number}|null} (job 620) its stored x and w while a local preview holds it elsewhere
+	 * @return {{x: number, y: number, w: number}|null} (job 620) its stored x, y and w while a local preview holds it elsewhere
 	 *   (moveLocal, setBoxesLocal), null when it lies as stored
 	 */
 	storedBox(id) {
@@ -1085,18 +1204,81 @@ export class SceneModel {
 		if (cands.length === 0) {
 			return null
 		}
+		// (job 626) below the card step a period's bracket is drawn in its row under the years, outside its box
+		if ((scale ?? 1) < CARD_STEP) {
+			for (const e of [...cands]) {
+				if (isChrono(this.#items.get(e.id))) for (const c of this.#kids.get(e.id) ?? []) cands.push(this.#entries.get(c))
+			}
+		}
 		cands.sort((a, b) => this.compareOrder(b.id, a.id))
 		for (const e of cands) {
 			// job 275: a covered note (private writing) is never picked: clicks pass through it
 			if (isCovered(this.get(e.id))) continue
-			if (accept !== null && !accept(e.id)) continue
-			if (this.#hitItem(e.id, wx, wy, tol, edge, hollow, textRect, tabWidth, scale)) {
+			const ok = accept === null || accept(e.id)
+			if (ok && this.#hitItem(e.id, wx, wy, tol, edge, hollow, textRect, tabWidth, scale)) {
 				// (job 616) a dependency of a project plan yields to a milestone of that plan hit there too:
 				// the line starts under the diamond at the end of its bar, and a finger's tolerance took it
-				return this.#milestoneUnder(e.id, cands, wx, wy, tol, accept) ?? e.id
+				const id = this.#milestoneUnder(e.id, cands, wx, wy, tol, accept) ?? e.id
+				// (job 626) of brackets one under the other the one at the point, not a neighbour within the tolerance
+				if (tol > 0 && this.#items.get(id).data.kind === 'chPeriod') {
+					const at = this.hitTest(wx, wy, 0, opts)
+					if (this.#items.get(at)?.data.kind === 'chPeriod') return at
+				}
+				return id
 			}
+			// (job 658) what lies below the inside of a frame is covered by its fill: a frame lies above
+			// older frames with their content, and everything inside it lies above it (came before)
+			if (this.#covers(e.id, wx, wy)) return null
 		}
 		return null
+	}
+
+	/**
+	 * (Job 658) Whether a frame's filled inside holds a world point (no tolerance): everything
+	 * below the frame in the stacking order is hidden there.
+	 *
+	 * @param {string} id item id
+	 * @param {number} wx world x
+	 * @param {number} wy world y
+	 * @return {boolean}
+	 */
+	#covers(id, wx, wy) {
+		if (!typeInfo(this.#items.get(id)?.t).container) return false
+		const a = this.#abs.get(id)
+		if (!a) return false
+		const [lx, ly] = toLocal(wx, wy, a.x, a.y, a.w, a.h, a.r)
+		return lx >= 0 && ly >= 0 && lx <= a.w && ly <= a.h
+	}
+
+	/**
+	 * (Job 658) Whether a world point of an item is hidden: a frame that lies above it in the
+	 * stacking order, and is neither its ancestor nor inside it, holds the point (no tolerance).
+	 * For the parts drawn outside the sorted layer (labels' blocks aside: hints, controls,
+	 * badges, reaction rows, lock symbols) and the anchors a connector snaps to.
+	 *
+	 * @param {string} id item id
+	 * @param {number} wx world x
+	 * @param {number} wy world y
+	 * @return {boolean}
+	 */
+	hiddenAt(id, wx, wy) {
+		// only frames cover (#covers); an ancestor lies below id, so compareOrder skips it; one
+		// inside id lies above, so skip it here
+		return this.#tree.search({ minX: wx, minY: wy, maxX: wx, maxY: wy }).some((e) => this.#covers(e.id, wx, wy)
+			&& !this.#containerChain(e.id).includes(id) && this.compareOrder(e.id, id) > 0)
+	}
+
+	/**
+	 * @param {string} id item id
+	 * @return {string|null} (job 658, job 662) its block: itself when it is a frame, else the
+	 *   innermost frame it lies in, null for a loose item of the top level. compareOrder keeps a
+	 *   frame with everything inside it together, so the items of one block follow each other in
+	 *   the order (the loose items of a frame come after its inner frames, as a run of their own)
+	 */
+	blockOf(id) {
+		if (typeInfo(this.#items.get(id)?.t).container) return id
+		const c = this.#containerChain(id)
+		return c.length > 1 ? c[c.length - 2] : null
 	}
 
 	/**
@@ -1233,36 +1415,70 @@ export class SceneModel {
 	}
 
 	/**
-	 * Total stacking order: layer rank (frames behind content), z key (code
-	 * units), id as the tie breaker for equal keys from two clients.
-	 * Unknown ids compare as content without a key.
+	 * Total stacking order (job 658: tree order). An ancestor lies below
+	 * everything inside it; otherwise the two items compare by their first
+	 * differing container ancestors (outermost first, then the item itself),
+	 * which are siblings: layer rank (frames behind content), z key (code
+	 * units), id as the tie breaker. So a frame lies above an older frame
+	 * together with everything inside it, and loose content of the same
+	 * parent lies above both. Unknown ids compare as content without a key.
 	 *
 	 * @param {string} a item id
 	 * @param {string} b item id
 	 * @return {number} < 0 when a lies below b
 	 */
 	compareOrder(a, b) {
+		// one sort per change of the order, then two lookups per comparison
+		const qa = this.#rankMap().get(a)
+		const qb = this.#ranks.get(b)
+		return qa !== undefined && qb !== undefined ? qa - qb : this.#compareTree(a, b)
+	}
+
+	/**
+	 * @return {Map<string, number>} (job 658) every item's place in the stacking order, sorted again after a change of it
+	 */
+	#rankMap() {
+		if (this.#ranks === null) {
+			this.#ranks = new Map([...this.#items.keys()].sort((a, b) => this.#compareTree(a, b)).map((id, i) => [id, i]))
+		}
+		return this.#ranks
+	}
+
+	/**
+	 * @param {string} a item id
+	 * @param {string} b item id
+	 * @return {number} (job 658) the tree order of compareOrder, computed
+	 */
+	#compareTree(a, b) {
 		if (a === b) {
 			return 0
 		}
 		const ia = this.#items.get(a)
 		const ib = this.#items.get(b)
-		const ra = ia ? layerRank(ia.t) : 1
-		const rb = ib ? layerRank(ib.t) : 1
-		if (ra !== rb) {
-			return ra < rb ? -1 : 1
-		}
-		// (job 290) frames lie in frames: containers in tree order, each by the
-		// chain of its container ancestors (outermost first); an ancestor lies
-		// below everything inside it, siblings by (z, id) as before
-		if (ia && ib && (ia.parent ?? null) !== (ib.parent ?? null) && typeInfo(ia.t).container && typeInfo(ib.t).container) {
+		if (ia && ib && (ia.parent ?? null) !== (ib.parent ?? null)) {
 			const ca = this.#containerChain(a)
 			const cb = this.#containerChain(b)
 			let i = 0
 			while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++
 			if (i === ca.length) return -1
 			if (i === cb.length) return 1
-			return this.#compareFlat(ca[i], cb[i])
+			return this.#compareSiblings(ca[i], cb[i])
+		}
+		return this.#compareSiblings(a, b)
+	}
+
+	/**
+	 * @param {string} a item id
+	 * @param {string} b item id
+	 * @return {number} the order of two items of one parent: layer rank, then z key and id
+	 */
+	#compareSiblings(a, b) {
+		const ia = this.#items.get(a)
+		const ib = this.#items.get(b)
+		const ra = ia ? layerRank(ia.t) : 1
+		const rb = ib ? layerRank(ib.t) : 1
+		if (ra !== rb) {
+			return ra < rb ? -1 : 1
 		}
 		return this.#compareFlat(a, b)
 	}
@@ -1331,6 +1547,8 @@ export class SceneModel {
 	 * @return {string[]}
 	 */
 	#containerChain(id) {
+		const hit = this.#chains.get(id)
+		if (hit !== undefined) return hit
 		const out = [id]
 		const seen = new Set(out)
 		let p = this.#items.get(id)?.parent ?? null
@@ -1341,7 +1559,9 @@ export class SceneModel {
 			out.push(p)
 			p = it.parent ?? null
 		}
-		return out.reverse()
+		out.reverse()
+		this.#chains.set(id, out)
+		return out
 	}
 
 	/**
@@ -1349,6 +1569,7 @@ export class SceneModel {
 	 * @return {string[]} new array, bottom first
 	 */
 	sortByOrder(ids) {
+		// (job 658) compareOrder looks up the ranks of the cached order
 		return [...ids].sort((a, b) => this.compareOrder(a, b))
 	}
 
@@ -1729,7 +1950,7 @@ export class SceneModel {
 		if (!a || !b || !sameBox(a, b)) return null
 		let views = this.#planViews.get(plan)
 		if (views === undefined) {
-			views = planViews(this, plan)
+			views = planViews(this, plan, { uncut: this.uncut })
 			this.#planViews.set(plan, views)
 		}
 		if (!views?.deps?.has(id)) return null
@@ -1944,6 +2165,9 @@ export class SceneModel {
 				const ev = this.#chronoEventHit(it, lx, ly, tol, scale)
 				if (ev !== null) return ev
 			}
+			// (job 626) below the card step the bracket of a period where it is drawn
+			const b = kind === 'chPeriod' && this.drawnBox(id, scale)
+			if (b && b !== a) return inRect(wx, wy, b, tol)
 			const half = halfStroke(it)
 			// (job 211) the label below a symbol, BPMN event or gateway, filled or not
 			if (inRect(lx, ly, shapeLabelOf(it, a), tol)) return true

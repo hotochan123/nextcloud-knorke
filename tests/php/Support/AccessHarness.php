@@ -208,6 +208,8 @@ final class AccessHarness {
     public array $prefCalls = [];
     /** @var list<array> jobs added to IJobList */
     public array $jobs = [];
+    /** @var list<int> boards whose history state was asked for */
+    public array $historyQueue = [];
     /** @var list<string> warnings logged */
     public array $warnings = [];
     /** @var list<string> */
@@ -582,7 +584,7 @@ final class AccessHarness {
         $this->commentNotes = new CommentNotifications($users, $apps, $this->notificationManager, $time, $logger, $this->guestsApp);
         $this->commentService = new CommentService($this->comments->manager(), $this->boards, $this->items, $this->shareRows, $this->meta, $this->cache,
             $this->access, $this->policy, $this->sharePolicy, $users, $groupManager, $apps, $this->guestsApp, $limiter, $db, $time, $this->commentNotes,
-            $container, $logger, $this->mentionStore = new FakeCommentMentionStore($db, $this->comments));
+            $container, $logger, $this->mentionStore = new FakeCommentMentionStore($db, $this->comments), HistoryHarness::trigger($this->historyQueue));
         $this->tagService = new TagService($this->meta, $limiter, $users, $db);
     }
 

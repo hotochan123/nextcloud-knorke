@@ -13,7 +13,7 @@
 			:title="withShortcut(t('knorke', 'Stop following'), 'stop-following', apple)"
 			data-knorke-action="follow-stop"
 			@click="$emit('stop')">
-			{{ following.summon ? t('knorke', 'Stop following') : t('knorke', 'Stop') }}
+			{{ t('knorke', 'Stop following') }}
 		</NcButton>
 		<NoticeClose @close="$emit('close')" />
 	</div>
@@ -22,7 +22,7 @@
 <script setup>
 /*
  * Banner while this tab follows someone (SPEC-M1 §6.6 FollowBanner, §6.8):
- * "Following {name} · Stop", during "Bring everyone here" "{name} is
+ * "Following {name} · Stop following", during "Bring everyone here" "{name} is
  * presenting. · Stop following". Esc ends following as well (the button's
  * title says so, §6.12). A banner strip ([data-knorke-bar=banner]).
  * Job 141: that key comes from the one formatter (util/shortcuts.js).

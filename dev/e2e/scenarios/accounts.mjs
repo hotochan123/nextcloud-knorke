@@ -295,6 +295,7 @@ export const E65 = {
 			const redirect = loginUrl.searchParams.get('redirect_url') || ''
 			t.check(redirect.endsWith(`/apps/knorke/p/${LV}`) && redirect.startsWith('/'), '[C] (5) redirect_url ist der relative Pfad /p/<Token>', redirect)
 			await loginHere(v.page, 'carol')
+			await waitReady(v.page, 30000) // answers "Join this board?"
 			const landed = await until(() => new RegExp(`/apps/knorke/b/${board}$`).test(new URL(v.page.url()).pathname), { timeout: 30000 })
 			t.must(landed, '[B] (5) nach der Anmeldung landet carol auf demselben Board (/b/<id>)', v.page.url())
 			await waitReady(v.page, 30000)
@@ -441,6 +442,7 @@ export const E71 = {
 			const redirect = new URL(v.page.url()).searchParams.get('redirect_url') || ''
 			t.check(redirect.includes(`/apps/knorke/p/${LV}`) && redirect.startsWith('/'), '[C] (4) redirect_url enthält /apps/knorke/p/<Token> (relativ)', redirect)
 			await loginHere(v.page, 'carol')
+			await waitReady(v.page, 30000) // answers "Join this board?"
 			const landed = await until(() => new RegExp(`/apps/knorke/b/${board}$`).test(new URL(v.page.url()).pathname), { timeout: 30000 })
 			t.must(landed, '[B] (4) nach der Anmeldung landet carol auf demselben Board (/b/<id>)', v.page.url())
 			await waitReady(v.page, 30000)

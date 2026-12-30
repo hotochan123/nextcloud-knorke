@@ -259,7 +259,7 @@ test('AK11 name dialog: the notice block with text and legal links stands before
 	const empty = await render(GuestNameDialog, { legal: null, privacy: null })
 	assert.match(empty, new RegExp(BUILT_IN.replace(/[.]/g, '\\.')), 'built-in text without an admin text')
 	const src = read('src/components/GuestNameDialog.vue')
-	assert.match(src, /onMounted\(async \(\) => \{\s*await nextTick\(\)\s*focusName\(\)/, 'the name field keeps the first focus (the links come before it in the tab order)')
+	assert.match(src, /onMounted\(async \(\) => \{\s*await nextTick\(\)\s*focusFirst\(\)/, 'the dialog places its first focus itself (the links come before it in the tab order)')
 	assert.match(src, /:tabindex="noticeScrolls \? 0 : null"\s*:role="noticeScrolls \? 'region' : null"\s*:aria-label="noticeScrolls \? t\('knorke', 'Privacy notice'\) : null"/)
 	const css = read('src/styles/knorke.css')
 	assert.match(css, /\.knorke-dialog__privacy-text \{\s*max-height: 30vh;\s*margin: 0;\s*overflow-y: auto;/, 'only the text scrolls')
@@ -839,4 +839,41 @@ test('job 281 round 1 (UI 1): while the save bar shows, the scrolling element ke
 	assert.match(src, /<div v-if="dirty" ref="barEl" class="knorke-admin__savebar"/)
 	assert.match(src, /watch\(barEl, \(bar\) => padForBar\(scrollParent\(pageEl\.value\), bar\), \{ flush: 'post' \}\)/)
 	assert.match(src, /onBeforeUnmount\(\(\) => padForBar\(scrollParent\(pageEl\.value\), null\)\)/)
+})
+
+test('F60 name dialog: after a wrong password the password field takes the focus, else the name', () => {
+	const src = read('src/components/GuestNameDialog.vue')
+	assert.match(src, /props\.needsPassword && props\.passwordError !== '' && \(voteForm\.value \|\| name\.value\.trim\(\) !== ''\) \? 'guest-password' : 'guest-name'/)
+	assert.match(src, /\[data-knorke-field=\$\{field\}\]/)
+})
+
+test('F93: leaving the admin page asks while something is unsaved, and only then', () => {
+	const b = pageOf()
+	const leave = () => {
+		const e = { asked: false, preventDefault() { this.asked = true } }
+		b.onBeforeUnload(e)
+		return e.asked
+	}
+	assert.equal(leave(), false)
+	b.aiLimit.value = 5
+	assert.equal(leave(), true)
+	b.discard()
+	assert.equal(leave(), false)
+})
+
+test('F93: a list of the admin page that could not be loaded offers "Try again" instead of empty headings', async () => {
+	for (const [name, action] of [['TemplateAdmin', 'templates-retry'], ['ShapeLibAdmin', 'shapelibs-retry']]) {
+		const C = (await import(`../../../src/admin/${name}.vue`)).default
+		const html = (state) => render({ ...C, setup(props, ctx) {
+			const b = C.setup(props, ctx)
+			b.state.value = state
+			return b
+		} }, {})
+		const failed = await html('error')
+		assert.match(failed, new RegExp(`data-knorke-action="${action}"[^>]*>\\s*Try again`))
+		assert.equal((failed.match(/<h3 [^>]*display:none/g) ?? []).length, 2, name)
+		const ready = await html('ready')
+		assert.doesNotMatch(ready, new RegExp(action))
+		assert.doesNotMatch(ready, /<h3 [^>]*display:none/)
+	}
 })

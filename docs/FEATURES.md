@@ -26,7 +26,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   rename, delete (owner only, with confirmation: "Delete board?" with Cancel
   and Delete). The boards stand as cards in a grid: a large picture (240 × 150),
   the title in up to two lines, the time in a muted colour and, for a board
-  that is not your own, its owner, origin and access in a second line. The
+  that is not your own, its owner in a second and origin and access in a third line. The
   owner's "…" beside the title holds Rename and Delete. A switch "Grid / List"
   next to the sort menu shows rows with a smaller picture instead; this browser
   keeps the choice. On a phone two cards stand side by side, without "…" and
@@ -129,10 +129,13 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   the focus is not in a text field; the browser's own search stays out)
   opens a search field under the top bar, for everyone on the board,
   guests and view-only included; on phones it spans the width. It searches
-  the text of notes, shapes, text items, table cells, frame titles and
-  comments (open and resolved), without case, and only what the board
-  already shows this person; connector labels, note pads and mind maps are
-  not searched. The list shows each hit with its kind and a short excerpt
+  the text of notes, shapes, text items, table cells, frame and note pad
+  titles, every node of a mind map (one hit each; the board shows the node)
+  and comments (open and resolved), without case, and only what the board
+  already shows this person; connector labels are not searched. The list
+  shows each hit with its kind, named as elsewhere in Knorke (Event, Period,
+  Bar, Milestone, Chronology, Project plan, Mind map node, Note pad, a BPMN
+  element by its name, Symbol; "Shape" only for real shapes), and a short excerpt
   (at most 200 hits) and counts "n of m"; Enter and Shift+Enter or the
   arrows go from hit to hit, the board moves the item into view and a blue
   frame marks it until the next hit or Esc. A comment's row opens its
@@ -164,8 +167,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   click still works for notes, shapes, text and connectors (frames by their
   title band and border, as at every zoom, and at this zoom also by the
   painted title rectangle above the frame; a note, shape or connector painted
-  over a frame title wins, and a frame title wins over a neighbouring frame's
-  border). The selection rectangle takes connectors that lie completely
+  over a frame title wins, a frame title painted over a note wins, a title
+  covered by a newer frame is not hit, and a frame title wins over a
+  neighbouring frame's border). The selection rectangle takes connectors that lie completely
   inside it, as at closer zoom, so moving or deleting an area takes them
   along; a finger dragging over a connector line pans the board, its tap
   selects the connector. A connector moving with a dragged item is hidden
@@ -191,10 +195,13 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   while the grid is shown (in both menus, only in "Edit"), is on by default;
   switched off, the grid stays visible without snapping. It is stored like
   the grid.
-- **Devices:** tablets and phones (no fine pointer) can view, pan and zoom.
-  Touch devices that also report a fine pointer (a pen, a touchpad, some touch
-  drivers) edit like a computer; there a finger held still on empty canvas,
-  then dragged, draws a selection frame (see "Selecting with a finger" below).
+- **Devices:** tablets (the shorter side of the screen 600 px or more, e.g. a
+  Galaxy Tab) edit with the finger like a computer, also without a pen.
+  Phones without a fine pointer view, pan, zoom and vote; they show "On this
+  device you can view and vote. Editing works on a computer." Phones that also
+  report a fine pointer (a pen, a touchpad, some touch drivers) edit too. On a
+  touch device in edit mode a finger held still on empty canvas, then dragged,
+  draws a selection frame (see "Selecting with a finger" below).
 - **Layout:** notices stand at the top centre, right below the top bar, one
   at a time (the others wait), each with a close button "×" (the tag
   filter's "×" ends the filter); a closed notice stays away until it changes
@@ -219,7 +226,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   "Frames ▸" and "Keyboard shortcuts". Every tool keeps its key.
 - **Narrow layout (≤ 600 px wide):** the top bar is one island over the full
   width, with "Guest · Open by link" (or "Open by link") under the title, the
-  presence bar as "+n", Share, the moderation entries, "Outline" and "Search
+  presence bar as the number of people here (nothing while you are alone), Share, the moderation entries, "Outline" and "Search
   on the board" in "More" (so the title has more room), the vote
   bar fixed to the bottom of the screen. With a pen or finger the title takes
   all the room the icons leave and wraps to a second line; a longer one ends
@@ -254,15 +261,30 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   (n)"), "Comments", "Facilitate" with its word, "Share" as the board's only
   primary button (never for guests) and "More". "More" groups its entries:
   "Export ▸" (PNG, SVG, PDF, BPMN, CSV, the board file), "Insert ▸"
-  (template, board file, BPMN file, CSV), then "Suggest as template…",
+  (template, board file, BPMN file, CSV), then "Suggest as template …",
   "Keyboard shortcuts", for guests "Leave board", and "Legal ▸" (the instance's legal notice and
   privacy policy, now for accounts too); the submenus open in the same list
-  with a back entry. Between 601 and 900 px the participants show as "+n"
+  with a back entry. Between 601 and 900 px the participants show as their number (nothing while you are alone)
   and the link chip as its icon. "Show everything" keeps clear of both
   islands and of the notice.
 
 ## Items
 
+- **Reading cut texts:** wherever an item shows its text cut with "…" (a
+  note, a shape or a note pad whose text does not fit even at the smallest
+  size, a frame title, an event of a chronology of any kind, a period name,
+  a bar or milestone of a project plan whose name ends with "…"), everyone
+  who sees the board can read the whole text in a hint at the item, in every
+  mode, as a guest and on a frozen board: with a mouse after resting about
+  half a second on the item (never while dragging, drawing or panning), on a
+  touch screen by a tap outside edit mode (in vote mode the tap votes as well),
+  and in edit mode by holding a finger on the item or with "Show whole text"
+  in its context menu. The hint shows the text formatted as on the board
+  (bold, italic, lists), with the date of an event, the dates of a bar or
+  milestone and the name and years of a period as its head line; it is at
+  most 320 px wide and scrolls a long text. Esc, a tap beside it or moving
+  the board closes it. Bars and milestones that show no name at all keep
+  their badge.
 - **Pen, highlighter and eraser:** the Pen tool (key P) draws freehand lines
   with the mouse, a pen (S Pen) or a finger, smoothed but without shape
   recognition. Its variants: Pen, Highlighter and Eraser; for the pen and
@@ -280,7 +302,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   rotated. At most 500 points per stroke: a long scribble is simplified.
 - **Sticky notes and frames:** create, move (also several at once), edit text,
   colour, bring to front/send to back, delete; drag notes into and out of frames.
-  Deleting a frame keeps its notes. Unknown item types show as placeholders.
+  Deleting a frame keeps its notes; only a project plan and a chronology take
+  their content along. Unknown item types show as placeholders.
   Frames lie in frames: a frame that lands completely inside another one when
   dropped, drawn or pasted belongs to it like a note, moves, copies and locks
   with it and is always drawn above it; dragging it out (not completely inside
@@ -289,6 +312,20 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   frame, but no frame goes into a lane or column. Deleting a frame hands its
   notes and inner frames to the frame it lay in (or the board). Every frame
   stays its own slide in "Frames as slides".
+  Overlapping frames lie as wholes: a frame made later, or brought to the
+  front, lies above an older frame together with everything inside it (its
+  notes, shapes, bars, events and inner frames), at every zoom, in the
+  exports, and a click or tap on its inside never reaches what it covers.
+  Items in no frame lie above all frames; inside a frame its own notes lie
+  above its inner frames.
+  A new frame takes in the notes, shapes and texts that lie completely inside
+  it, of its outer frame or, on the free board, the free ones, whether it is
+  drawn, made with a click or tap of the frame tool (frame, swimlanes,
+  project plan, chronology), picked in "Insert" or comes with a template
+  (Kanban, Retrospective, …, an own template too); they lie on it and move
+  with it, and one undo takes the frame and the taking-in back. What lies
+  only partly inside stays where it was, on top. Existing boards stay as
+  they are.
   The automatic text size of a note gets smaller until the wrapped lines fit
   the note; only a text too long even for the smallest size ends with "…".
   A new note gets the text size M (22); "Text" in the context bar offers
@@ -319,7 +356,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   your own selection tints the tab with the selection colour.
   A new frame opens its title field at once; left empty, the frame stays
   untitled. While you have a frame without a title selected (and may edit),
-  a dashed tab "Add title…" stands above it, seen only by you; a second click or tap
+  a dashed tab "Add title …" stands above it, seen only by you; a second click or tap
   on that hint, or on the tab of a selected frame, edits the title, as
   do "Rename" in the context bar, Enter and a double
   click on the tab. Only the tab (or that hint) grabs the frame above its
@@ -403,7 +440,25 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   project plan) shows a gallery of six diagrams, each with a preview and one
   sentence: Table, Mind map, Swimlanes, Project plan, Chronology and Org chart.
   A click (or Enter) puts that diagram in the middle of the view, as its tool
-  would; arrows move between the tiles, Esc closes it.
+  would; arrows move between the tiles, Esc closes it. A new large item (frame
+  of any kind, table, mind map; by a click of its tool, this gallery or the
+  swimlane pool of the shapes panel) always lands wholly in the part of the view
+  the bars leave free, its title tab and the context bar's room included; it moves
+  only as far as it must. Larger than that part, it stays centred and the view
+  zooms out until it shows whole. A frame drawn by dragging stays where it was drawn.
+  A chronology's pills "‹ earlier" and "later ›" count to what must show. What
+  the gallery (or the pool without a drop point) makes is never put into an
+  existing frame, plan, chronology or swimlanes: it lies on the top level, above
+  every frame (a table or mind map above all content), and stays when that frame
+  moves. On a phone the start card of a new plan or chronology opens at the
+  bottom of the view and the new item lies above it.
+  What the gallery (or the pool without a drop point) makes avoids what is
+  already there: it goes to the free spot of the visible free part nearest its
+  middle, 24 px clear of every note, shape, frame (with its tab) and chronology
+  (with its pills), with room for its context bar above it; connectors do not
+  count. With no free spot large enough it lies in the middle on top, as before,
+  and the view does not zoom out to find one. A click with the tool keeps the
+  item at the click point.
 - **Project plan** (until job 532 "Timeline", in German "Projektplan"): the
   option "Project plan" of the frame tool (F), or "Project plan" in the
   gallery "Insert", makes a simple
@@ -416,13 +471,15 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   undo step (the start snaps to the start of its unit, a week to its Monday),
   "Skip" or Esc keeps the defaults; another selection closes it. An empty plan
   shows a dashed ghost row "Drag here to add a bar" in its first row while it
-  may be edited (never in view mode or an export). The context bar's "Project plan" sets the start
+  may be edited (never in view mode or an export); on a tablet it says "Hold here to add a bar": a finger held there
+  opens the menu with "Add bar". The context bar's "Project plan" sets the start
   ("Starting", as on the start card) and the unit (Day, Week or Month); every unit is 80 wide, the axis names
   each unit (weekday and day, the week's first day, or the month) with the month
   or year above where it changes, thin lines mark the units and a red line marks
   today. Rows are renamed, added, moved, resized and deleted like the lanes of
   swimlanes (right-click menu, dragging a row's head, "+ Row" below; a new
-  row is 100 high like the first ones). The
+  row is 100 high like the first ones). Deleting the plan deletes everything in
+  it, like a chronology. The
   right-click menu in a row (long press on a tablet) adds a bar (2 units long)
   or a milestone (a diamond) at that row and unit; both have text and colour
   like shapes, and dragging snaps a bar's start to the units and a milestone to
@@ -504,7 +561,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   beside it, and where there is no room beside the diamond (it sits on a bar,
   typically at the bar's end, or between two bars) as one line "Name · date"
   under the bar (above it when a second lane lies below); "Across all rows" in its context bar draws a dashed line through
-  every row and shows the name and date as a dark flag at the top of the axis
+  every row, broken where it would cross a text of the plan, and shows the name and date as a dark flag at the top of the axis
   ("Go-live · Mar 25", flush right at the plan's edge) instead of beside it.
   Only "Detach as shape" in a bar's "⋯" menu takes a bar out of its plan: it
   becomes a rounded shape in its row's colour below the plan with "Name ·
@@ -518,8 +575,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   keeps out of every other label of the plan too: the names and dates beside
   other bars, the name beside the bar it enters and the texts of milestones
   (beside the diamond, under a bar, the flag). Where no free way exists, and
-  for a straight or curved dependency, the line runs behind the text, which
-  stands on a ground in the plan's colour.
+  for a straight or curved dependency, the line runs behind the text: it stops
+  at it and goes on after it, on the board and in every export.
   Zoomed far out, rows become coloured bands and bars flat colour.
   Timelines made before keep their old grid (head 48, axis 56, their rows).
   Using a plan (mode edit, select tool): the mouse over an empty spot in a
@@ -565,16 +622,20 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   a device with a mouse.
   "Table" in the plan's context bar shows the plan as a table over the
   board (only for this person, nothing is stored): each row with its bars and
-  milestones by start, their task, start date, end date and duration; in
+  milestones by start, their task, start date, end date and duration (whole units of the plan,
+  else days); in
   mode edit these are typed (Enter or leaving the field takes it, one undo
   step, Enter goes on to the line below), a locked plan or item only shows
-  them. "Plan", the close button or Esc go back to the board.
+  them. "Plan", the close button or Esc go back to the board; the head with
+  the title, "Plan / Table" and the close button stays at the top while the
+  table scrolls.
   The table and the exports (CSV, PNG, SVG, PDF) are also in the plan's
   right-click menu, on a locked plan too (in edit mode a finger held in a
   row of a locked plan opens it). Everyone who sees the board gets them: in
   view or vote mode, as a viewer or guest and on a frozen board a right-click
   or a long press on the plan opens a short menu with "Table" and the
-  exports; the table is read-only there. Below 600 px window width (a
+  exports; the table is read-only there ("View only" with an eye as plain
+  grey text above it). Below 600 px window width (a
   phone) a finger tap on a plan opens its table read-only.
 - **Chronology:** the option "Chronology" of the frame tool (F), or
   "Chronology" in the gallery "Insert", makes one
@@ -583,7 +644,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   high), titled "Chronology". Its start card (as a project plan's) asks for
   "From", "To" (also "44 BC") and "Unit" (Day, Week, Month, Year; before
   Christ only Year); a To before the From is swapped, and the line gets the
-  whole units from From to To. An empty chronology shows the hint "Click the
+  whole units from From to To. Deleting a chronology deletes everything in it
+  (events, periods, notes and the connectors between them, locked ones too) in
+  one undo step. An empty chronology shows the hint "Click the
   line to add an event. Drag along it to add a period" above its line. The context bar's "Chronology" sets the line's "From" and "To" as on the start card (typed, e.g.
   "1989-11-09", "1492" or "44 BC"; a selected period's own fields are "Start" and "End") and the unit (Day, Week, Month or Year); a
   new unit keeps the chronology's width (on even spacing only towards a finer
@@ -612,7 +675,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   a row, each under 36 apart) 2 to 8 times over whole years (a year line) or
   whole weeks, Monday to Monday, so that its cards fit one row above and one
   below; a grey area "Magnifier · 6× stretched" with dashed borders (left free
-  around the line and its periods, a "//" at the top) and a finer axis
+  around the line, a "//" at the top) and a finer axis
   (quarters, weeks) marks it. The magnifiers follow from the events and are
   worked out again only after an event is added, deleted or dropped, never
   while one is dragged. Its counterpart on the same scale: a long stretch
@@ -628,8 +691,9 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   The menu (long press on a tablet) adds an event at the date under the
   pointer: a card with its date and text, a stem and a point on the line; new
   cards alternate above and below, "Move card to other side" (menu or the event's context bar) flips one. "Add
-  period" adds a labelled band from that date on; overlapping periods stack
-  below each other. Events and periods keep their own dates: dragging one
+  period" adds a period from that date on: a bracket below the line with its
+  name and years; overlapping periods stack below each other. The context bar of one event or period has a pencil
+  next to its date ("Edit text" for an event, "Rename" for a period) that opens its name like a double click or Enter. Events and periods keep their own dates: dragging one
   along the line (it stays on the line) takes the date where it is dropped
   (rounded: whole days, on a year line or far back on a logarithmic one whole
   years, three digits of the years back), the corner handles of a period move
@@ -638,21 +702,32 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   in German also "9.11.1989"; a period's start typed
   after its end, or an end before its start, moves the whole period there
   and keeps its length). A typed date past the end makes the line grow
-  (even: to the right, logarithmic: to the left). An even line (also one with
+  (even: to the right, logarithmic: to the left); one before the start of an even line
+  makes it start earlier, its right end keeps its date. An even line (also one with
   magnifier) is as long as its content: it ends at the start of the unit after
   its last date plus 7 days ("Herbst 1989" on 1 Jan 1990), cards near the end
   take room right of it, and a dashed "later" behind the end (not in exports)
   shows that it can grow (it stays inside the frame: where the word does not
-  fit beside the dashes it stands below them); a length set with "later ›" or "To" stays until
-  the last date changes, or until "Fit to content" in the context bar (next to
-  the end date, shown while the line reaches past its content) shortens it to
-  that end in one undo step (a note or picture right in the chronology stays
-  inside: the line shortens only that far). Dragged events and periods stay in their chronology,
+  fit beside the dashes it stands below them); an end set with "later ›", "To" or "Extend line" stays, stored with the chronology for
+  everyone, while events are added, moved or deleted (an event after it makes the line
+  reach it), and so does a start set with "From" or "‹ earlier"; a length kept when the
+  line starts earlier stays until the last date changes; either until "Fit to content" in the context bar (next to
+  the end date, shown while an end reaches past the content) shortens it to
+  that end in one undo step (a note or picture in the chronology stays
+  inside: the line shortens only that far), and the start to the unit of the
+  first event or period, with at least four units left; an even line keeps
+  the room its first cards need. While a chronology or one of its items is
+  selected, a button "shorten" beside "‹ earlier" and "later ›" does this
+  for one end with a click or tap, only where that end reaches past the
+  content (a logarithmic line: to the whole power of ten on the left). Dragged events and periods stay in their chronology,
   also several at once and with Ctrl/⌘: they move only along the line and stop
   at its last day (badge "End of line · Dec 31, 1989"); then a dashed zone
   "Extend line" shows right of the frame, and releasing on it puts the item
   into the next unit and extends the line (badge "Release: line +1 month",
-  one undo step). When a release there or a typed date makes the line longer, a
+  one undo step). To the left they stop at the first date ("Start of line ·
+  Sep 1, 1989"), and the same zone left of the frame puts the item into the unit
+  before the start, the line starts that much earlier and keeps its right end; on a logarithmic line,
+  which has only this zone, it adds one step of "‹ earlier". When a release there or a typed date makes the line longer, a
   notice says so for 8 s with "Undo" ("Line extended to Dec 31, 1990", "Line now
   starts on …"; a logarithmic line says how far it now reaches: "Line now
   reaches back 12,000 years", "Line now reaches 100 years into the future", the
@@ -669,7 +744,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   kind, text, start and end date (a full date, a year, or "-44" for 44 BC);
   PNG, SVG and PDF show it like any frame. A new event's card is white with a
   grey edge, a new period sage green, the line of today coral (older yellow
-  cards and green bands are drawn that way too). While an event or period is
+  cards and green periods are drawn that way too). While an event or period is
   dragged, or a period's end moved, a dark badge above it shows its date or
   dates. Zoomed out, dates and texts disappear once they would be smaller
   than 7 screen px (the title down to 5 px, its tab goes with it); the ticks
@@ -678,7 +753,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   ends, short marks and the years below it (each decade bold), a power of ten
   128 wide on a logarithmic one and its future area grey with a dashed line.
   An event is drawn as one of four kinds: a dot with its title, a card, a
-  picture card (its picture over the whole width) or a key event (larger,
+  picture card (its picture over the whole width; while the text of a card with a picture
+  (a key event's too) is edited
+  the editor covers the whole card, picture included, and grows with the
+  text; at the left or right edge of the screen the board moves aside on
+  opening, so no strip of the picture shows beside the editor) or a key event (larger,
   in the light tone of its category, with a second line); the chronology's
   categories colour cards, stems and points, and a legend at the top right
   names them from two on; zoomed out so far that its names would be too small
@@ -693,30 +772,35 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   the two rows around its line (it also shrinks to it on the next change); the
   line may leave the middle of the frame, so the frame is only as high as the
   row above and the row below need (older app versions draw the line in the
-  middle until they reload). Periods that do not overlap lie as bands on the
-  line, overlapping ones (or one set to "Bracket") become brackets: of
-  overlapping periods the one created first lies on the line (a copy keeps
-  that; a chronology laid out before keeps its look until its next change). The name of a band on the line stays at the left edge of the visible
-  part of its band while the board is panned, right of the tool bar, so a long
-  band never runs through the view without its name.
+  middle until they reload). Every period is a bracket below
+  the years, also while it is being dragged out: a thin line with ends and
+  "name · years"; the line stays free for the dots of the events. Brackets that
+  overlap stack in levels (one that starts where another ends does not
+  overlap). The label lies in the middle of the visible part of its bracket,
+  between the bars, so a long period never runs through the view without its
+  name; where the bracket is too short it stands under it, at last only the
+  name, cut with "…". A chronology from before, with a period as a band on the
+  line, shows brackets as well: its cards below the line move down as far as
+  needed, its line stays, and its next change saves that.
   (Design round 6b) An event marks its date with a filled dot in its
-  category colour on the edge of the line towards its card (on a period's
-  band at the band's edge, so nothing covers the band), a short mark instead
+  category colour on the edge of the line towards its card, a short mark instead
   where dots would touch, and the main colour with a ring when selected; its
   stem leaves the card straight and runs slanted to the dot. Cards above end
-  64 over the line; under it come the years (36), then the brackets and the
-  names that do not fit their band (60, 82, …), then the cards below (60
-  without such rows, else 108). Years, bracket labels and names lie on a
+  64 over the line; under it come the years (36), then the brackets
+  (60, 82, …), then the cards below (60 without a period, else 108, 22 more
+  for each level beyond two). Years and bracket labels lie on a
   white ground over the stems. A chronology made before keeps its card
   places until its next change. (Design round 6b) Zooming out has three
-  steps: from 60 % the cards; from 35 % a label per event in screen size
-  (title, date, a small preview of a picture), one row above and one below
-  the line, never over each other (where a row has no room, labels leave it
-  where events lie closest, key events and picture cards last); below 35 %
+  steps: from 60 % the cards; from 25 % a label per event in screen size
+  (title, date, a small preview of a picture; below 35 %, as with "Show all"
+  on a laptop, the name alone, cut with "…" at 120 px), one row above and one
+  below the line, never over each other (where a row has no room, labels
+  leave it where events lie closest, key events and picture cards last; below
+  35 % where it is evenly dense every other one stays); below 25 %
   an overview with a strip of small boxes per year (per quarter in a
   magnifier) in the category colours, the names of key events and picture
   cards ("Mauerfall · 1989") and a sign per dense spot ("1989–1990 · 11
-  events"). The line, bands, years and magnifier names keep a readable size
+  events"). The line, brackets, years and magnifier names keep a readable size
   on the screen; no empty boxes or counts any more. The strip stays inside the
   frame: where little room is left above the line at a very small zoom, its
   boxes get fewer and flatter and move nearer to the line, and where there is
@@ -734,14 +818,18 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   of piling items at its end. A selected chronology (or one of its events or
   periods) shows "‹ earlier" and "later ›" beside its ends: a click adds one
   unit, a drag several or takes some back (never past an event). The context
-  bar of an event sets its kind, its category (or a new one in the next free
-  colour), one of twelve symbols instead of the dot, a source of up to 300
-  characters ("Open link" for a web address, its text on hover) and its
-  picture: "From Files", "Upload" or a PNG or JPEG dropped on the event or
-  on the line (a new picture card there), stored in the board as a copy and
-  made smaller when it is large. The field "Drop a picture here" of the
-  selected event takes the file over its whole area, also where it sticks
-  out of the chronology's frame. Anywhere else on the board page a
+  bar of an event has a button with its category ("● Politics ▾", without one
+  "Category ▾"; also for several selected events of one chronology at once)
+  whose list offers "No category", each category and "New category …" (a new
+  one in the next free colour). Its panel "Event" sets its kind, one of twelve symbols instead of the dot, a source of up to 300
+  characters ("Open link" for a web address, its text on hover, not while a text is edited) and its
+  picture: "From Files", "Upload" or a PNG or JPEG dropped on the card of
+  the selected event or on the line (a new picture card at the date the "+"
+  shows), stored in the board as a copy and
+  made smaller when it is large. While a file is dragged over the board,
+  the card of the selected event without a picture is highlighted with
+  "Drop a picture here" and takes the file; outside a drag nothing covers
+  the card, its neighbours or the frame's tab. Anywhere else on the board page a
   dropped file changes nothing, the browser does not open it, and a notice
   says where pictures go. The
   chronology's context bar adds "To" (its right end), even and logarithmic spacing, "Event" and "Period", and
@@ -763,16 +851,35 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   on the page, a finger only pans and zooms there: dragging an event or a
   period moves the board. Dragging "‹ earlier" / "later ›" with a finger
   always moves the board; a finger tap still selects or adds one step.
-  "Lanes" and "Vertical" in the chronology's context bar show it over the
-  board, view only and only for this person: Lanes draws one line per
-  category ("No category" for events without one) with the periods tinted
-  behind them; Vertical runs from top to bottom with the year beside each
-  event, gaps of more than 8 years shortened and labelled "n years later".
+  "By category" and "Vertical" in the chronology's context bar show it over the
+  board, only for this person: By category draws one line per
+  category ("No category" for events without one) with the periods as
+  brackets below them. The rows' names stand whole in a column at the left
+  that grows with the longest name and wraps between words, and it stays in
+  place while the view scrolls across. For those who may edit the board (mode edit, the
+  chronology not locked) it edits the categories for everyone: a click on a
+  row's name renames it, its colour dot picks the colour or deletes it (its
+  events go to "No category"),
+  its grip ⠿ drags the row to another place (the legend follows; Alt+↑ ↓ on
+  the grip), "+ Category" under the last row adds one, and without any a hint
+  offers "Add first category"; an event dragged up or down into another row
+  (Alt+↑ ↓ on it) gets that category, never another date. Opened from the
+  menu of views or outside mode edit it stays view only ("View only" with an eye
+  as plain grey text before the count of events and their dates); Vertical runs from top to bottom with the year beside each
+  event, gaps of more than 8 years shortened and labelled "n years later";
+  each period colours the line from its first to its last event and shows its
+  name once where it begins (also on an event it shares with the period before),
+  in one line under the year left of the line, in the free room there, or above
+  the card, wrapped over its width and never cut, where it does not fit there; a
+  name never leaves a gap under its card, so the events keep even spacing.
+  In both views the head (title, "Line / By category / Vertical", the close
+  button and the grey line below) stays at the top while the view scrolls.
   A click or tap on an event opens a sheet from below with its picture and
   source, category and date, title, text and "Open source" for a web
   address. Below 600 px window width (a phone) a chronology is always shown
-  vertical and a finger tap on it opens that view; "Line" goes back to the
-  board. There a dense spot shows compact rows (title and date, 48 px high)
+  vertical and a finger tap on it opens that view and nothing in it; "Line" goes back to the
+  board. There a dense spot shows compact rows (title and date, 48 px high, a
+  long title on two lines, one longer still ending in "…")
   instead of full cards, picture cards and key events stay cards; on a line
   with magnifier its rows lie on a grey strip "Magnifier · months" with the
   months beside the line instead of the years.
@@ -885,14 +992,14 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   the text and "Preview" shows what changes in the diagram (new, changed,
   removed, the warnings of "Change with AI"; kept shapes keep place, colour,
   comments and votes, a step whose role names another lane moves into it);
-  "Apply" is one undo step. "⋯ → Insert → Process text…" takes such a text
+  "Apply" is one undo step. "⋯ → Insert → Process text …" takes such a text
   (also one written by hand) and lays out a new diagram as "Create with AI"
   does; a line that breaks the form is named ("Line 3: …"). After "Create
   with AI" of a flowchart or process the preview shows the request and the
   text of the result side by side (stacked on a narrow screen), with the
   result of "Check diagram" on it. Opened from "⋯" by someone who does not
   edit, the window offers only "Copy" and, for accounts, "Save in Files".
-- **Own shape libraries:** "Import shapes…" at the foot of the Shapes panel
+- **Own shape libraries:** "Import shapes …" at the foot of the Shapes panel
   (signed-in accounts) picks SVG files and draw.io libraries (.xml); all
   files picked at once become one library of your own, named after the
   draw.io library (or "My shapes", to change in the dialog). Every SVG is a
@@ -949,7 +1056,10 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   starts a new line in the cell, ↑ and
   ↓ in the first or last line of a cell's text and ← and → at its start or
   end move to the cell beside it, Esc ends writing, and every row grows
-  with its longest text. Cells copied from Excel, LibreOffice Calc or
+  with its longest text. A click or tap on a cell selects it (a blue
+  outline): typing writes into it, Enter opens it, the arrow keys move to
+  the cell beside it, Delete empties it (the table stays), and Esc drops
+  it before the table's selection. Cells copied from Excel, LibreOffice Calc or
   Google Sheets and pasted while writing in a cell fill the table from that
   cell, add the rows and columns they need (up to 50 rows × 20 columns)
   and are one undo step; only what goes beyond that is left out with a
@@ -974,7 +1084,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   actions of that spot, a double click writes, Enter adds or goes to the
   next element and Tab goes on (a mind map: adds a child). Several people
   write at once in different cells, one person per cell like a note, each
-  with "X is editing…" and "Take over" at that cell. A table holds at most
+  with "X is editing …" and "Take over" at that cell. A table holds at most
   50 rows and 20 columns; connectors attach to the whole table, and tables
   get no votes. Sorting rows or columns and merged cells are not available.
 - **Mind maps:** the tool "Mind map" (key M) puts a central topic where
@@ -1065,7 +1175,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   step (Ctrl/⌘+Z, redo as usual), and undoing a deletion brings the tag
   back on every note that carried it; a board has at most 100 tags. Notes show their tags as coloured labels at their
   bottom edge, in every mode, "+n" for those that do not fit (a tap lists
-  them all), only coloured strokes when zoomed far out. "Filter by tags…"
+  them all), only coloured strokes when zoomed far out. "Filter by tags …"
   in the "⋯" menu fades the notes without one of the chosen tags, only in
   this tab and in every mode (also while voting); a chip says what is
   filtered and clears it, and in "Edit" "Select all with this tag"
@@ -1081,7 +1191,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   stands at every note during a vote and in "View", also before the note
   has a reaction, and a tap on it never counts as a vote), "Add reaction"
   in the context bar opens a quick row of
-  👍 ❤️ 😂 🎉 🤔 👀; "More…" opens Nextcloud's emoji
+  👍 ❤️ 😂 🎉 🤔 👀; "More …" opens Nextcloud's emoji
   picker with search (it loads the first time you open it). The reactions
   show small below the note for everyone, live: the most frequent first, as
   many as fit in the note's width, the rest as "+n", which lists them all.
@@ -1090,7 +1200,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   back, and choosing another emoji replaces yours; there is one per person
   and note. Reactions work during a vote too, never become an undo step,
   stay visible but cannot be changed on a frozen board or by viewers, are
-  not copied with a note and come back with a deleted note you undo.
+  not copied with a note and come back with a deleted note you undo. When an
+  account is deleted, its reactions stay as those of a "Deleted user".
 
 ## Connectors
 
@@ -1161,7 +1272,11 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   Then drag: the frame selects like a frame dragged with the mouse and
   replaces the selection. A finger that moves at once still pans, two
   fingers still zoom, and a finger on an item selects and drags it as
-  before. Holding without dragging changes nothing; a second finger or Esc
+  before, also close to a handle of the selected item: there the handle
+  takes the finger only when it lies right on it (beside an item, and over
+  a locked one, it reaches further as before). A selected connector or pen
+  stroke lying on an item also takes a finger right beside it, except near
+  the ends of the connector. A pen does the same. Holding without dragging changes nothing; a second finger or Esc
   ends the frame. A pen or a mouse takes precedence over every finger (for
   example a palm resting on the screen): while the pen touches the board or
   the left mouse button is held down, fingers neither pan, zoom nor select,
@@ -1316,8 +1431,10 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   in "Edit" (not in "Vote" or "View"). A locked item can still be
   selected, copied, connected and voted on, but nobody can move, resize,
   edit or delete it until it is unlocked (it only moves along when someone
-  moves the unlocked frame it is in, and each attached end of a locked
-  connector still follows its item); a locked frame stays where it is,
+  moves the unlocked frame it is in, each attached end of a locked
+  connector still follows its item, and it goes when someone deletes the
+  unlocked project plan or chronology it is in; undo brings it back locked
+  by the same person); a locked frame stays where it is,
   while its content stays free. A locked item works like the background,
   so a large locked template does not get in the way: a click or a tap
   selects it (for example to unlock it), a drag that starts on it draws a
@@ -1402,7 +1519,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   board", opacity), "Border" or, for connectors, "Line" (palette, width,
   dash) and "Text" (size, alignment, colour); it opens on the tab you picked
   last, and the arrow keys move between the tabs. "…" holds, in groups: Cut,
-  Copy, Duplicate · Bring to front, Send to back · Connect · Arrange…, Sort
+  Copy, Duplicate · Bring to front, Send to back · Connect · Arrange …, Sort
   by color · Group items or Ungroup · Lock or Unlock · and Delete last, in
   the error colour; each entry names its shortcut as a tooltip, and a
   blocked "Group items" stays with its reason below it. A note thus has five
@@ -1437,7 +1554,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   colour, connector line, table header, branch) is a grid of swatches; White
   and Black have an edge that shows on the light and the dark panel. The row
   "On this board" below it offers up to 8 custom colours already used on the
-  board, the most used first. "Custom color…" opens a "#" field that takes a
+  board, the most used first. "Custom color …" opens a "#" field that takes a
   hex code such as `#ff8800` (Enter applies it; an invalid code turns the
   field red and changes nothing) and a round button for the colour picker of
   the system. Frames keep any colour picked for them. A
@@ -1477,17 +1594,22 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   by where the text wraps. When the editor closes, the item stays selected
   and its frame and handles come back; a click elsewhere on the board ends
   the editor and then selects what lies there, as before. Other
-  participants still see your selection and "X is editing…".
+  participants still see your selection and "X is editing …".
   The frame title's field has no white background any more; the connector
   label keeps its light background.
 - **Right-click menu** on the canvas (in "Edit" only): on items the groups
   of the context bar's "…" in the same order (Cut, Copy, Duplicate · Bring
-  to front, Send to back · Connect · Arrange…, Sort by color · Group items ·
+  to front, Send to back · Connect · Arrange …, Sort by color · Group items ·
   Lock), then what belongs to the spot (a table cell, a mind map node, a
-  lane), "Save as image (PNG)", SVG, PDF, BPMN and CSV and "Suggest as
-  template…" for the selection, and Delete last in the error colour, with a
+  lane), one entry "Export ▸" for the selection and "Suggest as template …"
+  right below it, and Delete last in the error colour, with a
   line between the groups; on empty canvas only "Mouse wheel", the
-  facilitators' mass unlocks and "Show grid" (with "Snap to grid"). A right click on an item outside the selection
+  facilitators' mass unlocks and "Show grid" (with "Snap to grid").
+  "Export ▸" opens in the same list, as "Export ▸" of "More": a back entry
+  "Export" and the exports "As image (PNG)", "As SVG", "As PDF …", "As BPMN"
+  (only when the selection holds a BPMN shape) and "As CSV"; → opens it and
+  ← goes back from the keyboard. A chronology or a project plan offers its
+  own CSV there and no BPMN. A right click on an item outside the selection
   selects it first; on empty canvas it clears the selection. While the canvas
   has the focus, the context-menu key or Shift+F10 opens it at the selection;
   with nothing selected, the board menu (the same as on empty canvas; screen
@@ -1501,6 +1623,16 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   10); Enter edits the text; "Arrange" sets position, size and angle by
   number. Tab in a note's editor saves it and starts the next note to its
   right (serial input).
+  Typing on one selected note, shape, text, event or period, a mind map's
+  selected node or a table's selected cell writes into it, as in Miro: the
+  first letter opens its editor and goes at the end of its text (bars,
+  milestones and frame titles stay out); a short press of the space bar types
+  a space the same way, holding it pans. G, C and Z act only with nothing
+  selected; a tool letter also switches the tool when the selection takes
+  no typing (two notes, a frame, a table without a selected cell). On a
+  chronology or project plan E, R, B and M add on the selected line, plan or
+  bar as before. A tool chosen by its letter shows a short notice ("Tool:
+  Shape (S)") and its button lights up; C confirms with "Undo".
 - **Keyboard shortcuts overview:** press ? on the board, or choose "Keyboard
   shortcuts" in the zoom menu (also on tablets and phones) or in "More", to see every
   shortcut in groups (tools, editing, selection, view, while writing, mind
@@ -1526,10 +1658,10 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   board" off in the share dialog. Before the first use a notice says what is
   sent ("Continue" confirms it once per account, again when the
   administrator changes the text). Only the text of the selected notes,
-  text items and shapes and the frame titles (a selected frame with its
-  items) go to the AI; names, votes, comments, reactions, tags and colours
+  text items and shapes and the frame titles (a selected frame with
+  its items, also those of frames inside it) go to the AI; names, votes, comments, reactions, tags and colours
   never do, and the AI answers in the language of the notes. While it works
-  a chip "AI is working…" with "Cancel" stands at the bottom; the result
+  a chip "AI is working …" with "Cancel" stands at the bottom; the result
   lands even when the tab was closed meanwhile, and after a reload the chip
   is back. "Summarise" puts an AI card next to the selection on free space
   (right of it, else below, left or above; inside its frame when it fits)
@@ -1559,7 +1691,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   field for the request (up to 1000 characters; Ctrl/⌘+Enter creates). Only
   the request goes to the AI, which answers in its language with at most 50
   nodes and 3 levels below the centre (more is cut off). While it works the
-  window shows "AI is working…" ("Cancel" stops it); then a small preview
+  window shows "AI is working …" ("Cancel" stops it); then a small preview
   with "Insert", "Try again" (a new task) and "Cancel"; an answer that cannot
   be used gives a message. "Insert" builds a normal mind map with the chosen
   layout in the middle of the view, selected, as one undo step. After a
@@ -1612,7 +1744,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   chart and a tree have no "Change with AI" (frozen since an earlier version
   changed them wrong). Each task counts against the daily limit.
 - **Live collaboration:** cursors with names, other people's selections, drag
-  previews and an "X is editing…" chip. Each person has one colour, one of
+  previews and an "X is editing …" chip. Each person has one colour, one of
   the ten strong tones of the palette, in the presence bar, on their cursor,
   name tag, selection and laser, the same on every device; it is fixed per
   board (a guest: per guest session). Text editing holds a lease: a second
@@ -1628,7 +1760,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   hides the arrows and name tags of the other participants; a short message
   confirms each switch. The cursor of the person you follow, and of the
   facilitator during "Bring everyone here", stays visible, as do the others'
-  selections and "X is editing…". Like the grid, the setting belongs to this
+  selections and "X is editing …". Like the grid, the setting belongs to this
   browser: it applies to every board and stays after a reload. The others
   still see your cursor.
 - **Comments:** "Comments" (the speech bubble in the top bar, for every role
@@ -1646,7 +1778,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   view" and a frozen board only read. Every open thread shows a speech bubble
   with its number: right of its item, just below its vote corner, following it when
   the item moves, or at its spot; a click or tap on it opens the comment
-  panel with that thread and never selects or votes. "Show bubbles" hides them on every board of this
+  panel with that thread and never selects or votes. A thread opened on the
+  board stands beside or below an open panel, never over it. "Show bubbles" hides them on every board of this
   browser. New comments appear live. Accounts type @ to mention someone who
   can see the board (while the admin restricts in Nextcloud's sharing
   settings whom users can find, the @ list shows only people you could find
@@ -1794,7 +1927,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   facilitators open the timer dialog with "Timer …" in the menu.
 - **Dot voting:** the setup dialog sets the votes per person (1–99), "One vote
   per item" (on by default; off allows several votes on one item), the area
-  (whole board, or the selected frame when exactly one frame is selected), the
+  (whole board, or the selected frame with the frames inside it when exactly one
+  frame is selected), the
   item types (notes, shapes, text) and an optional time limit. It counts live
   how many items can get votes; at 0, "Start voting" stays disabled. While a
   session runs, everybody sees the vote in the session bar with the votes left
@@ -1881,10 +2015,12 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   and those frames cannot be moved out of it while it runs.
   Lane, column and frame changes carry covered cards along (only their
   place changes); "Sort by color" leaves them where they are.
-- **Board history:** owners and facilitators find "History…" in the "⋯" menu:
+- **Board history:** owners and facilitators find "History …" in the "⋯" menu:
   the saved states of the board, newest first, each with a small sketch, its
-  time and its name or "Automatic". While a board changes, Knorke saves a state
-  about every hour (an hour without changes saves none) and keeps every one of
+  time and its name or "Automatic". While a board changes (its items, comments or
+  a vote), Knorke saves a state
+  about every hour, the last one within about an hour after the last change (an
+  hour without changes saves none), and keeps every one of
   the last 24 hours, then one per day for 30 days. "Save state" with a name
   ("after workshop") keeps the board as it is now until you delete it, at most
   20 per board. "Open" shows a state read-only with the banner "Saved state …
@@ -1895,18 +2031,21 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   the people the board knows: authors, owner, members, direct shares), the
   comments with their author, time and resolved state (nobody is notified)
   and the results of a finished vote; no running vote, no locks, no shares.
-  The running board is never overwritten. "Reveal" after private writing
+  The running board is never overwritten. When an account is deleted, its
+  comments, mentions and reactions in the saved states become those of a
+  "Deleted user" too. "Reveal" after private writing
   saves an automatic state at once (at most one a minute), so the revealed
   notes are in the history right away. Notes still covered by private
   writing when a state is saved are not part of it, also in frames inside
-  the frame of private writing. Editors, voters, viewers
+  the frame of private writing; a connector to one ends there in a free
+  point. Editors, voters, viewers
   and guests see nothing of it. Facilitators therefore see what was deleted
   in the last 30 days, and a restored copy stays theirs after their share
   ends (see [Known limits](ADMIN.md#for-administrators)).
 
 ## Templates and export
 
-- **Templates:** "Insert template…" in the "⋯" menu (in "Edit") opens a dialog
+- **Templates:** "Insert template …" in the "⋯" menu (in "Edit") opens a dialog
   with four structures, as tiles with a picture, a name and a sentence: Retrospective (start, stop, continue doing), SWOT analysis,
   Kanban (to do, doing, done) and Brainstorming with a parking lot. A click
   or tap on a tile picks it (marked as in "New board"; the arrow keys pick
@@ -1924,7 +2063,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   view and vote) sees "This board is still empty" in the middle instead, until
   the first item arrives.
 - **Template suggestions:** signed-in accounts suggest any board they can
-  see as a template with "Suggest as template…" in the "⋯" menu (in every
+  see as a template with "Suggest as template …" in the "⋯" menu (in every
   role and mode), or just a selection with the same entry in the
   right-click menu. A window asks for a name (the board title to start
   with) and, if you like, a short note to the admins. A template keeps the
@@ -1933,8 +2072,8 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   suggestions. Nextcloud admins get a notification and decide in the Knorke
   section of the administration settings: "Adopt", or "Reject" after a
   question. There they also rename adopted templates and delete them, and
-  their own "Save as template…" adopts a template at once. Adopted templates
-  belong to the Nextcloud: every account finds them in "Insert template…"
+  their own "Save as template …" adopts a template at once. Adopted templates
+  belong to the Nextcloud: every account finds them in "Insert template …"
   after the four built-in tiles, each with a small picture of its content,
   and a tile inserts the template like a board file: single items this
   version does not know or that are broken are left out, the rest is
@@ -1970,7 +2109,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   event or gateway is its name (without a label it takes the text item next
   to it, at most 40 units away), and a note or text item joined to a BPMN shape by a connector
   becomes a text annotation. Everything else is left out. In "Edit",
-  "Insert BPMN file…" in the same menu adds a .bpmn file from such tools
+  "Insert BPMN file …" in the same menu adds a .bpmn file from such tools
   to the board like a board file: shapes in their places and sizes, pools
   as frames with swimlanes (lanes without a pool as a frame named after
   their process; a lane with lanes inside as a lane group, deeper
@@ -1981,7 +2120,7 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   (a signal start event as a start event), an expanded subprocess as a
   collapsed one behind its content. Colours and execution settings (for
   example of Camunda) are neither read nor written.
-- **CSV import:** in "Edit", "Import CSV…" in the "⋯" menu picks a .csv,
+- **CSV import:** in "Edit", "Import CSV …" in the "⋯" menu picks a .csv,
   .tsv or .txt file and turns it into notes like cells pasted from a
   spreadsheet: one note per cell at its row and column, empty cells keep
   their place, quoted cells keep their line breaks, in the middle of your
@@ -2016,6 +2155,20 @@ limits for administrators in [ADMIN.md](ADMIN.md).
   are scaled down to fit a page of 200 inches). The browser remembers the
   choice for every board.
   The files are named "<board title> <date>.svg" and "….pdf".
+- **Uncut texts in exports:** when a PNG, SVG or PDF (whole board,
+  selection, chronology or project plan) would show texts cut with "…", a
+  short dialog first says how many items do and offers "As seen" or
+  "Uncut" (the PDF asks in its page size dialog); without cut texts the
+  file is saved at once. "Uncut" lets those items grow in the file so their
+  whole text stands: notes and shapes downwards at their width and font size
+  (they may cover what lies below them), a note pad by its title, a frame's
+  tab upwards; a chronology lays out its event cards (compact cards, points,
+  picture cards and key events too) and the names of its periods anew, a
+  project plan shows each name and date and the names of its rows whole,
+  gives a bar or milestone whose text would meet the next object a lane of
+  its own, so no text covers another, and grows to the right as far as its
+  texts reach. The board itself does not change. The browser remembers the
+  choice for every board (first time "As seen").
 - **Save as CSV:** for everyone who may edit the board (guests of the edit
   link too), in every mode, "⋯" also offers "Save as CSV", and in "Edit"
   the right-click menu of a selection or a frame saves just those items.

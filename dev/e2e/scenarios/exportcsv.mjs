@@ -32,7 +32,7 @@
  * ENTWICKLUNG trap 9.10).
  */
 import { K, CANVAS, api, put, ulid, seedOps, openBoard, until, sleep } from '../lib/harness.mjs'
-import { BOARD_MENUS, menuAction } from '../lib/moderation.mjs'
+import { BOARD_MENUS, contextExports, menuAction } from '../lib/moderation.mjs'
 
 /** The camera alice and bob open with: world (0, 0) 300 px right of and 250 px below the canvas corner, 100 %. */
 const CAM = Object.freeze({ x: -300, y: -250, scale: 1 })
@@ -181,8 +181,10 @@ export const E68 = {
 			t.must(await until(() => pa.locator(MENU).first().isVisible().catch(() => false), { timeout: 3000 }), '[C] (b) das Kontextmenü öffnet sich auf F')
 			t.check(same(await K.selection(pa), [F]), '[C] (b) der Rechtsklick wählt F', await K.selection(pa))
 			const entries = await pa.locator(`${MENU} [data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-			// job 200: export-svg and export-pdf stand between them; job 205: export-bpmn too
-			t.check(entries[entries.indexOf('export-png') + 4] === 'export-csv', '[C] (b) export-csv nach export-png, export-svg, export-pdf und export-bpmn', entries)
+			// job 639: the exports under "Export ▸"; job 200: export-svg and export-pdf before the CSV; job 205: export-bpmn only with BPMN shapes
+			t.check(entries.includes('export') && !entries.includes('export-csv'), '[C] (b) „Export ▸“ statt der einzelnen Exporte', entries)
+			const exps = await contextExports(pa)
+			t.check(same(exps, ['export-png', 'export-svg', 'export-pdf', 'export-csv']), '[C] (b) unter „Export ▸“ export-png, export-svg, export-pdf, export-csv (kein BPMN ohne BPMN-Formen)', exps)
 			const fb = await download(pa, () => pa.locator(`${MENU} [data-knorke-menu-item=export-csv]`).first().click())
 			t.must(!!fb, '[C] (b) export-csv aus dem Kontextmenü lädt eine Datei')
 			const rb = rowsOf(fb.bytes)

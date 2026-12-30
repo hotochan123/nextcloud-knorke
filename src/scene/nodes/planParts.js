@@ -16,7 +16,8 @@
  *   view.inner (its start and width) when a milestone's diamond lies on the bar
  * - milestone: its name and date beside the diamond (label group), right or
  *   left (view.side), (job 586) with view.under instead "name · date" in
- *   one line under its bar (label group), and with view.line the dashed line across all rows;
+ *   one line under its bar (label group), and with view.line the dashed line across all rows, (job 781) broken where
+ *   it would run through a text that shows (view.line.gaps);
  *   (job 542) with view.flag instead "name · date" white on a dark flag at
  *   the top of the axis (label group)
  * - (job 619) with view.ground (a dependency's line runs through its label)
@@ -31,6 +32,7 @@ import { BAR_DATE_SIZE, BAR_NAME_SIZE, BAR_PAD, BESIDE_GAP, FLAG_PAD, FLAG_SIZE,
 import { TITLE_MIN_SCREEN_PX, shownAt } from '../../model/timeFormat.js'
 import { FONT_FAMILY } from '../../model/tokens.js'
 import { SHAPE_BASE, positive } from './common.js'
+import { setMark, uncutText } from '../exportUncut.js'
 
 /** Ink and muted text of the plan, the border of a bar, the opacity of its progress. */
 export const PLAN_INK = '#191b1d'
@@ -96,10 +98,11 @@ export function planBodyAttrs(view, abs) {
 /**
  * @param {object} ctx builder context
  * @param {object} attrs text attributes
- * @return {object} a Konva.Text of the plan (one line, cut with "…")
+ * @return {object} a Konva.Text of the plan (one line, cut with "…"); (job 635) in scope of an export with uncut texts
+ *   (exportUncut.js uncutText: with ctx.uncut wrapped, never cut)
  */
 function text(ctx, attrs) {
-	return new ctx.Text({ ...SHAPE_BASE, fontFamily: FONT_FAMILY, wrap: 'none', ellipsis: true, lineHeight: 1.2, ...attrs })
+	return new ctx.Text({ ...SHAPE_BASE, ...uncutText(ctx, { fontFamily: FONT_FAMILY, wrap: 'none', ellipsis: true, lineHeight: 1.2, ...attrs }) })
 }
 
 /**
@@ -114,7 +117,7 @@ function text(ctx, attrs) {
 export function buildPlanParts(ctx, entry, abs, view) {
 	const w = abs.w
 	const h = abs.h
-	const p = { texts: [], strokes: [], line: null, progress: null, flag: [], ground: null }
+	const p = { texts: [], strokes: [], line: null, gaps: [], progress: null, flag: [], ground: null }
 	const into = (node, label) => {
 		;(label && entry.labels ? entry.labels : entry.root).add(node)
 		return node
@@ -163,8 +166,19 @@ export function buildPlanParts(ctx, entry, abs, view) {
 				dashEnabled: true,
 				sceneFunc: (c, shape) => {
 					c.beginPath()
-					c.moveTo(w / 2, y0)
-					c.lineTo(w / 2, y1)
+					// (job 781) p.gaps: those of the texts readable at the entry's level
+					let y = y0
+					for (const g of p.gaps) {
+						if (g.y0 - abs.y > y) {
+							c.moveTo(w / 2, y)
+							c.lineTo(w / 2, g.y0 - abs.y)
+						}
+						y = Math.max(y, g.y1 - abs.y)
+					}
+					if (y < y1) {
+						c.moveTo(w / 2, y)
+						c.lineTo(w / 2, y1)
+					}
 					c.strokeShape(shape)
 				},
 			}), true)
@@ -190,6 +204,10 @@ export function buildPlanParts(ctx, entry, abs, view) {
 			p.texts.push(into(text(ctx, { x, y: h / 2 + 2, width: positive(view.room), height: 15, align, text: view.date, fontSize: BAR_DATE_SIZE, fill: PLAN_MUTED }), true))
 		}
 	}
+	// (job 635) a bar or milestone that shows its name nowhere counts as cut in an export
+	const named = view.kind === 'tlBar' ? view.name !== '' && view.mode === 'none' : (view.name !== '' || view.date !== '') && !view.flag && !view.under && !(view.room > 0)
+	if (named) setMark(entry.root, 'uncutCut', true)
+	p.allGaps = view.line?.gaps ?? []
 	entry.parts.plan = p
 	applyPlanLevel(entry)
 }
@@ -214,6 +232,7 @@ export function applyPlanLevel(entry) {
 	p.ground?.visible(any)
 	p.progress?.visible(!flat)
 	p.line?.visible(!flat)
+	p.gaps = (p.allGaps ?? []).filter((g) => shownAt(entry.lod, g.size))
 	// (job 542) the flag: like the line, and only while its text is readable
 	for (const n of p.flag ?? []) n.visible(!flat && shownAt(entry.lod, FLAG_SIZE))
 	// a bar's border: only surfaces when flat

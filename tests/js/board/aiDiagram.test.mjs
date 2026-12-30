@@ -247,7 +247,7 @@ test('AK6 the preview: n boxes and n − 1 lines, markup stays text, labels are 
 	const vue = readFileSync(new URL('../../../src/components/AiDiagramDialog.vue', import.meta.url), 'utf8') + readFileSync(new URL('../../../src/components/FlowPreview.vue', import.meta.url), 'utf8') // job 361: the preview's SVG in its own component
 	assert.doesNotMatch(vue, /v-html|innerHTML/)
 	assert.match(vue, /@keydown\.esc\.stop\.prevent="\$emit\('close'\)"/)
-	assert.match(vue, /fill="#191b1d">\{\{ b\.label \}\}<\/text>/)
+	assert.match(vue, /\{\{ ln\.text \}\}<\/tspan><\/text>/)
 	assert.match(vue, /role="radiogroup"/)
 	assert.ok(mindmapLayout && estimateNodeSize)
 })

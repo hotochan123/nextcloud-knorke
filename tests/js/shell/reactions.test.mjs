@@ -6,7 +6,7 @@
  * The shell's part of emoji reactions (factory job 172, AK6): "Add reaction"
  * in the context bar and the menu only for exactly one note (selection v2
  * reactable); the quick row of ReactionPicker.vue (the six in this order,
- * "More…", aria-pressed for the own one, the keys); ReactionNames.vue
+ * "More …", aria-pressed for the own one, the keys); ReactionNames.vue
  * (names sorted as given, the own one "(you)", the list's heads as buttons
  * only while one may react); popoverPlace; the German texts.
  */
@@ -60,17 +60,17 @@ test('AK6, job 230: the bar shows "Add reaction" (emoticon-plus) first in the co
 	assert.equal(menuShortcut('react', false), null)
 	assert.equal(menuShortcut('react', true), null)
 	const note = sel(['sticky'], { unlocked: 1, reactable: true })
-	assert.deepEqual(menuEntries(note, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'], 'no box: no arrange')
+	assert.deepEqual(menuEntries(note, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'export', 'delete'], 'no box: no arrange')
 	assert.ok(!menuEntries(sel([], { reactable: true }), null).includes('react'), 'never on the empty canvas')
 })
 
-test('AK6: the quick row – 👍 ❤️ 😂 🎉 🤔 👀 in this order, then "More…"; the own one aria-pressed="true"', async () => {
+test('AK6: the quick row – 👍 ❤️ 😂 🎉 🤔 👀 in this order, then "More …"; the own one aria-pressed="true"', async () => {
 	assert.deepEqual([...QUICK_REACTIONS], ['1f44d', '2764-fe0f', '1f602', '1f389', '1f914', '1f440'])
 	const html = strip(await render(ReactionPicker, { rect: { x: 10, y: 20, w: 24, h: 24 }, mine: '1f602' }))
 	assert.match(html, /^<div[^>]*data-knorke-reactions="pick"[^>]*role="dialog"|^<div[^>]*role="dialog"[^>]*data-knorke-reactions="pick"/)
 	const buttons = [...html.matchAll(/<button[^>]*data-knorke-react="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)]
 	assert.deepEqual(buttons.map((b) => b[1]), [...QUICK_REACTIONS, 'more'])
-	assert.deepEqual(buttons.map((b) => b[2].trim()), ['👍', '❤️', '😂', '🎉', '🤔', '👀', 'More…'])
+	assert.deepEqual(buttons.map((b) => b[2].trim()), ['👍', '❤️', '😂', '🎉', '🤔', '👀', 'More …'])
 	const pressed = buttons.filter((b) => /aria-pressed="true"/.test(b[0])).map((b) => b[1])
 	assert.deepEqual(pressed, ['1f602'])
 	assert.equal(buttons.slice(0, 6).filter((b) => /aria-pressed="false"/.test(b[0])).length, 5)
@@ -139,6 +139,7 @@ test('names and the list: every name in the given order, the own one "(you)"; th
 	assert.doesNotMatch(viewer, /<button/, 'viewers see, but cannot act')
 	assert.equal(nameLine({ name: 'Gina', mine: true }), 'Gina (you)')
 	assert.equal(nameLine({ name: 'Gina', mine: false }), 'Gina')
+	assert.equal(nameLine({ name: 'x', mine: false, gone: true }), 'Deleted user', 'the text of the language, not the stored name')
 	const { bindings, emitted } = setupOf(ReactionNames, { kind: 'list', id: 'n1', entries, rect: null, canReact: true, hold: true })
 	assert.ok(typeof bindings.measure === 'function')
 	assert.deepEqual(emitted, [])
@@ -156,7 +157,7 @@ test('popoverPlace: below the box, left aligned; above when only there is room; 
 
 test('AK6: the German texts are there', () => {
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
-	for (const s of ['Add reaction', 'More…', 'Reactions', 'The emoji list could not be loaded. Reload the page.', 'Your reaction could not be saved.', '{name} (you)']) {
+	for (const s of ['Add reaction', 'More …', 'Reactions', 'The emoji list could not be loaded. Reload the page.', 'Your reaction could not be saved.', '{name} (you)']) {
 		assert.equal(typeof de[s], 'string', s)
 		assert.ok(de[s].length > 0, s)
 	}

@@ -55,6 +55,8 @@
  * type, not the frame).
  */
 
+import { DEPTH_MAX } from '../model/nesting.js'
+
 /** Item types that can ever get votes (registry `votable`, §4.8). */
 export const VOTABLE_TYPES = Object.freeze(['sticky', 'shape', 'text'])
 /** A second canvas tap on the same item within this time is a double tap (R2; taps only, R22). */
@@ -157,6 +159,23 @@ function resultsOf(r) {
 		}
 	}
 	return out
+}
+
+/**
+ * @param {object} item item
+ * @param {string|null} scope frame of the voting area, null = whole board
+ * @param {{has: Function, get: Function}|null} [model] the board, for the frames around the item
+ * @return {boolean} the item lies in the area: in its frame or in a frame inside it, at any depth (as VoteService)
+ */
+export function inVoteArea(item, scope, model = null) {
+	let p = item.parent ?? null
+	for (let i = 0; scope !== null && p !== scope && i <= DEPTH_MAX; i++) {
+		if (p === null) {
+			return false
+		}
+		p = model?.has(p) ? model.get(p).parent ?? null : null
+	}
+	return scope === null || p === scope
 }
 
 export class VoteState {
@@ -412,25 +431,27 @@ export class VoteState {
 
 	/**
 	 * @param {object|null|undefined} item live item of the model
+	 * @param {object|null} [model] the board (inVoteArea)
 	 * @return {boolean} it can get votes in the open session (type and scope; a real boolean)
 	 */
-	votable(item) {
+	votable(item, model) {
 		return this._state === 'open' && !!item && typeof item === 'object' && typeof item.t === 'string' &&
-			this._cfg.types.includes(item.t) && (this._cfg.scope === null || (item.parent ?? null) === this._cfg.scope)
+			this._cfg.types.includes(item.t) && inVoteArea(item, this._cfg.scope, model)
 	}
 
 	/**
 	 * @param {object|null|undefined} item item that was hit in mode vote
+	 * @param {object|null} [model] the board (inVoteArea)
 	 * @return {'scope'|'type'|null} why it cannot get votes; null: it can (or no item)
 	 */
-	missReason(item) {
+	missReason(item, model) {
 		if (!item || typeof item !== 'object' || typeof item.t !== 'string') {
 			return null
 		}
 		if (!this._cfg.types.includes(item.t)) {
 			return 'type'
 		}
-		if (this._cfg.scope !== null && (item.parent ?? null) !== this._cfg.scope) {
+		if (!inVoteArea(item, this._cfg.scope, model)) {
 			return 'scope'
 		}
 		return null

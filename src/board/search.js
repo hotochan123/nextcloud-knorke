@@ -12,8 +12,10 @@
  *   cell of a table (one hit per table, the snippet from its first matching
  *   cell in row, then column order) and the comments of every loaded thread
  *   (open and resolved; one hit per thread, the snippet from its first
- *   matching comment). Connector labels, pads, mind maps and AI items are
- *   not searched.
+ *   matching comment); (job 647) the title of a note pad and the text of
+ *   every node of a mind map (one hit per node, in the tree's order, its
+ *   item the mind map, node its key). Connector labels and AI items are not
+ *   searched.
  * - match: the trimmed query as a substring, without case (NFC, then
  *   toLocaleLowerCase per code point, so the snippet's indices stay those of
  *   the original text); an empty query finds nothing.
@@ -23,6 +25,10 @@
  *   the item's box corner or the thread's x/y).
  * - at most SEARCH_MAX hits; more: true when there were more.
  *
+ * Job 647: each hit carries `what`, the kind of thing it is (hitWhat), so
+ * the panel names it as Knorke does elsewhere (an event is an event, not a
+ * shape); `kind` stays the type of hit.
+ *
  * snippet(text, start, end) cuts SNIPPET_MAX code points around a match,
  * line breaks as spaces, "…" where it cut. stepHit(i, n, dir) is the
  * next/previous index with wrap-around (i = -1: none yet).
@@ -30,13 +36,16 @@
 import { orderedCols, orderedRows, cellText } from '../model/table.js'
 import { plainText } from '../model/richText.js'
 import { partsText } from './comments.js'
+import { isChrono } from '../model/chronoFrame.js'
+import { isTimeline } from '../model/lanes.js'
+import { mindTree, nodeText } from '../model/mindmap.js'
 
 export const SEARCH_MAX = 200
 export const SNIPPET_MAX = 60
 const READ_ROW_TOL = 1
 
 /** Types searched by their one text field. */
-const TEXT_FIELD = Object.freeze({ sticky: 'text', shape: 'text', text: 'text', frame: 'title' })
+const TEXT_FIELD = Object.freeze({ sticky: 'text', shape: 'text', text: 'text', frame: 'title', pad: 'title' })
 
 /**
  * @param {string} s text
@@ -113,6 +122,31 @@ export function snippet(cps, start, end, max = SNIPPET_MAX) {
 	}
 }
 
+/** (Job 647) The shape kinds of chronologies and project plans, by their `what`. */
+const SHAPE_WHAT = Object.freeze({ chEvent: 'event', chPeriod: 'period', tlBar: 'bar', tlMilestone: 'milestone' })
+
+/**
+ * @param {object} item item
+ * @return {string} (job 647) what the item is: note, text, table, chrono, plan, lanes, frame,
+ *   event, period, bar, milestone, symbol, bpmn:<kind> or shape (a real shape or an unknown kind)
+ */
+export function hitWhat(item) {
+	const t = item?.t
+	if (t === 'sticky') return 'note'
+	if (t === 'frame') {
+		if (isChrono(item)) return 'chrono'
+		if (isTimeline(item)) return 'plan'
+		const l = item.data?.lanes
+		return l !== null && typeof l === 'object' && !Array.isArray(l) ? 'lanes' : 'frame'
+	}
+	if (t !== 'shape') return typeof t === 'string' ? t : 'shape'
+	const kind = typeof item.data?.kind === 'string' ? item.data.kind : ''
+	if (Object.prototype.hasOwnProperty.call(SHAPE_WHAT, kind)) return SHAPE_WHAT[kind]
+	if (/^bpmn[A-Z]/.test(kind)) return 'bpmn:' + kind
+	if (/^icon[A-Z]/.test(kind)) return 'symbol'
+	return 'shape'
+}
+
 /**
  * @param {object} item item
  * @param {string[]} q folded query
@@ -122,7 +156,7 @@ function itemMatch(item, q) {
 	const field = TEXT_FIELD[item?.t]
 	if (field) {
 		// job 279: the text without its Markdown marks (frame titles stay as typed)
-		return findIn(item.t === 'frame' ? item.data?.[field] : plainText(item.data?.[field]), q)
+		return findIn(item.t === 'frame' || item.t === 'pad' ? item.data?.[field] : plainText(item.data?.[field]), q)
 	}
 	if (item?.t === 'table') {
 		const cols = orderedCols(item.data)
@@ -139,11 +173,46 @@ function itemMatch(item, q) {
 }
 
 /**
+ * @param {object} model scene model
+ * @param {string} id mind map id
+ * @param {object} item the mind map
+ * @param {string[]} q folded query
+ * @return {object[]} (job 647) one hit per node whose text matches: {kind 'mmnode', id '<item>/<key>', item, node, seq}
+ */
+function nodeHits(model, id, item, q) {
+	const box = model.abs?.(id)
+	const out = []
+	let seq = 0
+	for (const key of mindTree(item).nodes.keys()) {
+		const m = findIn(plainText(nodeText(item.data, key)), q)
+		if (!m) {
+			continue
+		}
+		out.push({
+			kind: 'mmnode',
+			what: 'mmnode',
+			id: id + '/' + key,
+			item: id,
+			node: key,
+			seq: seq++,
+			x: Number.isFinite(box?.x) ? box.x : 0,
+			y: Number.isFinite(box?.y) ? box.y : 0,
+			...snippet(m.cps, m.start, m.end),
+		})
+	}
+	return out
+}
+
+/**
  * @param {{x: number, y: number, id: string}} a place
  * @param {{x: number, y: number, id: string}} b place
  * @return {number} reading order
  */
 function readOrder(a, b) {
+	// job 647: the nodes of one mind map in the order of its tree
+	if (a.item === b.item && Number.isInteger(a.seq) && Number.isInteger(b.seq)) {
+		return a.seq - b.seq
+	}
 	if (Math.abs(a.y - b.y) > READ_ROW_TOL) {
 		return a.y - b.y
 	}
@@ -155,7 +224,7 @@ function readOrder(a, b) {
  * @param {object[]} threads loaded comment threads
  * @param {string} query the search text
  * @param {{anchorOf?: function(object): ({x: number, y: number}|null), max?: number}} [o] a thread's world anchor; most hits
- * @return {{hits: object[], more: boolean}} hits: {kind, id (item or thread), item (item id or null), resolved?, before, match, after}
+ * @return {{hits: object[], more: boolean}} hits: {kind, what, id (item or thread), item (item id or null), resolved?, before, match, after}
  */
 export function searchBoard(model, threads, query, { anchorOf = null, max = SEARCH_MAX } = {}) {
 	const q = foldQuery(query)
@@ -165,6 +234,10 @@ export function searchBoard(model, threads, query, { anchorOf = null, max = SEAR
 	const items = []
 	for (const id of model?.ids?.() ?? []) {
 		const it = model.get(id)
+		if (it?.t === 'mindmap') {
+			items.push(...nodeHits(model, id, it, q))
+			continue
+		}
 		const m = it ? itemMatch(it, q) : null
 		if (!m) {
 			continue
@@ -172,6 +245,7 @@ export function searchBoard(model, threads, query, { anchorOf = null, max = SEAR
 		const box = model.abs?.(id)
 		items.push({
 			kind: it.t === 'sticky' ? 'note' : it.t,
+			what: hitWhat(it),
 			id,
 			item: id,
 			x: Number.isFinite(box?.x) ? box.x : 0,
@@ -206,6 +280,7 @@ export function searchBoard(model, threads, query, { anchorOf = null, max = SEAR
 		}
 		notes.push({
 			kind: 'comment',
+			what: 'comment',
 			id: th.id,
 			item,
 			resolved: th.resolved === true,

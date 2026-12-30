@@ -13,7 +13,7 @@ import { parse } from '../../../src/router.js'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const PHP = readFileSync(join(ROOT, 'appinfo', 'routes.php'), 'utf8')
 
-const LINE_RE = /^\s*\['name' => '([^']+)', 'url' => '([^']+)', 'verb' => '([A-Z]+)'(?:, 'requirements' => \$(id|tok))?\],\s*$/
+const LINE_RE = /^\s*\['name' => '([^']+)', 'url' => '([^']+)', 'verb' => '([A-Z]+)'(?:, 'requirements' => \$(id|tok|raw))?\],\s*$/
 
 /**
  * The route table of SPEC-M1 §4.1 (routes 1–16 as in SPEC-M0 §4.1, 17–26
@@ -158,7 +158,7 @@ test('ROUTES equals appinfo/routes.php (names, verbs, URLs, requirements)', () =
 	for (const [name, r] of php) {
 		assert.equal(ROUTES[name].verb, r.verb, name)
 		assert.equal(ROUTES[name].url, r.url, name)
-		const placeholder = r.url.includes('{id}') ? 'id' : r.url.includes('{token}') ? 'tok' : null
+		const placeholder = r.url.includes('{id}') ? 'id' : name === 'publicPage#show' ? 'raw' : r.url.includes('{token}') ? 'tok' : null
 		assert.equal(r.req, placeholder, name + ': requirement matches the placeholder')
 	}
 	const req = phpRequirements()

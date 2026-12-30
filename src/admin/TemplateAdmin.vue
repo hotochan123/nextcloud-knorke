@@ -9,11 +9,15 @@
 		<p v-if="state === 'error'" class="knorke-admin__error" role="alert" data-knorke-error="templates-load">
 			{{ t('knorke', 'The templates could not be loaded.') }}
 		</p>
+		<NcButton v-if="state === 'error'" data-knorke-action="templates-retry" @click="load">
+			{{ t('knorke', 'Try again') }}
+		</NcButton>
 		<p v-if="failure" class="knorke-admin__error" role="alert" data-knorke-error="templates">
 			{{ failure }}
 		</p>
 
-		<h3 :ref="(el) => setHeading('suggestions', el)"
+		<h3 v-show="state !== 'error' || suggestions.length > 0"
+			:ref="(el) => setHeading('suggestions', el)"
 			class="knorke-admin__heading"
 			tabindex="-1"
 			data-knorke-admin-heading="suggestions">
@@ -43,8 +47,8 @@
 					</span>
 				</div>
 				<div class="knorke-admin-templates__actions">
-					<NcButton v-if="!inspected[e.id] || inspected[e.id] === 'error'"
-						variant="secondary"
+					<!-- stays when done: without it "Adopt" would move under the finger (job 774) -->
+					<NcButton variant="secondary"
 						:disabled="busy"
 						data-knorke-action="template-inspect"
 						@click="inspect(e)">
@@ -66,7 +70,8 @@
 			</li>
 		</ul>
 
-		<h3 :ref="(el) => setHeading('adopted', el)"
+		<h3 v-show="state !== 'error' || adopted.length > 0"
+			:ref="(el) => setHeading('adopted', el)"
 			class="knorke-admin__heading"
 			tabindex="-1"
 			data-knorke-admin-heading="adopted">
@@ -163,7 +168,8 @@
  *   ([data-knorke-dialog=template-delete], then route 32). Empty: "No
  *   adopted templates yet."
  *
- * After a success or a 404 (another admin was faster) route 34 loads again
+ * A failed load offers "Try again" ([data-knorke-action=templates-retry])
+ * instead of the empty lists (job 774). After a success or a 404 (another admin was faster) route 34 loads again
  * and the focus goes to the heading of the list the row was in (tabindex
  * -1). Any other error: "The change could not be saved." (role alert); the
  * lists stay. Names, notes and display names are text only (interpolation,

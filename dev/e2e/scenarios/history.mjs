@@ -8,7 +8,7 @@
  * E102 alice (owner, Chromium 1440 × 900, keyboard and mouse) on a board of
  * her own: frame F "Wichtig" with note N "Bleibt" in it, a loose note X
  * "Rest" (the board never gets empty, so no start tiles). Steps:
- *   (1) "⋯" → "History…" opens [data-knorke-dialog=history] with the empty
+ *   (1) "⋯" → "History …" opens [data-knorke-dialog=history] with the empty
  *       hint;
  *   (2) the name "after workshop" and "Save state": the list shows it;
  *   (3) F and N are deleted (the server): the running board loses them;
@@ -17,7 +17,7 @@
  *   (5) Ctrl+A, Ctrl+C there, "Back to board": the banner is gone, the
  *       running board still without F;
  *   (6) Ctrl+V: a frame "Wichtig" with a note "Bleibt" is back;
- *   (7) "History…" again, "Restore as copy": a new board opens, titled
+ *   (7) "History …" again, "Restore as copy": a new board opens, titled
  *       "E102 Verlauf (state DD.MM. HH:MM)", with the frame and the note.
  * Own board, no instance setting: after E101, before E09.
  * Flake gate: --only E102 --repeat 3.
@@ -39,7 +39,7 @@ const noteBleibt = (items, frame) => items.find((i) => i.t === 'sticky' && i.dat
 
 export const E102 = {
 	id: 'E102',
-	title: 'Board-Verlauf (Job 287): „History…“ speichert „after workshop“, gelöschter Frame aus dem Zustand kopiert und ins laufende Board eingefügt, „Restore as copy“ öffnet ein neues Board mit dem Frame',
+	title: 'Board-Verlauf (Job 287): „History …“ speichert „after workshop“, gelöschter Frame aus dem Zustand kopiert und ins laufende Board eingefügt, „Restore as copy“ öffnet ein neues Board mit dem Frame',
 	async run(t, world) {
 		const board = await world.board(TITLE)
 		const F = ulid()
@@ -56,7 +56,7 @@ export const E102 = {
 		try {
 			await openBoard(a, board)
 
-			t.step('(1) „⋯“ → „History…“')
+			t.step('(1) „⋯“ → „History …“')
 			await menuAction(pa, 'history', { menus: BOARD_MENUS })
 			t.check(await until(() => pa.locator(DIALOG).first().isVisible().catch(() => false), { timeout: 8000 }), '[U] (1) der Verlauf ist offen')
 			t.check(await until(() => pa.locator('[data-knorke-hint=history-empty]').first().isVisible().catch(() => false), { timeout: 5000 }), '[U] (1) noch kein Zustand')

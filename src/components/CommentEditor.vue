@@ -11,7 +11,7 @@
 			:aria-label="placeholder"
 			:maxlength="COMMENT_MAX"
 			rows="2"
-			:disabled="busy"
+			:readonly="locked || (busy && cancelable)"
 			data-knorke-field="comment"
 			role="combobox"
 			aria-autocomplete="list"
@@ -49,7 +49,7 @@
 				{{ t('knorke', 'Cancel') }}
 			</NcButton>
 			<NcButton variant="primary"
-				:disabled="busy || text.trim() === ''"
+				:disabled="busy || locked || text.trim() === ''"
 				data-knorke-action="comment-send"
 				@click="send">
 				{{ sendLabel }}
@@ -75,7 +75,8 @@
  *
  * Events: input(text, chosen) on every change (the board view keeps the
  * draft per thread), send(wire text), cancel (edit only), escape (Esc
- * without an open list).
+ * without an open list). While a new comment or a reply is on its way the
+ * field keeps the focus and takes what is typed (clear() leaves it there).
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -98,6 +99,8 @@ const props = defineProps({
 	/** (q) => Promise<[{id, name}]>: the @ list; null: no mentions (guests) */
 	search: { type: Function, default: null },
 	busy: { type: Boolean, default: false },
+	/** this person may not write now (the session ended, …): the text stays to read and copy */
+	locked: { type: Boolean, default: false },
 	/** an edit: "Cancel" next to "Save" */
 	cancelable: { type: Boolean, default: false },
 	/** the field takes the focus when it appears */
@@ -110,6 +113,8 @@ const field = ref(null)
 const text = ref(props.initial)
 /** [{id, name}] the mentions chosen in this field */
 let chosen = [...props.initialChosen]
+/** the field's text at the last send, null without one */
+let sent = null
 const list = ref([])
 const active = ref(0)
 const listId = 'knorke-mentions-' + (++seq)
@@ -171,9 +176,10 @@ async function choose(a) {
 
 function send() {
 	const s = text.value.trim()
-	if (s === '' || props.busy) {
+	if (s === '' || props.busy || props.locked) {
 		return
 	}
+	sent = text.value
 	emit('send', toWire(s, chosen))
 }
 
@@ -211,12 +217,21 @@ function onKey(e) {
 	}
 }
 
-/** Empties the field (after a send went through). */
+/**
+ * Takes the sent text out of the field (after a send went through). What was
+ * typed behind it meanwhile stays; the focus stays too.
+ *
+ * @return {{text: string, chosen: {id: string, name: string}[]}} what is left in the field
+ */
 function clear() {
-	text.value = ''
-	chosen = []
+	text.value = sent !== null && text.value.startsWith(sent) ? text.value.slice(sent.length).trimStart() : ''
+	sent = null
+	if (text.value === '') {
+		chosen = []
+	}
 	list.value = []
 	query = null
+	return { text: text.value, chosen }
 }
 
 /** The field takes the focus. */

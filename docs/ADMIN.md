@@ -259,10 +259,11 @@ titles and metadata travel in the same request.
   bar first, accounts after them, facilitators and people typing last, as
   before. There is no limit per IP address, because workshop participants
   often share one network.
-- **Tablets and voters are invisible.** Tablets, phones and everyone voting
-  send no presence, so they do not appear in the presence bar ("People on
-  tablets or voting don't appear here.") and "{n} voted" has no total to
-  compare with. Tablets follow a presenter in jumps about every 2 seconds
+- **Phones, viewers and voters are invisible.** Phones, people who may only
+  view and everyone voting send no presence, so they do not appear in the
+  presence bar ("People on phones, viewers and people voting don't appear
+  here."; tablets appear while they edit) and "{n} voted" has no total to
+  compare with. Phones follow a presenter in jumps about every 2 seconds
   (they poll every 2 s to spare the edge rate limit).
 - **Mind maps:** a mind map holds at most 500 nodes, 1000 characters per
   node and about 64 KiB in total; a longer pasted list is cut at the end
@@ -296,7 +297,7 @@ titles and metadata travel in the same request.
 - **Chronology:** a chronology is at most 100000 wide; what lies further from
   its start (or back from its right end) than fits sits at the end of the line
   with its true date on the card. Before year 1 there are only whole years, at
-  most 100 billion; there are no times of day. A period's band is 10 to 20000
+  most 100 billion; there are no times of day. A period is 10 to 20000
   wide. On a logarithmic line, events after its right end sit at that end.
   Without a right end of its own, "today" is each viewer's local date.
 - **Frames in frames:** frames nest at most 8 levels deep (counting every
@@ -342,7 +343,7 @@ titles and metadata travel in the same request.
   the empty canvas. A touchpad that imitates a wheel (older Windows laptops,
   possibly other touchpads on Windows and Linux) zooms: choose "Pan".
   Trackpads and the Magic Mouse have not been tested.
-- Right-click menu: Firefox always shows its own menu on Shift+right-click (the page never sees it); Mac keyboards have no context-menu key, Shift+F10 may need fn, and Ctrl+click works as a right click; a finger opens no menu, not even with a long press (in edit mode with the Select tool, a finger held still on empty canvas starts a selection frame instead; see "Selecting with a finger" in [FEATURES.md](FEATURES.md#editing)); tablets view and vote.
+- Right-click menu: Firefox always shows its own menu on Shift+right-click (the page never sees it); Mac keyboards have no context-menu key, Shift+F10 may need fn, and Ctrl+click works as a right click; a finger opens no menu, not even with a long press (in edit mode with the Select tool, a finger held still on empty canvas starts a selection frame instead; see "Selecting with a finger" in [FEATURES.md](FEATURES.md#editing)); phones view and vote (tablets edit).
 - **Copy and paste** works between Knorke boards; pasting needs the keyboard
   (there is no "Paste" button; the only exception is "Paste here" in the
   right-click menu, see below). Because Ctrl/⌘+Shift+V delivers only plain text
@@ -411,8 +412,10 @@ titles and metadata travel in the same request.
   when all three tries are refused as well, about 7 seconds after the first,
   for example because Redis is still down, does the board show "Your session
   has ended. Please sign in again." The cause is Nextcloud core (PHP sessions
-  in Redis), not Knorke; signing in again restores the board, and changes
-  that had not been sent by then may be lost.
+  in Redis), not Knorke. Changes that had not been sent by then stay in the
+  tab: after signing in again in another tab, with the same account, the
+  board goes on when the person returns to it, and sends them. They are lost
+  only when the tab is closed or reloaded before that; the browser asks first.
 - **Clean-up:** deleted items are removed for good after 30 days or beyond
   10 000 per board, the change log keeps the newest 100 000 entries per board.
   Undo of a delete after that creates the item anew; a tab that was offline

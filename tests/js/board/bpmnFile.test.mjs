@@ -32,6 +32,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { readFileSync } from 'node:fs'
 import { BPMN_FILE_MAX_BYTES, BPMN_LABEL_GAP, bpmnPayload, bpmnXml, cleanText, readBpmnFile } from '../../../src/board/bpmnFile.js'
 import { validatePayload } from '../../../src/board/clipboard.js'
@@ -224,6 +225,22 @@ test('AK1 a name of its own wins over a text item; a text item names only one ev
 	assert.equal(ids.get('Event_' + B).attrs.name, 'Eigener Name')
 	const far = [textItem(T2, { x: 0, y: 40 + BPMN_LABEL_GAP + 1, w: 80, h: 20, z: 'i4', data: { text: 'zu weit' } }), items[0]]
 	assert.equal(byId(readXml(bpmnXml(modelOf(far), [A, T2]))).get('Event_' + A).attrs.name, undefined)
+})
+
+test('job 774 F88: names and annotations without Markdown marks', () => {
+	const [A, B, T1, N, C] = [ID(40), ID(41), ID(42), ID(43), ID(44)]
+	const items = [
+		bpmn('bpmnTask', A, { x: 0, y: 0, w: 120, h: 80, z: 'i1', text: '**Antrag** prüfen' }),
+		bpmn('bpmnStart', B, { x: 300, y: 0, w: 40, h: 40, z: 'i2' }),
+		textItem(T1, { x: 300, y: 45, w: 80, h: 20, z: 'i3', data: { text: '*Los*' } }),
+		textItem(N, { x: 0, y: 200, w: 80, h: 20, z: 'i4', data: { text: '~~alt~~ **neu**' } }),
+		connector(C, { item: N }, { item: A }, { z: 'i5' }),
+	]
+	const xml = bpmnXml(modelOf(items), items.map((it) => it.id))
+	const ids = byId(readXml(xml))
+	assert.equal(ids.get('Event_' + B).attrs.name, 'Los')
+	assert.match(xml, /name="Antrag prüfen"/)
+	assert.match(xml, /<bpmn:text>alt neu<\/bpmn:text>/)
 })
 
 // ---- AK2 ---------------------------------------------------------------------------
@@ -445,14 +462,11 @@ test('AK5 entities: a DOCTYPE with its own (nested) entities and an external one
 	const doctype = '<!DOCTYPE lolz [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY ext SYSTEM "file:///etc/passwd"> <!-- ] > --> ]>'
 	const refs = '&b;'.repeat(100000)
 	const text = '<?xml version="1.0"?>' + doctype + oneProcess(`<bpmn:task id="T" name="&ext;${refs}" />`, taskAt(0, 0, 100, 80)).replace(/^<\?xml version="1.0"\?>/, '')
-	const t0 = performance.now()
-	const r = readBpmnFile(text)
-	const ms = performance.now() - t0
+	const r = assertFast(200, () => readBpmnFile(text), { label: 'readBpmnFile 10⁵ entity references' }).result
 	assert.equal(r.ok, true)
 	const task = r.payload.items.find((it) => it.t === 'shape')
 	assert.ok(task.data.text.startsWith('&ext;&b;&b;'), 'nothing resolved, nothing fetched')
 	assert.equal([...task.data.text].length, 6000, 'cut to the text limit')
-	assert.ok(ms < 200, `${ms.toFixed(1)} ms`)
 })
 
 test('AK5 10⁵ nested elements do not throw (the reader keeps its own stack); readXml basics', () => {
@@ -816,9 +830,7 @@ test('job 359 risks: lanes of height 0 far out and many processes with one lane 
 	const n = 500
 	const procs = Array.from({ length: n }, (_, i) => `<bpmn:process id="P${i}" name="P${i}"><bpmn:laneSet><bpmn:lane id="L${i}" /></bpmn:laneSet></bpmn:process>`).join('')
 	const dis = Array.from({ length: n }, (_, i) => LANE_DI(`L${i}`, 30, i * 200, 600, 150)).join('')
-	const t0 = performance.now()
-	const many = bpmnPayload(fileWith(`${procs}<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="P0">${dis}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`))
-	assert.ok(performance.now() - t0 < 2000, 'in well under 2 s')
+	const many = assertFast(2000, () => bpmnPayload(fileWith(`${procs}<bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="P0">${dis}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)), { label: '500 processes with one lane each' }).result
 	assert.equal(many.raw.items.filter((it) => it.t === 'frame').length, n)
 	assert.equal(validatePayload(many.raw, { maxItems: Infinity, maxBytes: BPMN_FILE_MAX_BYTES }).skipped, 0)
 })

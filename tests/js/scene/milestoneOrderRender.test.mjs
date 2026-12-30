@@ -30,7 +30,8 @@ const plan = () => ({
 })
 const bar = (z = 'i5', p = {}) => ({ id: B, t: 'shape', x: 176 + 160, y: 64 + 16, w: 160, h: 48, r: 0, z, parent: F, data: { kind: 'tlBar', text: 'Design' }, style: {}, ...p })
 const ms = (id = M, z = 'i1') => ({ id, t: 'shape', x: 176 + 160 + 60, y: 64 + 40 - 11, w: 22, h: 22, r: 0, z, parent: F, data: { kind: 'tlMilestone', text: 'Go' }, style: {} })
-const note = () => ({ id: N, t: 'sticky', x: 300, y: 300, w: 100, h: 100, r: 0, z: 'i3', parent: null, data: { text: 'n' }, style: {} })
+// (job 658) in the plan: a loose note would lie above the whole plan (tree order)
+const note = () => ({ id: N, t: 'sticky', x: 300, y: 100, w: 100, h: 100, r: 0, z: 'i3', parent: F, data: { text: 'n' }, style: {} })
 
 /** @return {object} a 2D context that draws nothing */
 function nullContext() {

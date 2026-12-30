@@ -20,8 +20,8 @@ import {
 import { SHAPE_BASE } from './common.js'
 
 /**
- * @typedef {{side: string, x: number, y: number, w: number, h: number, hot: boolean, label: string}} PlanZone
- *   a zone (world box), under the pointer, its label
+ * @typedef {{side: string, x: number, y: number, w: number, h: number, hot: boolean, label: string, upright?: boolean}} PlanZone
+ *   a zone (world box), under the pointer, its label; (job 627) upright: "+" and the label turned, as side 'end' has them
  */
 
 const scaleOf = (s) => (Number.isFinite(s) && s > 0 ? s : 1)
@@ -35,6 +35,7 @@ export function buildPlanZones(ctx, spec) {
 	const s = scaleOf(spec.scale)
 	const group = new ctx.Group({ name: 'knorke-plan-zones', listening: false })
 	for (const z of spec.zones) {
+		const upright = z.side === 'end' || z.upright === true
 		const w = Math.max(0, z.w)
 		const h = Math.max(0, z.h)
 		const r = Math.min(PLAN_ZONE_RADIUS_PX / s, w / 2, h / 2)
@@ -52,7 +53,7 @@ export function buildPlanZones(ctx, spec) {
 			dash: PLAN_ZONE_DASH_PX.map((v) => v / s),
 		}))
 		// the label in screen px: a group scaled by 1 / scale around the zone's centre (end) or its middle (pill)
-		const label = new ctx.Group({ x: w / 2, y: z.side === 'end' ? Math.min(h / 2, 24 / s) : h / 2, scaleX: 1 / s, scaleY: 1 / s })
+		const label = new ctx.Group({ x: w / 2, y: upright ? Math.min(h / 2, 24 / s) : h / 2, scaleX: 1 / s, scaleY: 1 / s })
 		const text = new ctx.Text({
 			...SHAPE_BASE,
 			text: z.label,
@@ -64,7 +65,7 @@ export function buildPlanZones(ctx, spec) {
 			wrap: 'none',
 		})
 		const tw = text.width()
-		if (z.side === 'end') {
+		if (upright) {
 			const pr = PLAN_ZONE_PLUS_PX / 2
 			label.add(new ctx.Shape({
 				...SHAPE_BASE,

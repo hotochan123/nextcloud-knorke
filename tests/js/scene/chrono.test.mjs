@@ -62,8 +62,8 @@ describe('job 509 AK4: stats().chronos and the node', () => {
 		const s = h.scene.stats().chronos
 		assert.equal(s.length, 1)
 		assert.deepEqual({ ...s[0], today: undefined, anchors: undefined }, { id: F, unit: 'year', scale: 'even', start: '2016', ref: null, lineY: 280, today: undefined, events: 1, periods: 1, fw: 0, refX: 960, lineEnd: 960, anchors: undefined, lenses: [] })
-		// (job 545) the anchor of each event (world): here on the band of the period, 14 over the line's middle
-		assert.deepEqual(s[0].anchors.map((a) => [a.id, a.y]), [[A, 280 - 14]])
+		// (job 545) the anchor of each event (world): (job 626) on the edge of the line, also during a period
+		assert.deepEqual(s[0].anchors.map((a) => [a.id, a.y]), [[A, 280 - 3]])
 		assert.ok(Math.abs(s[0].today - (YEAR - 2016) * 80) < 80, 'today in its year')
 		h.restore()
 		setup([chrono({}, { start: '1900', unit: 'year', scale: 'even' })])

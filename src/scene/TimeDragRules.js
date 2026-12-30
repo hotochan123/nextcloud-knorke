@@ -28,7 +28,7 @@ import { addLabel, growUnits, releaseText, touchedSides, zoneAt, zoneRects, zone
 import { planLaneLayout } from '../model/planLanes.js'
 import { isTlShape, snapX } from '../model/timeline.js'
 import { chronoLine, isChrono, lineYOf, snapDrag } from '../model/chronoFrame.js'
-import { edgeText as chEdgeText, lineEndOf, onZone, releaseText as chReleaseText, zoneDates, zoneLabel, zonePossible, zoneRect } from '../model/chronoZone.js'
+import { edgeText as chEdgeText, lineEndOf, lineStartOf, onZone, releaseText as chReleaseText, startText as chStartText, startZoneDates, zoneDates, zoneLabel, zonePossible, zoneRect } from '../model/chronoZone.js'
 import { chronoViews } from '../model/chronoView.js'
 import { kidsByDate } from '../model/chronoEdit.js'
 import { checkDate, chronoTexts, isChShape, lensUnits, lineEnd, localToday as chToday, padOf, refX, xOf } from '../model/chrono.js'
@@ -46,6 +46,7 @@ const SOURCE_CHARS = 60
  * @property {object} xf the transformer (active, anchor, ids, frame, startFrame, all)
  * @property {object|null} plans the PlanController (badge())
  * @property {{x: number, y: number}|null} hoverW the hovered world point
+ * @property {string|null} editing (job 657) the item of the open text editor, null without one
  * @property {boolean} mounted mounted and not destroyed
  * @property {function(): number} scale the scale of the live camera
  * @property {function(): void} presence draws the presence again (a plan becomes a live preview)
@@ -123,7 +124,7 @@ export class TimeDragRules {
 	 * other(s). Then several items with bars or milestones stop together at
 	 * their plans' edges (job 563), and the children of chronologies among
 	 * several items go along their lines, as far as the line reaches (job 550,
-	 * F18). Writes d.planEdge, d.chStop, d.zone, d.chZone, d.planKids, d.chKids.
+	 * F18). Writes d.planEdge, d.chStop, d.chStart, d.zone, d.chZone, d.planKids, d.chKids.
 	 *
 	 * @param {object} d drag state
 	 * @param {object} s the shift after the object snap {dx, dy, guides, gaps, gapLen}
@@ -153,7 +154,8 @@ export class TimeDragRules {
 			const cs = snapDrag(model, one, { x: b0.x + d.tx, y: b0.y, w: b0.w, h: b0.h }, undefined, b0)
 			if (cs !== null) s = { dx: cs.x - b0.x, dy: 0, guides: [], gaps: [], gapLen: { x: null, y: null } }
 			d.chStop = cs?.stopped ?? null
-			this.chronoZoneStep(d, one, d.chStop !== null)
+			d.chStart = cs?.stoppedStart ?? null
+			this.chronoZoneStep(d, one, [...(d.chStop !== null ? ['end'] : []), ...(d.chStart !== null ? ['start'] : [])])
 		} else {
 			s = other(s)
 		}
@@ -178,10 +180,10 @@ export class TimeDragRules {
 			if (dx !== s.dx || dy !== s.dy) s = shiftTo(s, dx, dy, dx === s.dx, dy === s.dy)
 		}
 		// (job 550, F18) the children of a chronology in a larger selection: only along their line, by the same shift,
-		// stopped where the latest of them reaches the last date of an even or "lens" line
+		// stopped where the latest of them reaches the last date of an even or "lens" line, the earliest the first date of any line
 		if (d.chKids === undefined) d.chKids = d.top.length > 1 ? this.chronoKids(d) : null
 		const kids = d.chKids?.ids ?? null
-		return { s, pg, kids, kdx: kids === null ? s.dx : Math.min(s.dx, d.chKids.room) }
+		return { s, pg, kids, kdx: kids === null ? s.dx : Math.max(d.chKids.roomLeft, Math.min(s.dx, d.chKids.room)) }
 	}
 
 	/**
@@ -271,30 +273,40 @@ export class TimeDragRules {
 
 	/**
 	 * (Job 550, design round 6b step 8) The zone "Extend line" right of the
-	 * chronology of the one dragged event or period (model/chronoZone.js): it
-	 * shows once the child stopped at the line's end (till the drag ends), hot
-	 * under the pointer; the renderer hears only of changes. d.chZone =
-	 * {chrono, rect, hot, n, scale} or null.
+	 * chronology of the one dragged event or period (model/chronoZone.js), (job
+	 * 627) and the one left of it: each shows once the child stopped at that end
+	 * of the line (till the drag ends), hot under the pointer; the renderer hears
+	 * only of changes. d.chZone = {chrono, zones: [{side, n, x, y, w, h}], hot (a
+	 * side or null), scale} or null.
 	 *
 	 * @param {object} d drag state
 	 * @param {object|null} one the dragged child, null: no zone
-	 * @param {boolean} [stopped] it stopped at the end now
+	 * @param {Array<'end'|'start'>} [stopped] the ends it stopped at now
 	 */
-	chronoZoneStep(d, one, stopped = false) {
+	chronoZoneStep(d, one, stopped = []) {
 		const scale = this.#h.scale()
 		const fid = one?.parent ?? null
 		let next = null
-		if (one !== null && (d.chZone || stopped) && (d.chZoneOk ??= zonePossible(this.#h.model, fid))) {
-			const a = this.#h.model.abs(fid)
-			const rect = zoneRect(a, scale)
-			const hot = onZone(rect, d.pw ?? null)
-			const n = d.chZone?.n ?? zoneDates(this.#h.model, one, chToday())?.n ?? 1
-			next = { chrono: fid, rect, hot, n, scale }
+		if (one !== null && (d.chZone || stopped.length > 0)) {
+			const m = this.#h.model
+			// what a release on each side adds, null: no zone there; read once a drag
+			d.chZoneN ??= {}
+			for (const side of stopped) {
+				if (side in d.chZoneN) continue
+				const today = chToday()
+				d.chZoneN[side] = zonePossible(m, fid, side, today) ? (side === 'start' ? startZoneDates : zoneDates)(m, one, today)?.n ?? null : null
+			}
+			const a = m.abs(fid)
+			const zones = ['end', 'start'].filter((side) => Number.isFinite(d.chZoneN[side])).map((side) => ({ side, n: d.chZoneN[side], ...zoneRect(a, scale, side) }))
+			if (zones.length > 0) next = { chrono: fid, zones, hot: zones.find((z) => onZone(z, d.pw ?? null))?.side ?? null, scale }
 		}
 		const cur = d.chZone ?? null
 		d.chZone = next
-		if (!sameZones(cur, next, (z) => [z.rect])) {
-			this.#h.renderer.setPlanZones(next === null ? null : { scale, zones: [{ side: 'end', ...next.rect, hot: next.hot, label: zoneLabel() }] })
+		if (!sameZones(cur, next, (z) => z.zones)) {
+			this.#h.renderer.setPlanZones(next === null ? null : {
+				scale,
+				zones: next.zones.map(({ n, ...z }) => ({ ...z, hot: z.side === next.hot, label: zoneLabel(), ...(z.side === 'start' ? { upright: true } : {}) })),
+			})
 		}
 	}
 
@@ -317,14 +329,16 @@ export class TimeDragRules {
 
 	/**
 	 * @param {object} d drag state (several items)
-	 * @return {{ids: Set<string>, room: number}|null} (job 550, F18) the dragged children of chronologies that stay
+	 * @return {{ids: Set<string>, room: number, roomLeft: number}|null} (job 550, F18) the dragged children of chronologies that stay
 	 *   (their chronology is not dragged) and how far right they may go together (world): until the latest of them
-	 *   reaches the last date of its even or "lens" line; null: none
+	 *   reaches the last date of its even or "lens" line; roomLeft (≤ 0): how far left, until the earliest
+	 *   reaches the first date of its line; null: none
 	 */
 	chronoKids(d) {
 		const top = new Set(d.top)
 		const ids = new Set()
 		let room = Infinity
+		let roomLeft = -Infinity
 		const today = chToday()
 		for (const id of d.top) {
 			const c = this.#h.model.get(id)
@@ -334,8 +348,11 @@ export class TimeDragRules {
 			const L = lineEndOf(this.#h.model, fid, today)
 			const end = c.data.kind === 'chEvent' ? c.data.at : c.data.to
 			if (L !== null && checkDate(end)) room = Math.min(room, xOf(L.ch, L.last, L.a.w, today) - xOf(L.ch, end, L.a.w, today))
+			const S = lineStartOf(this.#h.model, fid, today)
+			const start = c.data.kind === 'chEvent' ? c.data.at : c.data.from
+			if (S !== null && checkDate(start)) roomLeft = Math.max(roomLeft, xOf(S.ch, S.first, S.a.w, today) - xOf(S.ch, start, S.a.w, today))
 		}
-		return ids.size > 0 ? { ids, room: Math.max(0, room) } : null
+		return ids.size > 0 ? { ids, room: Math.max(0, room), roomLeft: Math.min(0, roomLeft) } : null
 	}
 
 	/**
@@ -473,8 +490,9 @@ export class TimeDragRules {
 				if (pg !== null) text = planEdgeText(pg, d.planEdge, text)
 				// (job 550) stopped at the end of its chronology's line: "End of line · Dec 31, 1989"; over its zone what a
 				// release there does ("Release: line +1 month")
-				if (text && d.chZone?.hot) text = chReleaseText(chronoLine(this.#h.model, d.chZone.chrono), d.chZone.n)
+				if (text && d.chZone?.hot) text = chReleaseText(chronoLine(this.#h.model, d.chZone.chrono), d.chZoneN[d.chZone.hot])
 				else if (text && d.chStop) text = chEdgeText(d.chStop)
+				else if (text && d.chStart) text = chStartText(d.chStart)
 				// (job 540) over a zone at the edge: what a release does ("Release: plan +1 week")
 				const zg = text && d.zone?.hot ? planGeo(this.#h.model, d.zone.plan) : null
 				if (zg !== null) text = releaseText(zg, d.zone.hot, { n: d.zone.n, range })
@@ -522,12 +540,15 @@ export class TimeDragRules {
 	hoverBadge(w) {
 		const id = this.#h.model.hitTest(w.x, w.y, 0)
 		const it = id !== null ? this.#h.model.get(id) : null
-		// (job 530, F10) an event of a chronology with a source: "Source: …" (at most SOURCE_CHARS characters)
+		// (job 530, F10) an event of a chronology with a source: "Source: …" (at most SOURCE_CHARS characters);
+		// (job 657) none while a text editor is open: it lay under the format bar or between the bars at the top
+		if (it?.t === 'shape' && it.data?.kind === 'chEvent' && (this.#h.editing ?? null) !== null) return null
 		if (it?.t === 'shape' && it.data?.kind === 'chEvent' && typeof it.data.src === 'string' && it.data.src.trim() !== '' && isChrono(this.#h.model.get(it.parent ?? ''))) {
 			const a = this.#h.model.abs(id)
 			const src = it.data.src.trim()
 			const text = chronoTexts().source.replace('{s}', src.length > SOURCE_CHARS ? src.slice(0, SOURCE_CHARS - 1) + '…' : src)
-			return a && !a.r ? { text, x: a.x + a.w / 2, top: a.y, bottom: a.y + a.h } : null
+			// (job 657) at the top of the view it stays on the card, below the bars (stay)
+			return a && !a.r ? { text, x: a.x + a.w / 2, top: a.y, bottom: a.y + a.h, stay: true } : null
 		}
 		if (it?.t !== 'shape' || it.data?.kind !== 'tlBar' || it.parent === null) return null
 		const v = planViews(this.#h.model, it.parent)?.items.get(id)

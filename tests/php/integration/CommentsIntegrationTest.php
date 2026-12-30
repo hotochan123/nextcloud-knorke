@@ -79,6 +79,16 @@ final class CommentsIntegrationTest extends IntegrationCase {
         $this->assertSame([], $this->rows($b));
     }
 
+    public function testACommentSentAgainWithItsIdIsOneRow(): void {
+        $b = $this->board();
+        $body = ['text' => 'Einmal', 'x' => 0, 'y' => 0, 'cid' => '01JGF106000000000000000001'];
+        $first = $this->comments->create($this->owner($b), $b, $body, '127.0.0.1', self::nowMs())['thread'];
+        [, $rev] = $this->meta($b);
+        $again = $this->comments->create($this->owner($b), $b, $body, '127.0.0.1', self::nowMs())['thread'];
+        $this->assertSame([$first['id'], $rev], [$again['id'], $this->meta($b)[1]]);
+        $this->assertCount(1, $this->rows($b));
+    }
+
     public function testTheCommentsGoWithTheBoard(): void {
         $b = $this->board();
         $this->comments->create($this->owner($b), $b, ['text' => 'Bleibt nicht', 'x' => 0, 'y' => 0], '127.0.0.1', self::nowMs());

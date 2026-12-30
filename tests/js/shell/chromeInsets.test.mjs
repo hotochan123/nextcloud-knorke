@@ -94,6 +94,8 @@ test('every floating bar and docked side panel carries data-knorke-chrome on its
 		assert.match(read(file), re, file)
 	}
 	const view = read('src/views/BoardView.vue')
-	assert.match(view, /querySelectorAll\('\[data-knorke-chrome\]'\)/)
-	assert.match(view, /viewInsets: \(\) => viewInsets\(\)/)
+	// (job 646) a new item's place leaves out only the start card (an island over its object, no bar)
+	assert.match(view, /const sel = placing \? '\[data-knorke-chrome\]:not\(\[data-knorke-start-card\]\)' : '\[data-knorke-chrome\]'/)
+	assert.match(view, /querySelectorAll\(sel\)/)
+	assert.match(view, /viewInsets: \(o\) => viewInsets\(o\)/)
 })

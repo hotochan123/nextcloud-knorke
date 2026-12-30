@@ -4,11 +4,11 @@
  */
 /*
  * Factory job 551 (design round 6b step 9: the zoom steps):
- * - AK1 the steps: cards from 60 %, labels from 35 %, the overview below
+ * - AK1 the steps: cards from 60 %, labels from 25 % (job 651: was 35 %), the overview below
  * - AK2 the labels of "Deutsche Geschichte" (even and with magnifier) and "Herbst 1989" at 45 % and 35 %: none over
  *   another, all inside the frame, long titles cut with "…", key events and the picture card above
  * - AK3 "Deutsche Geschichte" fitted: the strip (years, quarters in the magnifier), the names, the sign "1989–1990 · 11"
- * - AK4 the nodes at 45 % (a label in screen size, no card), at 30 % (nothing of the event, no count), at 100 %
+ * - AK4 the nodes at 45 % (a label in screen size, no card), at 20 % (nothing of the event, no count), at 100 %
  * - AK5 the line and the band in screen size, the axis in 11 px without overlap, "Magnifier 6×" in the overview
  * - AK6 the export draws the card step (level 0: no label, no overview)
  * - AK7 200 events on one day: labels and overview of a zoom level in well under 50 ms
@@ -16,6 +16,7 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { TODAY, autumn1989, germanHistory } from '../../../dev/e2e/fixtures/boards6b.mjs'
 import { setChronoTexts } from '../../../src/model/chrono.js'
 import { layoutOps } from '../../../src/model/chronoFrame.js'
@@ -85,9 +86,9 @@ function paint(fn) {
 const overlap = (a, b, gap = 0) => a.x < b.x + b.w + gap - 1e-6 && a.x + a.w + gap > b.x + 1e-6 && a.y < b.y + b.h - 1e-6 && a.y + a.h > b.y + 1e-6
 
 describe('job 551 AK1: the zoom steps', () => {
-	test('cards from 60 %, labels from 35 %, below the overview', () => {
-		assert.deepEqual([1, 0.6, 0.59, 0.45, 0.35, 0.34, 0.1].map(zoomStep), ['card', 'card', 'label', 'label', 'label', 'over', 'over'])
-		assert.deepEqual([CARD_STEP, LABEL_STEP], [0.6, 0.35])
+	test('cards from 60 %, labels from 25 % (job 651), below the overview', () => {
+		assert.deepEqual([1, 0.6, 0.59, 0.45, 0.35, 0.31, 0.3, 0.26, 0.25, 0.249, 0.1].map(zoomStep), ['card', 'card', 'label', 'label', 'label', 'label', 'label', 'label', 'label', 'over', 'over'])
+		assert.deepEqual([CARD_STEP, LABEL_STEP], [0.6, 0.25])
 		// a chronology's level 0 (everything at 100 %) only from 60 % on: below it the zoom level
 		const { f } = board(germanHistory)
 		assert.equal(frameSpec.levelOf(f, 0, 0.59), zoomLevel(0.59))
@@ -168,7 +169,7 @@ describe('job 551 AK3: the overview', () => {
 })
 
 describe('job 551 AK4: the nodes of the steps', () => {
-	test('45 %: the label in screen size instead of the card, its stem and anchor; 30 %: nothing of the event; 100 %: the card', () => {
+	test('45 %: the label in screen size instead of the card, its stem and anchor; 20 %: nothing of the event; 100 %: the card', () => {
 		const { m, views, items, fv } = board(germanHistory)
 		const ev = items.find((i) => i.data?.text?.startsWith('Mauerfall'))
 		const build = (lod) => shapeSpec.build(ctx, ev, { ...m.abs(ev.id), plan: views.items.get(ev.id) }, lod, false)
@@ -188,7 +189,7 @@ describe('job 551 AK4: the nodes of the steps', () => {
 		const a = anchorOf(views.items.get(ev.id), p.state)
 		assert.ok(Math.abs(a.r * 0.45 - 3.5) < 1e-9)
 		assert.ok(lab.up === !a.below)
-		const at30 = build(zoomLevel(0.3))
+		const at30 = build(zoomLevel(0.2))
 		const q = at30.parts.chrono
 		assert.ok([...q.cardParts, ...q.texts, q.zoom, q.dot].every((n) => n.attrs.visible === false))
 		const at100 = build(0)
@@ -196,9 +197,9 @@ describe('job 551 AK4: the nodes of the steps', () => {
 		assert.equal(at100.parts.chrono.zoom.attrs.visible, false)
 	})
 
-	test('the frame at 30 %: no count, the overview painted (strip, names, sign); a picture not loaded yet draws no image', () => {
+	test('the frame at 20 %: no count, the overview painted (strip, names, sign); a picture not loaded yet draws no image', () => {
 		const { m, f, fv, views, items } = board(germanHistory)
-		const fe = frameSpec.build(ctx, f, { ...m.abs(f.id), plan: fv }, zoomLevel(0.3), false)
+		const fe = frameSpec.build(ctx, f, { ...m.abs(f.id), plan: fv }, zoomLevel(0.2), false)
 		const o = fe.parts.chronoOut
 		assert.equal(o.clusters, undefined)
 		assert.equal(o.zoom.attrs.visible, true)
@@ -214,8 +215,8 @@ describe('job 551 AK4: the nodes of the steps', () => {
 	})
 })
 
-describe('job 551 AK5: line, band and axis in screen size', () => {
-	test('at 30 % and 45 % the line at least 3 screen px, the band of "Bonner Republik" at least 16; the axis 11 px, none over another', () => {
+describe('job 551 AK5: line, brackets and axis in screen size', () => {
+	test('at 30 % and 45 % (both labels since job 651) the line at least 3 screen px, the bracket of "Bonner Republik" 2 wide, its label 11 (10) px; the axis 11 px, none over another', () => {
 		const { m, f, fv, views, items } = board(germanHistory, 'lens')
 		for (const s of [0.3, 0.45]) {
 			const fe = frameSpec.build(ctx, f, { ...m.abs(f.id), plan: fv }, zoomLevel(s), false)
@@ -223,9 +224,10 @@ describe('job 551 AK5: line, band and axis in screen size', () => {
 			assert.ok(2 * halfBand(s) * s >= 16 - 1e-9)
 			const bonn = items.find((i) => i.data?.text === 'Bonner Republik')
 			const be = shapeSpec.build(ctx, bonn, { ...m.abs(bonn.id), plan: views.items.get(bonn.id) }, zoomLevel(s), false)
-			assert.equal(be.parts.chrono.zoom.attrs.visible, true)
+			assert.ok(be.parts.chrono.zoom.attrs.visible !== false)
 			const band = paint((c) => paintPeriod(c, views.items.get(bonn.id), { w: bonn.w, h: bonn.h }, be.parts.chrono.state))
-			assert.ok(band.rects.length > 0)
+			assert.deepEqual(band.rects.find((r) => r.path?.length === 3).path.map(([, , w, h]) => [Math.round(w * s), Math.round(h * s)]), [[Math.round(bonn.w * s), 2], [2, 8], [2, 8]])
+			assert.equal(Math.round(Number(/([\d.]+)px/.exec(band.texts[0].font)[1]) * s * 1e6) / 1e6, s < LABEL_STEP ? 10 : 11)
 			const ax = zoomAxis(fv.line, f.w, s, TODAY, 'de')
 			assert.ok(ax.length > 5)
 			const k = 1 / s
@@ -235,7 +237,7 @@ describe('job 551 AK5: line, band and axis in screen size', () => {
 		}
 		assert.equal(lineAt(1, 6), 6)
 		// the overview names the magnifier in the row of the years
-		const fe = frameSpec.build(ctx, f, { ...m.abs(f.id), plan: fv }, zoomLevel(0.3), false)
+		const fe = frameSpec.build(ctx, f, { ...m.abs(f.id), plan: fv }, zoomLevel(0.2), false)
 		const drawn = paint((c) => fe.parts.chronoOut.zoom.attrs.sceneFunc(c))
 		assert.ok(drawn.texts.some((t) => t.t === 'Magnifier 6×'))
 	})
@@ -278,7 +280,7 @@ describe('job 551 round 1: the tablet fit (11 %)', () => {
 
 describe('job 551 round 2: what a click hits below the card step', () => {
 	for (const scale of ['even', 'lens']) {
-		test(`"Deutsche Geschichte" (${scale}) at 45 %: a click on a label gives its event, never a neighbour; at 30 % no event`, () => {
+		test(`"Deutsche Geschichte" (${scale}) at 45 %: a click on a label gives its event, never a neighbour; at 20 % no event`, () => {
 			const { items, f, fv } = board(germanHistory, scale)
 			const m = new SceneModel()
 			m.load(items.map((it, i) => ({ ...it, r: 0, z: 'i' + String(i).padStart(3, '0'), group: null, lock: null })))
@@ -311,7 +313,7 @@ describe('job 551 round 2: what a click hits below the card step', () => {
 			assert.ok(near === ev || !events.has(near))
 			for (const e of events) {
 				const b = m.abs(e)
-				assert.ok(!events.has(m.hitTest(b.x + b.w / 2, b.y + b.h / 2, 4 / 0.3, { scale: 0.3 })))
+				assert.ok(!events.has(m.hitTest(b.x + b.w / 2, b.y + b.h / 2, 4 / 0.2, { scale: 0.2 })))
 			}
 		})
 	}
@@ -346,13 +348,11 @@ describe('job 551 AK7 and risks', () => {
 		const r = layoutOps(modelOf(items), 'f', { today: TODAY })
 		const after = structuredClone(items)
 		for (const op of r.ops) applyPatch(after.find((i) => i.id === op.id), op.p)
-		const m = modelOf(after)
-		const fv = chronoViews(m, 'f', { today: TODAY, lang: 'de' }).items.get('f')
-		const t0 = performance.now()
-		const L = fv.labels(0.45)
-		const ov = fv.overview(0.3)
-		const ms = performance.now() - t0
-		assert.ok(ms < 50, `${ms.toFixed(1)} ms`)
+		// labels and overview are kept per zoom level: each try gets a fresh model and view
+		const { fv, L, ov } = assertFast(50, (fv) => ({ fv, L: fv.labels(0.45), ov: fv.overview(0.3) }), {
+			setup: () => chronoViews(modelOf(after), 'f', { today: TODAY, lang: 'de' }).items.get('f'),
+			label: 'labels and overview of 200 events',
+		}).result
 		assert.ok(L.size > 0 && ov.items.some((i) => i.kind === 'sign'))
 		assert.equal(fv.labels(0.45), L, 'kept per zoom level')
 	})
@@ -382,11 +382,11 @@ describe('job 551 AK7 and risks', () => {
 
 describe('job 606: the strip of density stays inside the frame', () => {
 	/** The overview of a fixture with `room` screen px between the frame's upper edge and the band at scale s. */
-	const withRoom = (fv, s, room) => overviewLayout({ W: fv.W, H: fv.H, lineY: room / s + halfBand(s, 'over'), line: fv.line, cats: fv.cats }, fv.points, s, TODAY, 'de')
+	const withRoom = (fv, s, room) => overviewLayout({ W: fv.W, H: fv.H, lineY: room / s + halfBand(s), line: fv.line, cats: fv.cats }, fv.points, s, TODAY, 'de')
 	/** The upper edge of the highest box (screen px below the frame's upper edge), as both painters stack them. */
 	const highest = (ov, lineY, s) => {
 		const n = Math.max(0, ...ov.bins.map((b) => b.boxes.length))
-		return (lineY - halfBand(s, 'over')) * s - ov.gap - n * (ov.bh + 1) + 1
+		return (lineY - halfBand(s)) * s - ov.gap - n * (ov.bh + 1) + 1
 	}
 
 	test('AK1: "Herbst 1989" at 5 % (the visual test): no box above the frame, here no strip at all', () => {
@@ -466,7 +466,7 @@ describe('job 606: the strip of density stays inside the frame', () => {
 			const drawn = paint((c) => fe.parts.chronoOut.zoom.attrs.sceneFunc(c))
 			const ov = fv.overview(s)
 			const tones = new Set(ov.bins.flatMap((b) => b.boxes))
-			const boxes = drawn.rects.filter((r) => r.y !== undefined && tones.has(r.fill) && r.y < fv.lineY - halfBand(s, 'over'))
+			const boxes = drawn.rects.filter((r) => r.y !== undefined && tones.has(r.fill) && r.y < fv.lineY - halfBand(s))
 			assert.equal(boxes.length > 0, s === 0.05)
 			for (const r of boxes) assert.ok(r.y * s >= 1 - 1e-6, `box at ${r.y * s} px (${s})`)
 		}

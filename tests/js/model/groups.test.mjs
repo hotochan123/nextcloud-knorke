@@ -17,6 +17,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import {
 	blocksOf, expandGroups, groupOf, groupPlan, groupSummary, heldGroup, isOneGroup, movableIds, ungroupPlan, wholeGroups,
@@ -189,10 +190,7 @@ test('round 1 (code review 2): a whole group of 5000 notes – summary, blocks, 
 		['wholeGroups', () => wholeGroups(m, all)],
 		['expandGroups of one member', () => expandGroups(m, one)],
 	]) {
-		const t0 = performance.now()
-		run()
-		const ms = performance.now() - t0
-		assert.ok(ms < 500, name + ' took ' + Math.round(ms) + ' ms')
+		assertFast(500, run, { label: name })
 	}
 	assert.deepEqual(groupSummary(m, all), { groupable: 0, groupBlock: null, grouped: 1, ungroupBlock: null, oneGroup: true })
 	assert.equal(blocksOf(m, all).length, 1)

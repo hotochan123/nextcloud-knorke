@@ -7,7 +7,7 @@
  * - scenarios/index.mjs: E80 once, directly after E78, before E09 (own
  *   board, no instance setting); the flake gate --only E80 --repeat 3 named
  * - E80: one board, alice and bob; real input for every step of AK7: the
- *   options menu of the frame tool, a drag, a double click, typing, Enter,
+ *   options menu of the frame tool, a drag, a double click, typing, Esc,
  *   a right click and the menu entries lane-down and lane-delete, Ctrl+Z,
  *   bob's drag of a lane border, the handle lane-add; the 3 s of AK7 (1)
  * - every check label names exactly one owner (SPEC-M1 §9.6); waits only
@@ -44,7 +44,7 @@ test('E80: real input for every step of AK7, the 3 s, the hooks of the frame too
 	assert.match(src, /mouse\.dblclick\(/)
 	assert.match(src, /data-knorke-editor-kind="lane"/)
 	assert.match(src, /keyboard\.type\('Sales'\)/)
-	assert.match(src, /press\('Enter'\)/)
+	assert.match(src, /type\('Sales'\)\s+await pa\.keyboard\.press\('Escape'\)/, 'job 522: Enter in a name adds a lane')
 	assert.match(src, /button: 'right'/)
 	assert.match(src, /menuItem\(pa, 'lane-down'\)/)
 	assert.match(src, /menuItem\(pa, 'lane-delete'\)/)

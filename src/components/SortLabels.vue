@@ -69,7 +69,7 @@ const LABEL_MIN_W = 120
 /** Longest name (the rule of data.text). */
 const MAX_NAME = 6000
 
-const hint = t('knorke', 'Name this group…')
+const hint = t('knorke', 'Name this group …')
 /** i → {left, top, width} (board px; top = where the bottom edge goes) */
 const pos = shallowRef(new Map())
 /** i → the field element */

@@ -215,6 +215,20 @@ final class CommentServiceTest extends TestCase {
         $this->assertSame([$n + 1, $rev + 1], [$meta['comments'], $now], 'delete');
     }
 
+    /** A board where only comments change gets automatic history states too. */
+    public function testEveryEffectiveWriteAsksForAHistoryState(): void {
+        $p = $this->user('alice');
+        $this->h->shareRows->add($this->b, 'user', 'bob', 'view');
+        $this->h->historyQueue = [];
+        $id = $this->thread($p, 'Hi @"bob"')['id'];
+        $this->assertSame([$this->b], $this->h->historyQueue);
+        $this->svc()->update($p, $this->b, ['comment' => $id, 'text' => 'Hi @"bob"'], self::IP, self::NOW);
+        $this->assertSame([$this->b], $this->h->historyQueue, 'no effect, no state');
+        $this->svc()->onUserDeleted('bob');
+        $this->svc()->delete($p, $this->b, $id, self::IP, self::NOW);
+        $this->assertSame([$this->b, $this->b, $this->b], $this->h->historyQueue);
+    }
+
     public function testTheBoardIsLockedFirstAndAGoneBoardIs404(): void {
         $p = $this->user('alice');
         $this->h->boards->log = [];
@@ -326,6 +340,35 @@ final class CommentServiceTest extends TestCase {
         $this->assertSame(['comment' => $second], $this->sent('bob', 'comment_reply')->getSubjectParameters());
     }
 
+    /** Job 774 F106: only the answer got lost and the client sends again: one comment, one notification. */
+    public function testACommentSentAgainWithItsIdIsStoredOnce(): void {
+        foreach (['bob', 'carol'] as $u) {
+            $this->h->shareRows->add($this->b, 'user', $u, 'edit');
+        }
+        $cid = '01JGF106000000000000000001';
+        $t = $this->thread($this->user('alice'), 'Hi @"bob"', ['cid' => $cid]);
+        $answer = ['text' => 'Yes', 'thread' => $t['id'], 'cid' => '01JGF106000000000000000002'];
+        $send = fn (Principal $p): array => $this->svc()->create($p, $this->b, $answer, self::IP, self::NOW + 1000)['thread'];
+        $send($this->guest());
+        $send($this->user('carol'));
+        $before = [count($this->h->sent), $this->meta()];
+        $this->svc()->update($this->user('alice'), $this->b, ['comment' => $t['id'], 'text' => 'Hello @"bob"'], self::IP, self::NOW);
+        $this->svc()->update($this->user('alice'), $this->b, ['comment' => $t['id'], 'resolved' => true], self::IP, self::NOW);
+        $rev = $this->meta()[1];
+        $this->assertSame($t['id'], $this->thread($this->user('alice'), 'Hi @"bob"', ['cid' => $cid])['id'], 'also after an edit');
+        $send($this->guest());
+        $again = $send($this->user('carol'));
+        $this->assertCount(3, $again['comments'], 'also in a thread resolved since; the same id of another author is another comment');
+        $this->assertStringNotContainsString($answer['cid'], json_encode($again));
+        $this->assertCount(1, $this->svc()->threads($this->user('alice'), $this->b)['threads']);
+        $this->assertSame([$before[0], $rev], [count($this->h->sent), $this->meta()[1]], 'no second notification, no new rev');
+        // without an id (older clients) every request is a comment
+        $this->assertNotSame($this->thread($this->user('alice'), 'Old')['id'], $this->thread($this->user('alice'), 'Old')['id']);
+        foreach (['x', 5, ['a'], strtolower($cid)] as $bad) {
+            $this->assertError(400, 'bad_request', fn () => $this->thread($this->user('alice'), 'Bad', ['cid' => $bad]));
+        }
+    }
+
     /** Job 251 AK9: an account of the Guests app whose whitelist leaves Knorke out gets no comment notification (filtered before notify). */
     public function testAGuestsAppAccountOutsideTheWhitelistIsNotNotified(): void {
         foreach (['bob', 'carol', 'dave'] as $u) {
@@ -356,6 +399,30 @@ final class CommentServiceTest extends TestCase {
         $this->assertSame(['dave'], $this->h->comments->knorke($id)['mentions']);
         $this->assertError(403, 'forbidden', fn () => $this->svc()->update($this->user('dave'), $this->b, ['comment' => $id, 'text' => 'mine?'], self::IP, self::NOW),
             'view may not write');
+    }
+
+    public function testAnEditKeepsTheMentionOfAnAccountThatNoLongerSeesTheBoard(): void {
+        $this->h->shareRows->add($this->b, 'user', 'bob', 'view');
+        $p = $this->user('alice');
+        $id = $this->thread($p, 'Hi @"bob" chek this')['id'];
+        $this->h->shareRows->rows = [];
+        $this->h->notifyLog = [];
+        $t = $this->svc()->update($p, $this->b, ['comment' => $id, 'text' => 'Hi @"bob" check this @"carol"'], self::IP, self::NOW + 5000)['thread'];
+        $this->assertSame(['Hi ', ['m' => 'Bob Display'], ' check this @"carol"'], $t['comments'][0]['parts'], 'the name stays, a new one is checked');
+        $this->assertSame(['bob'], $this->h->comments->knorke($id)['mentions']);
+        $this->assertSame([], $this->notes(), 'nobody is notified again');
+    }
+
+    /** Correcting a comment keeps the name of a mentioned account that lost its access, and tells nobody. */
+    public function testAnEditKeepsAMentionWhoseAccountLostItsAccess(): void {
+        $this->h->shareRows->add($this->b, 'user', 'bob', 'view');
+        $t = $this->thread($this->user('alice'), 'Hi @"bob" pleas');
+        $this->h->shareRows->rows = [];
+        $sent = count($this->h->sent);
+        $out = $this->svc()->update($this->user('alice'), $this->b, ['comment' => $t['id'], 'text' => 'Hi @"bob" please @"dave"'], '10.0.0.1', self::NOW)['thread'];
+        $this->assertSame(['Hi ', ['m' => 'Bob Display'], ' please @"dave"'], $out['comments'][0]['parts'], 'a new mention is checked as before');
+        $this->assertSame(['bob'], array_keys((array)$out['comments'][0]['mentions']));
+        $this->assertCount($sent, $this->h->sent);
     }
 
     /** @return \OCP\Notification\INotification the last notification of $subject sent to $uid */

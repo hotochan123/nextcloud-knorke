@@ -34,7 +34,7 @@
 				</span>
 			</template>
 		</template>
-		<button v-if="compact || more > 0"
+		<button v-if="compact ? !alone : more > 0"
 			ref="button"
 			type="button"
 			class="knorke-presence__item knorke-presence__item--more"
@@ -44,9 +44,9 @@
 			:title="moreLabel"
 			data-knorke-action="participants"
 			@click="toggle">
-			+{{ compact ? participants.length : more }}
+			{{ compact ? participants.length : '+' + more }}
 		</button>
-		<div v-if="open"
+		<div v-if="open && !(compact && alone)"
 			:id="id"
 			class="knorke-popover knorke-presence__popover">
 			<h3 class="knorke-presence__heading">
@@ -88,11 +88,12 @@
  * <pid>] with aria-pressed (this tab follows them); a click follows (emit
  * follow). The own entry of a moderator is a button "Bring everyone here"
  * (emit summon; no hook of its own, §6.8); for everyone else it is plain.
- * The hint "People on tablets or voting don't appear here." sits on the bar
+ * The hint "People on phones, viewers and people voting don't appear here." sits on the bar
  * (title and description, §7.2: they send no presence). More than MAX_SHOWN,
- * or the narrow layout (compact): a button "+{n}" [data-knorke-action=
- * participants] opens the list in a popover (with the same participant
- * buttons).
+ * a button "+{n}" [data-knorke-action=participants] opens the list in a
+ * popover (with the same participant buttons). The narrow layout (compact)
+ * has only that button, with the number of all participants and without the
+ * "+", and nothing while this person is alone.
  * Job 228 (redesign header): at most 4 in the bar (the islands share the
  * width), and the popover starts with the heading "Present ({n})", n = all
  * participants.
@@ -118,7 +119,7 @@ const props = defineProps({
 	following: { type: String, default: null },
 	/** this client may moderate (own entry: "Bring everyone here") */
 	mod: { type: Boolean, default: false },
-	/** narrow layout: only the "+{n}" button */
+	/** narrow layout: only the button with the number of participants */
 	compact: { type: Boolean, default: false },
 })
 
@@ -126,9 +127,11 @@ const emit = defineEmits(['follow', 'summon'])
 
 const { open, root, button, id, toggle, close } = usePopover()
 const hintId = id + '-hint'
-const hint = computed(() => t('knorke', 'People on tablets or voting don\'t appear here.'))
+const hint = computed(() => t('knorke', 'People on phones, viewers and people voting don\'t appear here.'))
 const shown = computed(() => props.participants.slice(0, MAX_SHOWN))
 const more = computed(() => Math.max(0, props.participants.length - MAX_SHOWN))
+/** nobody else is here: the narrow layouts show no number */
+const alone = computed(() => props.participants.every((p) => p.self))
 const listed = computed(() => (props.compact ? props.participants : props.participants.slice(MAX_SHOWN)))
 const moreLabel = computed(() => n('knorke', '%n participant', '%n participants', props.participants.length))
 

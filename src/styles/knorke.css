@@ -295,6 +295,7 @@ input.knorke-board-file {
 .knorke-votepanel,
 .knorke-reactpicker,
 .knorke-reactnames,
+.knorke-wholetext,
 .knorke-contextmenu,
 .knorke-comments,
 .knorke-thread,
@@ -318,6 +319,13 @@ input.knorke-board-file {
 	box-shadow: var(--k-shadow-dialog) !important;
 	outline: 1px solid transparent;
 	outline-offset: -1px;
+}
+
+/* job 774: a long title breaks before the close button (NcDialog does this itself up to 512 px) */
+@media (min-width: 513px) {
+	.knorke-dialog .dialog__name {
+		padding-inline: calc(var(--default-clickable-area) - 12px) var(--default-clickable-area);
+	}
 }
 
 /* bars: 44 px high (vertical: wide) with 36 px buttons, 52 / 44 px with pen
@@ -519,6 +527,13 @@ button.knorke-topbar__headbadge:focus-visible {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	cursor: text !important;
+}
+
+/* Job 774 (F22): the title is as high as a finger, its text stays where it was */
+@media (pointer: coarse) {
+	.knorke-topbar__title > button.knorke-topbar__rename-trigger {
+		min-height: var(--knorke-touch) !important;
+	}
 }
 
 .knorke-topbar__title > button.knorke-topbar__rename-trigger:hover,
@@ -736,6 +751,7 @@ button.knorke-topbar__linkbadge--icon {
 .knorke-toolbar__button--active,
 button.knorke-toolpop__tile[aria-pressed='true'],
 .knorke-contextbar .button-vue[aria-pressed='true'],
+.knorke-contextbar .button-vue[aria-haspopup='dialog'][aria-expanded='true'],
 .knorke-contextbar__panel .button-vue[aria-pressed='true'],
 button.knorke-contextbar__filter[aria-expanded='true'],
 .knorke-contextbar__more .action-item__menutoggle[aria-expanded='true'],
@@ -750,6 +766,32 @@ button.knorke-topbar__outline[aria-pressed='true'],
 	color: var(--k-on-text) !important;
 	background: var(--k-on) !important;
 	border-color: var(--k-on) !important;
+}
+
+/*
+ * Job 648: the button of a tool switched by its letter lights up for 1 s: a
+ * ring in the accent that fades (a shadow, so nothing moves); without motion
+ * the ring stays until it goes.
+ */
+.knorke-toolbar__button[data-knorke-tool-flash] {
+	box-shadow: 0 0 0 3px var(--k-on) !important;
+	animation: knorke-tool-flash 1s ease-out forwards;
+}
+
+@keyframes knorke-tool-flash {
+	0%, 40% {
+		box-shadow: 0 0 0 3px var(--k-on);
+	}
+
+	100% {
+		box-shadow: 0 0 0 3px transparent;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.knorke-toolbar__button[data-knorke-tool-flash] {
+		animation: none;
+	}
 }
 
 button.knorke-toolpop__tile[aria-pressed='true'] .knorke-toolpop__key {
@@ -983,14 +1025,16 @@ button.knorke-chip:focus-visible {
 }
 
 button.knorke-chip--active {
-	color: var(--knorke-primary-text) !important;
-	background: var(--knorke-primary) !important;
-	border-color: var(--knorke-primary) !important;
+	color: var(--k-on-text) !important;
+	background: var(--k-on) !important;
+	border-color: var(--k-on) !important;
 }
 
-/* (job 227) The font sizes (Auto, S, M, L of notes) are finger-sized on phones and coarse pointers */
+/* (job 227) The font sizes (Auto, S, M, L of notes) are finger-sized on phones and coarse pointers;
+   (job 653) so is the "Edit"/"Vote" switch of the session bar, which tablets without a pen now show */
 @media (max-width: 600px), (pointer: coarse) {
-	button.knorke-chip[data-knorke-style='style.fontSize'] {
+	button.knorke-chip[data-knorke-style='style.fontSize'],
+	button.knorke-chip[data-knorke-action='vote-mode'] {
 		min-width: var(--knorke-touch) !important;
 		height: var(--knorke-touch) !important;
 	}
@@ -1061,6 +1105,63 @@ button.knorke-contextbar__filter {
 button.knorke-contextbar__filter:hover:not([aria-expanded='true']) {
 	color: var(--k-info-text) !important;
 	background: color-mix(in srgb, var(--k-info-bg), var(--k-info-text) 12%) !important;
+}
+
+/* Job 638: the button "Category" of an event and the entries of its list: dot, name (cut with "…"), chevron */
+.knorke-contextbar__catlabel {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	max-width: 180px;
+}
+
+@media (max-width: 599px) {
+	.knorke-contextbar__catlabel {
+		max-width: 120px;
+	}
+}
+
+.knorke-contextbar__catdot {
+	flex: 0 0 auto;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.knorke-contextbar__catname {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Job 642, L2: in the list a name is never cut, it wraps between words (the button keeps "…": a tap shows the list) */
+.knorke-contextbar__catpick {
+	max-width: 280px;
+	height: auto !important;
+}
+
+.knorke-contextbar__catpick .button-vue__text {
+	white-space: normal;
+}
+
+.knorke-contextbar__catpick .knorke-contextbar__catlabel {
+	max-width: none;
+}
+
+.knorke-contextbar__catpick .knorke-contextbar__catname {
+	overflow: visible;
+	text-align: start;
+	text-overflow: clip;
+	white-space: normal;
+	overflow-wrap: break-word;
+}
+
+/* Job 642, O4: on a pressed (accent-filled) button the dot gets a light ring */
+.knorke-contextbar .button-vue[aria-pressed='true'] .knorke-contextbar__catdot,
+.knorke-contextbar__panel .button-vue[aria-pressed='true'] .knorke-contextbar__catdot {
+	box-shadow: 0 0 0 2px var(--k-on-text, #fff);
 }
 
 /* Job 230: the captions of the panels "Align items" and "Narrow selection" */
@@ -1175,6 +1276,16 @@ button.knorke-contextbar__filteritem:hover {
 	opacity: var(--opacity-disabled, 0.5);
 }
 
+/*
+ * Job 774 (F24): Nextcloud's core draws every span[class^='icon-'] in a button
+ * of the page as its old icons (inline-block, paler), so our icons sat above
+ * the middle of their text.
+ */
+button[class*='knorke-'] > span.icon-vue.icon-vue {
+	display: flex !important;
+	opacity: 1 !important;
+}
+
 /* Native buttons: Nextcloud's global button rule has a higher specificity. */
 button.knorke-swatch {
 	width: 24px !important;
@@ -1207,6 +1318,46 @@ button.knorke-swatch:focus-visible {
 
 button.knorke-swatch--active {
 	box-shadow: 0 0 0 2px var(--knorke-surface), 0 0 0 4px var(--knorke-primary) !important;
+}
+
+/* Job 774 (F22): a finger's target is 44 px, the colour in it a dot of 28 px (the rest is a clear border), side by side without a gap */
+@media (pointer: coarse) {
+	.knorke-contextbar__colors {
+		gap: 0;
+	}
+
+	.knorke-contextbar__colors--grid {
+		grid-template-columns: repeat(8, var(--knorke-touch));
+	}
+
+	button.knorke-swatch.knorke-swatch,
+	input.knorke-colorpicker__system.knorke-colorpicker__system {
+		width: var(--knorke-touch) !important;
+		height: var(--knorke-touch) !important;
+		border: 8px solid transparent !important;
+		background-clip: padding-box !important;
+		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2) !important;
+	}
+
+	button.knorke-swatch.knorke-swatch[data-knorke-swatch-edge] {
+		box-shadow: inset 0 0 0 1px var(--k-swatch-edge) !important;
+	}
+
+	button.knorke-swatch.knorke-swatch:focus-visible {
+		outline: 2px solid transparent !important;
+		box-shadow: var(--k-focus-ring) !important;
+	}
+
+	button.knorke-swatch.knorke-swatch.knorke-swatch--active {
+		outline: 2px solid var(--knorke-primary) !important;
+		outline-offset: -6px;
+	}
+}
+
+@media (pointer: coarse) and (max-width: 600px) {
+	.knorke-contextbar__colors--grid {
+		grid-template-columns: repeat(6, var(--knorke-touch));
+	}
 }
 
 /* Job 135: the colour dot of the fill toggle (split in half for two fills) */
@@ -1515,6 +1666,8 @@ button.knorke-contextbar__tab[aria-selected='true'] {
 	flex: 1 1 auto;
 	min-width: 0;
 	margin: 0;
+	/* job 774: … and aligns it to the end */
+	text-align: start;
 	/* job 610: Nextcloud's core sets nowrap on every dt; a long label wraps beside its keys (a phone) */
 	white-space: normal;
 	overflow-wrap: anywhere;
@@ -1993,7 +2146,15 @@ label.knorke-templates__tile[data-knorke-picked='true'] {
 }
 
 .knorke-banner .button-vue {
+	flex: none;
 	color: inherit !important;
+}
+
+/* (job 774) "Sign in again" and "Reload" are small buttons: a whole target for a finger */
+@media (pointer: coarse) {
+	.knorke-banner .button-vue {
+		min-height: var(--knorke-btn);
+	}
 }
 
 /* stage 3: following and the chip back to the presenter (info, the base
@@ -2278,6 +2439,17 @@ button.knorke-presence__row:disabled {
 	inset-inline-end: 0;
 }
 
+/* narrow: under the whole top bar, which spans the window, so the list never
+   reaches past its edges */
+.knorke-topbar--narrow .knorke-presence {
+	position: static;
+}
+
+.knorke-topbar--narrow .knorke-presence__popover {
+	inset-inline: 0;
+	max-width: none;
+}
+
 /* ---- stage 3: timer, vote bar, vote panel, stepper ----------------------- */
 
 .knorke-timerchip,
@@ -2324,6 +2496,30 @@ button.knorke-timerchip--done {
 	font-size: 28px;
 	font-variant-numeric: tabular-nums;
 	text-align: center;
+}
+
+/* job 781: one width whatever the timer does, or "Pause" and "Resume" would move the dialog under the finger */
+.knorke-timerdialog__body {
+	width: min(360px, 100vw - 64px);
+}
+
+/* job 781: the buttons of the timer that exists, each whole, on as many lines as they need */
+.knorke-timerdialog__now {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin-bottom: 16px;
+}
+
+.knorke-timerdialog__now > * {
+	flex: none;
+}
+
+@media (pointer: coarse) {
+	.knorke-timerdialog .button-vue {
+		min-height: var(--knorke-touch) !important;
+	}
 }
 
 .knorke-timerdialog__row {
@@ -2400,6 +2596,15 @@ button.knorke-timerchip--done {
 	gap: 8px;
 	min-height: 44px;
 	cursor: pointer;
+}
+
+/* job 635: the choice for cut texts, below the page sizes in the PDF dialog */
+.knorke-exportcut__group {
+	margin-top: 12px;
+}
+
+.knorke-exportcut__count {
+	margin: 0 0 4px;
 }
 
 /* job 149: the live count switch carries its notice under the label */
@@ -2612,6 +2817,75 @@ button.knorke-timerchip--done {
 	font-weight: 600;
 }
 
+/* job 774: private writing beside the lines breaks into two lines instead of being cut mid-word */
+:is(.knorke-sessionbar--narrow, .knorke-sessionbar--compact) [data-knorke-session='private'] .knorke-votebar__text {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	line-height: 1.3;
+}
+
+:is(.knorke-sessionbar--narrow, .knorke-sessionbar--compact) [data-knorke-session='private'] .knorke-votebar__text > * {
+	white-space: normal;
+}
+
+/* job 781: beside private writing the timer keeps its whole width, the text of private writing gives way */
+[data-knorke-session='private'] ~ .knorke-sessionbar__main:has(.knorke-timerchip),
+[data-knorke-session='private'] ~ .knorke-sessionbar__main .knorke-sessionbar__lines:has(.knorke-timerchip) {
+	min-width: min-content;
+}
+
+.knorke-sessionbar__lines .knorke-timerchip {
+	flex: none;
+}
+
+.knorke-sessionbar--narrow [data-knorke-session='private'] ~ .knorke-sessionbar__main .knorke-votebar__ended {
+	display: none;
+}
+
+/* there the state of the timer goes under its clock, "Time's up" stands without the label, and the icon takes its own
+   width only: "Private writing" stays readable in German too */
+.knorke-sessionbar--narrow [data-knorke-session='private'] .knorke-sessionbar__icon {
+	min-width: 20px;
+	width: 20px;
+}
+
+.knorke-sessionbar--narrow [data-knorke-session='private'] ~ .knorke-sessionbar__main .knorke-sessionbar__line1 .knorke-timerchip {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+}
+
+.knorke-sessionbar--narrow [data-knorke-session='private'] ~ .knorke-sessionbar__main :is(.knorke-timerchip--done, .knorke-sessionbar__line2) .knorke-timerchip__label {
+	display: none;
+}
+
+.knorke-sessionbar--narrow [data-knorke-session='private'] ~ .knorke-sessionbar__main .knorke-sessionbar__line1 .knorke-timerchip--done .knorke-timerchip__clock {
+	display: block;
+	width: 4.5em;
+	white-space: normal;
+}
+
+/* "Results" is always whole, the line under it gives way */
+.knorke-votebar__two {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	min-width: 0;
+	line-height: 1.3;
+}
+
+.knorke-votebar__ended {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 13px;
+	font-weight: normal;
+	color: inherit;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* round 3: line 2 may break once more (three lines fit the 56 px bar) */
 .knorke-sessionbar__line2 {
 	flex-wrap: wrap;
@@ -2619,6 +2893,11 @@ button.knorke-timerchip--done {
 	font-size: 13px;
 	color: var(--knorke-text-muted);
 	white-space: pre;
+}
+
+/* job 781: under the "Results" button (44 px) the rest of the 56 px bar: the clock is not cut at the window's edge */
+.knorke-sessionbar--narrow .knorke-sessionbar__line1:has(.knorke-votebar__results) + .knorke-sessionbar__line2 {
+	line-height: 12px;
 }
 
 .knorke-sessionbar__lines .knorke-timerchip,
@@ -2780,7 +3059,11 @@ button.knorke-votebar__icon {
 }
 
 button.knorke-votepanel__text {
+	display: flex !important;
+	align-items: center;
+	justify-content: flex-start;
 	flex: 1 1 auto;
+	height: auto !important;
 	min-width: 0;
 	min-height: var(--knorke-touch) !important;
 	margin: 0 !important;
@@ -2789,13 +3072,24 @@ button.knorke-votepanel__text {
 	color: var(--knorke-text) !important;
 	font-weight: inherit;
 	text-align: start;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	background: transparent !important;
 	border: 0 !important;
 	border-radius: var(--knorke-radius-small) !important;
 	box-shadow: none !important;
 	cursor: pointer !important;
+}
+
+/* job 774: up to three lines, so notes with the same start stay apart */
+.knorke-votepanel__words {
+	display: -webkit-box;
+	min-width: 0;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 button.knorke-votepanel__text:hover,
@@ -2804,6 +3098,7 @@ button.knorke-votepanel__text:focus-visible {
 }
 
 .knorke-votepanel__rank {
+	flex: none;
 	display: inline-block;
 	min-width: 1.6em;
 }
@@ -3029,6 +3324,78 @@ button.knorke-reactnames__head--button[aria-pressed='true'] {
 	overflow-y: auto;
 }
 
+/* (job 636) the hint of an item's whole text: limited, a long text scrolls inside; below the floating bars (30) */
+.knorke-wholetext {
+	position: absolute;
+	z-index: 24;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(320px, calc(100% - 16px));
+	max-height: min(320px, 50%);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 8px 12px;
+	color: var(--color-main-text);
+	background: var(--color-main-background);
+	font-size: var(--default-font-size, 15px);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+	touch-action: pan-y;
+}
+
+.knorke-wholetext:focus {
+	outline: none;
+}
+
+.knorke-wholetext:focus-visible {
+	outline: 2px solid transparent !important;
+	box-shadow: var(--k-focus-ring) !important;
+}
+
+.knorke-wholetext__head {
+	margin-bottom: 4px;
+	color: var(--color-text-maxcontrast);
+	font-weight: bold;
+}
+
+.knorke-wholetext__line {
+	min-height: 1.4em;
+	white-space: pre-wrap;
+}
+
+.knorke-wholetext__line--item {
+	display: flex;
+	gap: 8px;
+}
+
+.knorke-wholetext__marker {
+	flex: none;
+}
+
+.knorke-wholetext code {
+	padding: 0 4px;
+	border-radius: 3px;
+	background: var(--color-background-dark);
+	font-family: ui-monospace, Menlo, Consolas, monospace;
+	font-size: 0.9em;
+}
+
+.knorke-wholetext--b {
+	font-weight: bold;
+}
+
+.knorke-wholetext--i {
+	font-style: italic;
+}
+
+.knorke-wholetext--s {
+	text-decoration: line-through;
+}
+
+.knorke-wholetext--link {
+	text-decoration: underline;
+}
+
 .knorke-reactnames__group + .knorke-reactnames__group {
 	margin-top: 8px;
 	padding-top: 8px;
@@ -3216,6 +3583,21 @@ button.knorke-contextmenu__item[aria-disabled='true'] .knorke-contextmenu__key {
 }
 
 .knorke-contextmenu__check + .knorke-contextmenu__label {
+	flex: 1 1 auto;
+}
+
+/* job 639: the chevrons of "Export ▸" (right) and of its back entry (left, 8 px to the label) */
+.knorke-contextmenu__chevron {
+	display: inline-flex;
+	flex: 0 0 auto;
+	color: var(--knorke-text-muted);
+}
+
+button.knorke-contextmenu__item--back {
+	gap: 8px;
+}
+
+.knorke-contextmenu__chevron + .knorke-contextmenu__label {
 	flex: 1 1 auto;
 }
 
@@ -3501,6 +3883,11 @@ button.knorke-touchtip__ok:focus-visible {
 	white-space: nowrap;
 }
 
+/* job 774: what one may do there wraps, it is never cut off */
+.knorke-list__origin {
+	white-space: normal;
+}
+
 .knorke-list__actions {
 	display: flex;
 	flex: 0 0 auto;
@@ -3770,6 +4157,12 @@ input.knorke-share__url {
 
 .knorke-share__panel {
 	min-height: 120px;
+	padding-bottom: 12px;
+}
+
+/* job 774: the dialog has no row of buttons of its own: room below the last control */
+.knorke-share .dialog__content {
+	padding-block-end: 12px;
 }
 
 .knorke-link + .knorke-link {
@@ -3805,15 +4198,21 @@ input.knorke-share__url {
 .knorke-linksettings__row {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: flex-end;
+	align-items: flex-start;
 	gap: 8px;
+}
+
+/* job 774: the buttons stay beside the field, also with a line of help below it (NcTextField leaves this room above for its label) */
+.knorke-linksettings__row .button-vue,
+.knorke-password__toggle {
+	margin-block-start: calc(1.5 * var(--default-grid-baseline, 4px));
 }
 
 /* PasswordInput: the field and its show/hide toggle on one line */
 .knorke-password {
 	display: flex;
 	flex: 1 1 220px;
-	align-items: flex-end;
+	align-items: flex-start;
 	gap: 4px;
 	min-width: 0;
 }
@@ -3855,6 +4254,14 @@ input.knorke-share__url {
 	list-style: none;
 }
 
+/* a hit of the search: the icon beside the name, like in the list below */
+.knorke-sharee {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
 .knorke-people__row {
 	display: flex;
 	flex-wrap: wrap;
@@ -3870,6 +4277,13 @@ input.knorke-share__url {
 .knorke-people__icon {
 	display: flex;
 	color: var(--knorke-text-muted);
+}
+
+/* job 774: a search hit as a row, like the list below */
+.knorke-sharee {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 }
 
 .knorke-people__who {
@@ -4919,7 +5333,8 @@ button.knorke-bubble:focus-visible {
 	flex-direction: column;
 	gap: 4px;
 	box-sizing: border-box;
-	width: min(320px, calc(100% - 2 * var(--knorke-gap)));
+	/* wide enough for about 180 px of typed text beside the count and the buttons */
+	width: min(440px, calc(100% - 2 * var(--knorke-gap)));
 	max-height: 50%;
 	padding: 4px;
 	color: var(--knorke-text);
@@ -4932,6 +5347,7 @@ button.knorke-bubble:focus-visible {
 
 .knorke-board--comments .knorke-search:not(.knorke-search--narrow) {
 	inset-inline-end: calc(var(--knorke-gap) * 2 + min(var(--k-panel-w), calc(100% - 2 * var(--knorke-gap))));
+	width: min(440px, calc(100% - var(--k-panel-w) - 3 * var(--knorke-gap)));
 }
 
 .knorke-search--narrow {
@@ -5040,6 +5456,11 @@ button.knorke-search__hit--current {
 	background: var(--knorke-surface);
 }
 
+.knorke-comments:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: var(--k-focus-ring);
+}
+
 /* with the vote bar at the bottom the panel ends above it and (job 228,
    round 1) above the zoom controls standing on it */
 .knorke-board--votebar .knorke-comments:not(.knorke-comments--sheet) {
@@ -5071,6 +5492,18 @@ button.knorke-search__hit--current {
 	flex: 1 1 auto;
 	margin: 0;
 	font-size: 16px;
+}
+
+/* job 781: the title gives way (it wraps), the buttons beside it stay whole */
+.knorke-thread__title {
+	min-width: 0;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+
+.knorke-thread__head > .button-vue,
+.knorke-commentfield__row > .button-vue {
+	flex: none;
 }
 
 .knorke-comments__bar {
@@ -5235,6 +5668,28 @@ button.knorke-comments__open:focus-visible {
 	border-radius: 0;
 }
 
+/* Job 774: a status notice (offline, session ended, …) stays readable over the
+   full-screen comments: they start below a strip as high as the notice (measured,
+   BoardView.vue measureOutlineTop; 84 px until then) */
+.knorke-board--narrow.knorke-board--status :is(.knorke-comments--sheet, .knorke-thread--sheet) {
+	top: calc(var(--header-height, 50px) + var(--knorke-sheet-notice, 84px));
+}
+
+.knorke-board--narrow.knorke-board--status:has(.knorke-comments--sheet, .knorke-thread--sheet) .knorke-topstack {
+	position: fixed;
+	top: var(--header-height, 50px);
+	inset-inline: 0;
+	z-index: 71;
+	height: var(--knorke-sheet-notice, 84px);
+	overflow: hidden;
+}
+
+.knorke-board--narrow.knorke-board--status:has(.knorke-comments--sheet, .knorke-thread--sheet) .knorke-banners > .knorke-banner {
+	align-self: stretch;
+	line-height: 1.3;
+	border-radius: 0;
+}
+
 /* the list scrolls; head and field keep their height (the popover's max-height is the room in the board) */
 .knorke-thread__list {
 	flex: 1 1 auto;
@@ -5336,8 +5791,12 @@ textarea.knorke-commentfield__input {
 	gap: 8px;
 }
 
+/* (job 781) two lines of it are lower than the buttons: the row keeps its height */
 .knorke-commentfield__count {
-	flex: 1 1 auto;
+	flex: 1 1 0;
+	min-width: 0;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
 	color: var(--knorke-text-muted);
 	font-size: 12px;
 }
@@ -5755,6 +6214,14 @@ button.knorke-shapes__fold {
 	cursor: pointer;
 }
 
+/* Job 774 (F22): the panel's buttons are finger-sized */
+@media (pointer: coarse) {
+	.knorke-shapes {
+		--knorke-clickable: var(--knorke-touch);
+		--default-clickable-area: var(--knorke-touch);
+	}
+}
+
 button.knorke-shapes__fold:hover {
 	background: var(--knorke-hover) !important;
 }
@@ -5805,8 +6272,10 @@ button.knorke-shapes__tile:focus-visible {
 	line-height: 1.2;
 	text-align: center;
 	overflow-wrap: anywhere;
+	hyphens: manual;
 	display: -webkit-box;
-	-webkit-line-clamp: 2;
+	/* job 774: "Nachrichten- / Zwischen- / ereignis" */
+	-webkit-line-clamp: 3;
 	-webkit-box-orient: vertical;
 }
 
@@ -5814,6 +6283,16 @@ button.knorke-shapes__tile:focus-visible {
 	margin: 8px 4px;
 	color: var(--knorke-text-muted);
 	font-size: 14px;
+}
+
+/* job 774: what could not be loaded, above the list so it is seen from any place in it */
+.knorke-shapes__hint[role='alert'] {
+	margin: 0 4px;
+	color: var(--knorke-text);
+}
+
+.knorke-shapes__hint[role='alert'] p {
+	margin: 0 0 4px;
 }
 
 .knorke-shapes__foot {
@@ -6053,6 +6532,7 @@ button.knorke-comment__action:focus-visible {
 	.knorke-votepanel,
 	.knorke-reactpicker,
 	.knorke-reactnames,
+	.knorke-wholetext,
 	.knorke-contextmenu,
 	.knorke-comments,
 	.knorke-thread,
@@ -6130,6 +6610,7 @@ button.knorke-comment__action:focus-visible {
 	.knorke-votepanel,
 	.knorke-reactpicker,
 	.knorke-reactnames,
+	.knorke-wholetext,
 	.knorke-contextmenu,
 	.knorke-comments,
 	.knorke-thread,
@@ -6409,6 +6890,7 @@ button.knorke-comment__action:focus-visible {
 	justify-content: center;
 	min-width: var(--knorke-btn) !important;
 	min-height: var(--knorke-btn) !important;
+	flex: none;
 	margin: 0 !important;
 	padding: 0 8px !important;
 	color: var(--knorke-text) !important;
@@ -6442,6 +6924,22 @@ button.knorke-comment__action:focus-visible {
 	font-variant-numeric: tabular-nums;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.knorke-present__text {
+	display: flex;
+	min-width: 0;
+}
+
+.knorke-present__name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.knorke-present__fixed {
+	flex: none;
+	white-space: pre;
 }
 
 .knorke-present__panel {

@@ -151,7 +151,8 @@ export const E53 = {
 			await pa.keyboard.press('c')
 			t.check(await until(async () => (await cursorsOf(pa, bobPid)) === 0, { timeout: 2000 }), '[C] (3) bobs Cursor verschwindet bei alice (≤ 2 s)', await cursorsOf(pa, bobPid))
 			t.check(await appears(pa, TOAST, 2000), '[C] (3) die Meldung [data-knorke-toast=cursors] erscheint')
-			t.check((await textOf(pa, TOAST)) === TEXT.hidden, `[C] (3) ihr Text: „${TEXT.hidden}“`, await textOf(pa, TOAST))
+			// (job 648) the toast has "Undo" after its text
+			t.check((await textOf(pa, TOAST)) === TEXT.hidden + ' Undo', `[C] (3) ihr Text: „${TEXT.hidden}“`, await textOf(pa, TOAST))
 			t.check(await staysHidden(pa, bobPid, 1500), '[C] (3) bobs Cursor bleibt weg, während er die Maus bewegt (1,5 s)')
 			t.check(await presenceCursor(pa, bobPid), '[C] (3) presence() hat bobs Cursor weiter (nur die Anzeige blendet ihn aus)', await K.presence(pa))
 			t.check(await pa.locator(CHIP).first().isVisible().catch(() => false), '[C] (3) bobs Chip [data-knorke-editing=N] bleibt sichtbar')
@@ -178,7 +179,7 @@ export const E53 = {
 			await pa.locator(CANVAS).first().focus()
 			await pa.keyboard.press('c')
 			t.check(await until(async () => (await cursorsOf(pa, bobPid)) > 0, { timeout: 3000 }), '[C] (5) bobs Cursor ist wieder sichtbar (≤ 3 s)', await cursorsOf(pa, bobPid))
-			t.check(await until(async () => (await textOf(pa, TOAST)) === TEXT.shown, { timeout: 2000 }), `[C] (5) die Meldung sagt „${TEXT.shown}“`, await textOf(pa, TOAST))
+			t.check(await until(async () => (await textOf(pa, TOAST)) === TEXT.shown + ' Undo', { timeout: 2000 }), `[C] (5) die Meldung sagt „${TEXT.shown}“`, await textOf(pa, TOAST))
 			t.check((await pa.evaluate(() => localStorage.getItem('knorke.cursors'))) === null, '[C] (5) der Schlüssel knorke.cursors ist entfernt')
 
 			t.step('(6) ausgeblendet folgt alice bob: sein Cursor ist sichtbar')

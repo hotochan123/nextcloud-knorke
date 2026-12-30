@@ -12,7 +12,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseArgs, selectScenarios, flakeSummary, traceMarkdown, MAX_REPEAT, reportId } from './lib/cli.mjs'
+import { parseArgs, selectScenarios, flakeSummary, traceMarkdown, MAX_REPEAT, reportId, selectCases, caseLine, caseNames } from './lib/cli.mjs'
 
 const ALL = ['E01', 'E02', 'E03', 'E04', 'E04b', 'E05', 'E06', 'E07', 'E08', 'E10', 'E11', 'E12', 'E09'].map((id) => ({ id }))
 
@@ -22,7 +22,7 @@ test('the flake gate command line parses', () => {
 	assert.equal(a.repeat, 8)
 	assert.equal(a.list, false)
 	assert.equal(a.selftest, false)
-	assert.deepEqual(parseArgs(['--repeat=3', '--only=e04b']), { only: new Set(['E04B']), repeat: 3, list: false, selftest: false })
+	assert.deepEqual(parseArgs(['--repeat=3', '--only=e04b']), { only: new Set(['E04B']), repeat: 3, list: false, selftest: false, cases: null })
 	assert.equal(parseArgs([]).repeat, 1)
 	assert.equal(parseArgs([]).only, null)
 	assert.equal(parseArgs(['--selftest']).selftest, true)
@@ -125,4 +125,28 @@ test('a measurement case runs only when --only names it (job 214, M01)', async (
 	assert.match(m01, /id: 'M01',\s+measure: true,\s+timeoutMs: \d+,/)
 	const run = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8')
 	assert.match(run, /withTimeout\(sc\.run\(t, world\), sc\.timeoutMs \?\? SCENARIO_TIMEOUT_MS\)/)
+})
+
+// job 765: the factory's check e2e (run.mjs --cases, dev/checks/run.sh)
+const NEEDS = [{ id: 'E03' }, { id: 'E04', needs: ['E03'] }, { id: 'E31' }, { id: 'E31', pass: '390x844' }, { id: 'E09' }, { id: 'M01', measure: true }]
+
+test('--cases takes exactly the named report ids and what they need, in execution order', () => {
+	assert.deepEqual(selectCases(NEEDS, ['E31', 'E04']), { ids: ['E03', 'E04', 'E31'], unknown: [] }, 'E31 without its pass, E03 for E04')
+	assert.deepEqual(selectCases(NEEDS, ['E31@390x844']), { ids: ['E31@390x844'], unknown: [] })
+	assert.deepEqual(selectCases(NEEDS, ['E09', 'E99', 'e31']), { ids: ['E09'], unknown: ['E99', 'e31'] })
+	assert.deepEqual(caseNames(NEEDS), ['E03', 'E04', 'E31', 'E31@390x844', 'E09'], 'every case except the measurement')
+	assert.deepEqual(parseArgs(['--cases', 'E03,E31@390x844']).cases, ['E03', 'E31@390x844'])
+	for (const bad of [['--cases'], ['--cases', ','], ['--cases', 'E03', '--only', 'E03'], ['--cases', 'E03', '--repeat', '2']]) {
+		assert.throws(() => parseArgs(bad), Error, JSON.stringify(bad))
+	}
+})
+
+test('one line per case, as factory/checks.mjs reads it: ok, FAIL, skipped counts as ok with its reason', () => {
+	const RESULT = /^(ok|FAIL) ([^\s:]+)(?: \[[^\]]*\])?(?: \((\d+) s\)|:|$)/ // factory/checks.mjs
+	const read = (r) => caseLine(r).split('\n').map((l) => RESULT.exec(l)).filter(Boolean).map((m) => m.slice(1, 4))
+	assert.deepEqual(read({ id: 'E31@390x844', green: true, ms: 12400, failed: [] }), [['ok', 'E31@390x844', '12']])
+	assert.deepEqual(read({ id: 'E04b', green: false, ms: 900, failed: ['a\nb', 'c'], error: 'Zeitlimit' }), [['FAIL', 'E04b', undefined]])
+	assert.equal(caseLine({ id: 'E04b', green: false, failed: ['a\nok E05 (1 s)'], error: 'x' }), 'FAIL E04b: a ok E05 (1 s); Abbruch: x', 'one line, whatever the reason holds')
+	assert.deepEqual(read({ id: 'E06', green: false, skipped: 'nur pgsql', failed: [] }), [['ok', 'E06', '1']])
+	assert.match(caseLine({ id: 'E06', skipped: 'nur pgsql', failed: [] }), /^skipped E06: nur pgsql$/m)
 })

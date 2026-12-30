@@ -14,9 +14,13 @@
  *   dates (the ghost and its badge "from – to · length" follow); Esc drops it
  * - the ends: while one chronology (or one of its children) is selected, a
  *   pill "‹ earlier" before its left end and "later ›" after its right end; a
- *   click adds a step, a drag whole steps (both ways, endRoom)
- * - the picture field over the card of the one selected event without a
- *   picture
+ *   click adds a step, a drag whole steps (both ways, endRoom); (job 631)
+ *   outside of a pill the button "shorten" while its end reaches past the
+ *   content (chronoFrame.js fitPlan), a click on it brings the end in
+ * - the picture field on the card of the one selected event without a
+ *   picture, only while a file is dragged over the board (job 645: before, it
+ *   lay above or below the card on every selection and covered the frame's
+ *   tab or a neighbouring card)
  * - a picture file dragged over a chronology: the "+" and the date at the
  *   pointer's x (the drop itself: the SceneManager's intent chDrop)
  * - (job 533, A7) the pen's offer: a pen tap in the zone (PEN_ZONE_PX) shows
@@ -26,13 +30,14 @@
  *   or mouse over the same line shows the period with its badge, and the next
  *   tap on that line asks for the period (in order; the same date: nothing);
  *   any other press, Esc, another tool or mode end offer and mode
- * Intents: chCreate, chExtend.
+ * Intents: chCreate, chExtend, chFit.
  */
 import { durationText, chLabel, chRange, chronoTexts, isChShape, localToday } from '../model/chrono.js'
-import { PEN_ZONE_PX, endDate, endPills, endRoom, lineOf, lineSpot, snapSpot } from '../model/chronoEdit.js'
+import { PEN_ZONE_PX, endDate, endPills, endRoom, lineOf, lineSpot, newLevel, snapSpot } from '../model/chronoEdit.js'
 import { offerChronoPills } from './nodes/chronoControls.js'
 import { denseEvents, eventGeometry } from '../model/chronoView.js'
-import { chronoLine, isChrono } from '../model/chronoFrame.js'
+import { chronoLine, fitPlan, isChrono } from '../model/chronoFrame.js'
+import { bracketRow } from '../model/chronoZoom.js'
 import { isLocked } from '../model/locks.js'
 import { joinImage } from '../model/shapeImage.js'
 import { readable } from '../model/timeFormat.js'
@@ -41,9 +46,8 @@ import { TOUCH_HIT_PX } from '../model/tokens.js'
 
 /** A drag beyond this many screen px makes a period. */
 const DRAG_PX = 4
-/** The picture field: its height and its gap to the card (world units). */
-export const FIELD_H = 72
-export const FIELD_GAP = 8
+/** (job 645) The picture field goes this long after the last dragover of a file (ms): a cancelled drag without dragleave. */
+export const FILE_DRAG_IDLE_MS = 1000
 
 export class ChronoController {
 	#model
@@ -53,6 +57,9 @@ export class ChronoController {
 	#end = null
 	#endHover = null
 	#over = null
+	/** (job 645) a file is dragged over the board (the picture field shows) and its watchdog */
+	#fileDrag = false
+	#fileTimer = null
 	#state = null
 	/** (job 533) the pen's offer: the chronology, the snapped date and its world x @type {{id: string, date: string, x: number}|null} */
 	#offer = null
@@ -313,19 +320,22 @@ export class ChronoController {
 		return id !== null && this.#editable(id) ? id : null
 	}
 
-	/** @return {{id: string, left: object, right: (object|null)}|null} the pills of the active chronology */
+	/** @return {{id: string, left: object, right: (object|null), fitLeft?: object, fitRight?: object}|null} the pills of the active chronology */
 	#pills() {
 		const id = this.#active()
 		if (id === null) return null
 		const T = chronoTexts()
-		const p = endPills(this.#model, id, this.#h.scale(), { earlier: T.earlier, later: T.later })
+		const today = this.#today()
+		// (job 631) none while a zone "Extend line" stands beside the frame
+		const fit = (side) => !this.#h.zones?.() && fitPlan(this.#model, id, side, today) !== null
+		const p = endPills(this.#model, id, this.#h.scale(), { earlier: T.earlier, later: T.later, shorten: T.shorten }, { left: fit('left'), right: fit('right') })
 		return p !== null ? { id, ...p } : null
 	}
 
 	/**
 	 * @param {{x: number, y: number}} w world point
 	 * @param {boolean} [coarse] a finger or pen: within at least TOUCH_HIT_PX
-	 * @return {{id: string, side: 'left'|'right'}|null} the pill under it
+	 * @return {{id: string, side: 'left'|'right', fit?: true}|null} the pill under it; (job 631) fit: its "shorten"
 	 */
 	endAt(w, coarse = false) {
 		const p = this.#pills()
@@ -340,14 +350,16 @@ export class ChronoController {
 		}
 		if (inBox(p.left)) return { id: p.id, side: 'left' }
 		if (inBox(p.right)) return { id: p.id, side: 'right' }
+		if (inBox(p.fitLeft)) return { id: p.id, side: 'left', fit: true }
+		if (inBox(p.fitRight)) return { id: p.id, side: 'right', fit: true }
 		return null
 	}
 
 	/**
-	 * @param {{id: string, side: string}|null} e the pill under the mouse
+	 * @param {{id: string, side: string, fit?: true}|null} e the pill under the mouse
 	 */
 	endHover(e) {
-		this.#endHover = e ? { id: e.id, side: e.side } : null
+		this.#endHover = e ? { id: e.id, side: e.side, fit: e.fit === true } : null
 		this.sync()
 	}
 
@@ -356,14 +368,19 @@ export class ChronoController {
 		return this.#endHover !== null
 	}
 
+	/** @return {boolean} (job 631) the mouse hovers or presses a button "shorten" */
+	get onFit() {
+		return (this.#end ?? this.#endHover)?.fit === true
+	}
+
 	/**
-	 * @param {{id: string, side: 'left'|'right'}} e the pressed pill
+	 * @param {{id: string, side: 'left'|'right', fit?: true}} e the pressed pill
 	 * @param {{x: number, y: number}} w the press
 	 * @return {boolean} following it
 	 */
 	beginEnd(e, w) {
 		if (!e || !this.#editable(e.id)) return false
-		this.#end = { id: e.id, side: e.side, x0: w.x, k: 0, moved: false }
+		this.#end = { id: e.id, side: e.side, fit: e.fit === true, over: true, x0: w.x, k: 0, moved: false }
 		this.sync()
 		return true
 	}
@@ -374,6 +391,12 @@ export class ChronoController {
 	moveEnd(w) {
 		const E = this.#end
 		if (E === null) return
+		if (E.fit) {
+			const at = this.endAt(w)
+			E.over = at !== null && at.fit === true && at.side === E.side
+			this.sync()
+			return
+		}
 		const room = endRoom(this.#model, E.id, this.#today())
 		if (room === null) return
 		const dx = w.x - E.x0
@@ -385,7 +408,8 @@ export class ChronoController {
 	}
 
 	/**
-	 * @param {boolean} commit ask for the change (intent chExtend): a click one step, a drag its steps
+	 * @param {boolean} commit ask for the change (intent chExtend): a click one step, a drag its steps; (job 631)
+	 *   "shorten" (intent chFit) when it is released on the button
 	 * @return {boolean} asked
 	 */
 	endEnd(commit) {
@@ -393,6 +417,10 @@ export class ChronoController {
 		this.#end = null
 		this.sync()
 		if (!commit || E === null || !this.#editable(E.id)) return false
+		if (E.fit) {
+			if (E.over) this.#h.intent({ type: 'chFit', id: E.id, side: E.side })
+			return E.over
+		}
 		const k = E.moved ? E.k : 1
 		if (k === 0) return false
 		this.#h.intent({ type: 'chExtend', id: E.id, side: E.side, k })
@@ -404,22 +432,47 @@ export class ChronoController {
 	 *
 	 * @param {{x: number, y: number}|null} w world point
 	 * @return {{id: string, at: string|null, event?: string}|null} the chronology and date it would land on; (job 623)
-	 *   event with at null: on the picture field of the selected event where it sticks out of the chronology's frame
+	 *   event with at null: on the picture field (job 645: the card) of the selected event
 	 */
 	dragOver(w) {
+		this.#fileDragging(Boolean(w))
+		// (job 645) the picture field lies on the card: there the file goes to the event, never to the line under it
+		const f = w ? this.#field() : null
+		if (f !== null && w.x >= f.x && w.x <= f.x + f.w && w.y >= f.y && w.y <= f.y + f.h) {
+			this.#over = null
+			this.sync()
+			const ev = this.#model.get(this.#h.selected()[0])
+			return { id: ev.parent, at: null, event: ev.id }
+		}
 		const s = w ? this.spotAt(w, { tall: true }) : null
 		const p = s !== null ? snapSpot(this.#model, s.id, w.x, this.#today()) : null
 		this.#over = s !== null && p !== null ? { id: s.id, x: p.x, lineY: s.lineY, date: p.date } : null
 		this.sync()
-		if (this.#over !== null) return { id: this.#over.id, at: this.#over.date }
-		const f = w ? this.#field() : null
-		if (f === null || !(w.x >= f.x && w.x <= f.x + f.w && w.y >= f.y && w.y <= f.y + f.h)) return null
-		const ev = this.#model.get(this.#h.selected()[0])
-		return { id: ev.parent, at: null, event: ev.id }
+		return this.#over !== null ? { id: this.#over.id, at: this.#over.date } : null
 	}
 
-	/** @return {object|null} the picture field of the one selected event without a picture (world box) */
+	/**
+	 * (job 645) A file drag goes on (on) or ends (off); while on, a watchdog ends it FILE_DRAG_IDLE_MS after the
+	 * last dragover (a browser that sends no dragleave when the drag is cancelled).
+	 *
+	 * @param {boolean} on dragging
+	 */
+	#fileDragging(on) {
+		this.#fileDrag = on
+		if (this.#fileTimer !== null) clearTimeout(this.#fileTimer)
+		this.#fileTimer = null
+		if (!on) return
+		this.#fileTimer = setTimeout(() => {
+			this.#fileTimer = null
+			this.#fileDrag = false
+			this.#over = null
+			this.sync()
+		}, FILE_DRAG_IDLE_MS)
+	}
+
+	/** @return {object|null} while a file is dragged over the board, the picture field of the one selected event without a picture: its card (world box) */
 	#field() {
+		if (!this.#fileDrag) return null
 		const sel = this.#h.selected()
 		if (sel.length !== 1 || !this.#model.has?.(sel[0])) return null
 		const ev = this.#model.get(sel[0])
@@ -433,9 +486,7 @@ export class ChronoController {
 		const today = this.#today()
 		// (job 549) on the line with its magnifiers
 		const g = eventGeometry(chronoLine(this.#model, f.id), fa.w, { x: ea.x - fa.x, w: ea.w, h: ea.h, data: ev.data }, today, denseEvents(this.#model, f.id, today).has(ev.id))
-		const cx = ea.x + g.card.x
-		const y = g.below ? ea.y + g.card.y + g.card.h + FIELD_GAP : ea.y + g.card.y - FIELD_GAP - FIELD_H
-		return { x: cx, y, w: g.card.w, h: FIELD_H, text: readable(13, this.#h.scale()) }
+		return { x: ea.x + g.card.x, y: ea.y + g.card.y, w: g.card.w, h: g.card.h, text: readable(13, this.#h.scale()) }
 	}
 
 	/** Recomputes what shows and hands it to the renderer. */
@@ -447,6 +498,12 @@ export class ChronoController {
 		const add = (k, v) => {
 			next = next ?? {}
 			next[k] = v
+		}
+		// (job 626) a period being drawn: a bracket where it will lie, its dates over the line
+		const ghost = (id, L, from, to, x0, x1) => {
+			add('ghost', { x: x0, y: L.lineY + bracketRow(newLevel(this.#model, id, from, to), s, L.a.y + L.a.h - L.lineY).y, w: Math.max(1 / s, x1 - x0) })
+			const len = durationText(from, to)
+			add('badges', [{ text: chRange(from, to) + (len !== '' ? ' · ' + len : ''), x: (x0 + x1) / 2, y: L.lineY - 14, above: true }])
 		}
 		if (this.#draw !== null && !this.#editable(this.#draw.id)) this.#draw = null
 		if (this.#offer !== null && !this.#editable(this.#offer.id)) this.#offer = null
@@ -460,9 +517,7 @@ export class ChronoController {
 				add('dot', { x: P.x0, y: L.lineY })
 				if (b !== null && b.date !== P.from) {
 					const [from, to, x0, x1] = b.x < P.x0 ? [b.date, P.from, b.x, P.x0] : [P.from, b.date, P.x0, b.x]
-					add('ghost', { x: x0, y: L.lineY - 14, w: Math.max(1 / s, x1 - x0), h: 28 })
-					const len = durationText(from, to)
-					add('badges', [{ text: chRange(from, to) + (len !== '' ? ' · ' + len : ''), x: (x0 + x1) / 2, y: L.lineY - 14, above: true }])
+					ghost(P.id, L, from, to, x0, x1)
 				} else {
 					add('badges', [{ text: T.tapEnd, x: P.x0, y: L.lineY, above: false }])
 				}
@@ -481,9 +536,7 @@ export class ChronoController {
 			const r = this.#drawn(d)
 			if (L !== null && r !== null) {
 				if (d.moved) {
-					add('ghost', { x: r.x0, y: L.lineY - 14, w: Math.max(1 / s, r.x1 - r.x0), h: 28 })
-					const len = durationText(r.from, r.to)
-					add('badges', [{ text: chRange(r.from, r.to) + (len !== '' ? ' · ' + len : ''), x: (r.x0 + r.x1) / 2, y: L.lineY - 14, above: true }])
+					ghost(d.id, L, r.from, r.to, r.x0, r.x1)
 				} else {
 					const p = snapSpot(this.#model, d.id, d.x0, today, d.alt)
 					if (p !== null) {
@@ -506,7 +559,10 @@ export class ChronoController {
 		}
 		const pills = this.#pills()
 		if (pills !== null) {
-			add('ends', { ...pills, hover: this.#endHover?.id === pills.id ? this.#endHover.side : null, pressed: this.#end?.id === pills.id ? this.#end.side : null })
+			// (job 627) the zone "Extend line" left of the frame lies where "‹ earlier" is
+			if (this.#h.startZone?.()) pills.left = null
+			const part = (e) => (e?.id !== pills.id ? null : e.fit ? (e.side === 'left' ? 'fitLeft' : 'fitRight') : e.side)
+			add('ends', { ...pills, hover: part(this.#endHover), pressed: this.#end?.over ? part(this.#end) : null })
 			if (this.#end !== null && this.#end.moved) {
 				const E = this.#end
 				const date = endDate(this.#model, E.id, E.side, E.k, today)
@@ -536,6 +592,7 @@ export class ChronoController {
 		this.#end = null
 		this.#endHover = null
 		this.#over = null
+		this.#fileDragging(false)
 		this.sync()
 	}
 }

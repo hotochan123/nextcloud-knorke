@@ -15,6 +15,7 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { OBSTACLE_MAX, elbowPlan, routeConnector } from '../../../src/model/connectors.js'
 
@@ -107,12 +108,9 @@ describe('elbowPlan (pure)', () => {
 			for (let j = 0; j < 10; j++) field.push([300 + i * 300, -1400 + j * 300, 500 + i * 300, -1200 + j * 300])
 		}
 		const far = { x: 3600, y: 0, w: 200, h: 200, r: 0 }
-		const t0 = performance.now()
-		const g1 = routeConnector(end(A, { item: U }), end(far, { item: V }), 'elbow', { obstacles: field })
-		const ms = performance.now() - t0
+		const g1 = assertFast(200, () => routeConnector(end(A, { item: U }), end(far, { item: V }), 'elbow', { obstacles: field }), { label: 'a field of 100 notes' }).result
 		const g2 = routeConnector(end(A, { item: U }), end(far, { item: V }), 'elbow', { obstacles: field.slice().reverse() })
 		assert.deepEqual(g1, g2)
-		assert.ok(ms < 200, 'took ' + ms + ' ms')
 	})
 })
 
@@ -271,10 +269,11 @@ describe('SceneModel: obstacles', () => {
 		for (let r = 0; r < 20; r++) {
 			for (const c of [0, 4, 8, 12, 16]) items.push(elbow(id(5000 + n++), grid(r, c), grid(r, c + 3)))
 		}
-		const m = new SceneModel()
-		let t0 = performance.now()
-		m.load(items)
-		const loadMs = performance.now() - t0
+		const loaded = assertFast(1000, (m) => {
+			m.load(items)
+			return m
+		}, { setup: () => new SceneModel(), label: 'load' })
+		const m = loaded.result
 		for (let i = 0; i < 100; i++) {
 			const pts = m.geometryOf(id(5000 + i)).points
 			const r = Math.floor(i / 5)
@@ -282,11 +281,17 @@ describe('SceneModel: obstacles', () => {
 			for (const k of [c + 1, c + 2]) assert.equal(crossesRect(pts, [k * 300, r * 300, k * 300 + 200, r * 300 + 200]), false, `connector ${i}`)
 		}
 		const dragged = grid(0, 2)
-		t0 = performance.now()
-		for (let s = 0; s < 50; s++) m.moveLocal([dragged], 0, 110)
-		const stepMs = (performance.now() - t0) / 50
-		console.log(`job 197 timing: load ${loadMs.toFixed(1)} ms, drag step ${stepMs.toFixed(2)} ms`)
-		assert.ok(loadMs < 1000, 'load took ' + loadMs + ' ms')
-		assert.ok(stepMs < 16, 'a drag step took ' + stepMs + ' ms')
+		// 50 steps of at most 16 ms each; each try drags in a freshly loaded board
+		const drag = assertFast(50 * 16, (dm) => {
+			for (let s = 0; s < 50; s++) dm.moveLocal([dragged], 0, 110)
+		}, {
+			setup: () => {
+				const dm = new SceneModel()
+				dm.load(items)
+				return dm
+			},
+			label: '50 drag steps',
+		})
+		console.log(`job 197 timing: load ${loaded.ms.toFixed(1)} ms, drag step ${(drag.ms / 50).toFixed(2)} ms`)
 	})
 })

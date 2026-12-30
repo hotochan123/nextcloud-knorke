@@ -145,7 +145,7 @@
  * Plain text, never HTML: the admin's texts only go through v-model and
  * interpolation. Admin texts are not translated.
  */
-import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { saveAiSettings } from '../api/ai.js'
@@ -227,6 +227,16 @@ watch(dirty, (d) => {
 		status.value = ''
 	}
 })
+
+/** (job 774, F93) @param {BeforeUnloadEvent} e leaving or reloading the page with unsaved changes: the browser asks */
+function onBeforeUnload(e) {
+	if (dirty.value) {
+		e.preventDefault()
+		e.returnValue = ''
+	}
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 // round 1: the sticky bar never covers the caret or a focused field (scroll padding of the bar's height)
 const pageEl = ref(null)

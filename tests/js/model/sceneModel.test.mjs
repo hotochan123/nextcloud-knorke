@@ -323,9 +323,10 @@ describe('queries', () => {
 	])
 
 	test('queryRect intersect vs. contain, negative sizes, stacking order', () => {
-		assert.deepEqual(m.queryRect({ x: 0, y: 0, w: 120, h: 120 }), ['F', 'G', 'S'])
-		assert.deepEqual(m.queryRect({ x: 120, y: 120, w: -120, h: -120 }), ['F', 'G', 'S'])
-		assert.deepEqual(m.queryRect({ x: 40, y: 40, w: 300, h: 300 }, 'contain'), ['G', 'S'])
+		// (job 658) G is newer than F: it lies above F together with F's note S
+		assert.deepEqual(m.queryRect({ x: 0, y: 0, w: 120, h: 120 }), ['F', 'S', 'G'])
+		assert.deepEqual(m.queryRect({ x: 120, y: 120, w: -120, h: -120 }), ['F', 'S', 'G'])
+		assert.deepEqual(m.queryRect({ x: 40, y: 40, w: 300, h: 300 }, 'contain'), ['S', 'G'])
 		assert.deepEqual(m.queryRect({ x: 5000, y: 5000, w: 10, h: 10 }), [])
 	})
 
@@ -342,7 +343,7 @@ describe('queries', () => {
 		assert.deepEqual(m.childrenOf('F'), ['S'])
 		assert.deepEqual(m.childrenOf('T'), [])
 		assert.deepEqual(m.descendantsOf('F'), ['S'])
-		assert.deepEqual(m.sortByOrder(['T', 'S', 'G', 'F']), ['F', 'G', 'S', 'T'])
+		assert.deepEqual(m.sortByOrder(['T', 'S', 'G', 'F']), ['F', 'S', 'G', 'T'])
 		const m2 = new SceneModel()
 		m2.load([note('N', 0, 0, null, 'a0'), frame('Z', 0, 0, 100, 100, 'zz')])
 		assert.ok(m2.compareOrder('Z', 'N') < 0, 'frames lie behind content regardless of z')

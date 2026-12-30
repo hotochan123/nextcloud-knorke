@@ -35,7 +35,7 @@
  *   plan, each end auto or at an anchor on A's right (ax 1) and B's left
  *   (ax 0) side; a conflict when B starts on or before A's last day, with the
  *   centre of its warning sign WARN_DX left of and WARN_DY above B's top
- *   left corner; (job 591) when A's text stands beside it, the box of that
+ *   left corner ((job 774) or beside a label that lies there); (job 591) when A's text stands beside it, the box of that
  *   text widened by LABEL_CLEAR (view.label of the bar, beside of the
  *   views): the model routes the dependency around it; (job 619) and around
  *   every label of the plan (labels of the views: the texts beside bars and
@@ -43,7 +43,9 @@
  *   LABEL_CLEAR; besideEnd: the text beside the bar it enters). A label a
  *   dependency's line still runs through (no free way, or a straight or
  *   curved line) gets view.ground: its text box, GROUND_PAD wider on each
- *   side, in the plan's fill, drawn under the text and above the line
+ *   side, in the plan's fill; (job 782) the line itself leaves out every text
+ *   of the plan it runs through (gaps of the connector's view), as it is
+ *   drawn above the labels
  *
  * Milestones are laid out first, left to right, so a bar's beside text stops
  * before a milestone's left text and no text covers another.
@@ -55,8 +57,9 @@
 import { isChShape } from './chrono.js'
 import { isChrono } from './chronoFrame.js'
 import { chronoViews } from './chronoView.js'
-import { endpointForm } from './connectors.js'
+import { capSize, endpointForm } from './connectors.js'
 import { isTimeline, laneBands, laneHeadW, laneMembers } from './lanes.js'
+import { AXIS_UNIT_Y, planAxis, unitSpans } from './planAxis.js'
 import { plainText } from './richText.js'
 import { boldLineWidth, lineWidth } from './text.js'
 import { formatDay, formatRange } from './timeFormat.js'
@@ -87,6 +90,8 @@ export const NEXT_GAP = 6
 export const LABEL_CLEAR = 3
 /** (Job 619) How far the ground of a label a dependency runs through reaches left and right of its text. */
 export const GROUND_PAD = 2
+/** (Job 635) What a whole text gets beyond its measured width in an export with uncut texts (Konva measures by a hair otherwise). */
+export const UNCUT_SLACK = 4
 /** How far left of a milestone's centre a text before it must stop. */
 export const MS_KEEP = 16
 /**
@@ -107,6 +112,8 @@ export const UNDER_GAP = 1
 export const WARN_SIZE = 20
 export const WARN_DX = 24
 export const WARN_DY = 16
+/** (Job 774) How far the sign moves at most to keep clear of a label. */
+export const WARN_REACH = 48
 
 const lower = (v) => (typeof v === 'string' ? v.toLowerCase() : null)
 
@@ -248,6 +255,28 @@ function innerRoom(b, diamonds, pad) {
 }
 
 /**
+ * (Job 782) @param {object} c connector
+ * @param {'startCap'|'endCap'} side
+ * @return {number} how far the tip at that end reaches back from it (0 without one)
+ */
+const tipOf = (c, side) => ((c?.style?.[side] ?? 'none') === 'none' ? 0 : capSize(c.style.strokeWidth))
+
+/**
+ * (Job 782) @param {object} c connector
+ * @param {number[]} p flat points of its line
+ * @return {number[][]} the line, then the axis of each tip: it reaches back straight, past a corner close to the end
+ */
+function drawnLines(c, p) {
+	const out = [p]
+	const n = p.length
+	for (const [side, x, y, qx, qy] of [['startCap', p[0], p[1], p[2], p[3]], ['endCap', p[n - 2], p[n - 1], p[n - 4], p[n - 3]]]) {
+		const k = tipOf(c, side) / Math.hypot(qx - x, qy - y)
+		if (k > 0 && Number.isFinite(k)) out.push([x, y, x + (qx - x) * k, y + (qy - y) * k])
+	}
+	return out
+}
+
+/**
  * @param {number[]} pts flat points of a line
  * @param {number[]} r [x0, y0, x1, y1]
  * @return {boolean} a segment of the line runs through the open rectangle
@@ -289,15 +318,50 @@ function labelRect(x, y, w, h) {
 }
 
 /**
+ * (Job 774) The centre of a conflict's warning sign: WARN_DX left of and WARN_DY above the successor's top left corner;
+ * where a label lies there, the nearest place beside, above or under the labels that is clear of them, of the bars and
+ * of the diamonds, at most WARN_REACH away (none: the usual place).
+ *
+ * @param {{x: number, y: number}} b the successor's box
+ * @param {number[][]} labels the labels of the plan, [x0, y0, x1, y1]
+ * @param {Array<{x: number, y: number, w: number, h: number}>} boxes its bars and diamonds
+ * @return {{x: number, y: number}}
+ */
+function warnAt(b, labels, boxes) {
+	const at = { x: b.x - WARN_DX, y: b.y - WARN_DY }
+	const half = WARN_SIZE / 2
+	const meets = (p, r) => p.x - half < r[2] - 0.01 && p.x + half > r[0] + 0.01 && p.y - half < r[3] - 0.01 && p.y + half > r[1] + 0.01
+	if (!labels.some((r) => meets(at, r))) return at
+	const near = labels.filter((r) => r[0] < at.x + WARN_REACH && r[2] > at.x - WARN_REACH && r[1] < at.y + WARN_REACH && r[3] > at.y - WARN_REACH)
+	const taken = [...near, ...boxes.map((q) => [q.x, q.y, q.x + q.w, q.y + q.h])]
+	let best = at
+	let least = WARN_REACH
+	for (const x of [at.x, ...near.flatMap((r) => [r[0] - half, r[2] + half])]) {
+		for (const y of [at.y, ...near.flatMap((r) => [r[1] - half, r[3] + half])]) {
+			const d = Math.hypot(x - at.x, y - at.y)
+			if (d >= least || taken.some((r) => meets({ x, y }, r))) continue
+			best = { x, y }
+			least = d
+		}
+	}
+	return best
+}
+
+/**
  * @param {object} model SceneModel (get, has, abs, childrenOf, connectorsOf; routeOf for the grounds)
  * @param {string} id a project plan (isTimeline)
- * @param {{lang?: string, thisYear?: number}} [o] language and current year
+ * @param {{lang?: string, thisYear?: number, uncut?: boolean}} [o] language and current year; (job 635) uncut: an
+ *   export with uncut texts: a bar's texts inside where they fit whole (UNCUT_SLACK), else beside it whole, a
+ *   milestone's right of it whole (a flag as always), whatever lies next to them; ext then holds each one's right end
+ *   with its text (planLanes.js planLaneLayout lays the rows by it, so no text meets another object)
  * @return {{items: Map<string, object>, connectors: Map<string, object>, beside?: Map<string, number[]>, besideEnd?: Map<string, number[]>,
- *   deps?: Set<string>, labels?: Array<{id: string, rect: number[], flag?: boolean}>}|null} the view of each bar and
- *   milestone (direct children) and of each dependency connector in conflict; (job 591) beside: of each
+ *   deps?: Set<string>, labels?: Array<{id: string, rect: number[], flag?: boolean}>, flags?: number[][], ext?: Map<string, number>}|null} the view of each bar and
+ *   milestone (direct children) and of each dependency connector in conflict; (job 782) of each connector between two of
+ *   them whose line runs through texts of the plan, too: gaps, the boxes it leaves out, with their text sizes; (job 591) beside: of each
  *   dependency that leaves a bar with its text beside it, the box of that text [x0, y0, x1, y1]; (job 619)
  *   besideEnd: the same for the bar it enters, deps: every dependency, labels: the box of every label of the
- *   plan (widened by LABEL_CLEAR) with the bar or milestone it belongs to; null for no plan
+ *   plan (widened by LABEL_CLEAR) with the bar or milestone it belongs to; (job 637) flags: [x0, x1] of each flag of a
+ *   milestone across all rows from the plan's left edge (the axis' month names keep clear of them); null for no plan
  */
 export function planViews(model, id, o = {}) {
 	const it = model?.has?.(id) ? model.get(id) : null
@@ -313,8 +377,15 @@ export function planViews(model, id, o = {}) {
 	const members = laneMembers(model, id, bands)
 	const items = new Map()
 	const bars = new Map()
+	const uncut = o.uncut === true
+	const ext = new Map()
 	// (job 619) every label of the plan, widened
 	const labels = []
+	// (job 637) the flags of milestones across all rows, [x0, x1] from the plan's left edge: the month names keep clear
+	const flags = []
+	// (job 781) the texts inside bars and the milestones across all rows: their lines leave every text free
+	const inside = []
+	const across = []
 	// (job 589) the diamonds of every row, left to right: a text inside a bar ends before one that lies on it
 	const diamonds = []
 	for (const cid of model.childrenOf?.(id) ?? []) {
@@ -324,6 +395,17 @@ export function planViews(model, id, o = {}) {
 		if (ca && [ca.x, ca.y, ca.w, ca.h].every(Number.isFinite)) diamonds.push({ id: cid, box: ca })
 	}
 	diamonds.sort((p, q) => p.box.x - q.box.x)
+	// (job 782) the room a text keeps before each bar a dependency enters from the left: its tip stands there
+	const tips = new Map()
+	const kids = new Set(model.childrenOf?.(id) ?? [])
+	for (const cid of model.connectorsOf?.([...kids]) ?? []) {
+		const c = model.get(cid)
+		const e = c?.data?.end
+		const tip = tipOf(c, 'endCap')
+		if (tip === 0 || !kids.has(e?.item) || !kids.has(c.data.start?.item) || (endpointForm(e) !== 'auto' && e.ax !== 0)) continue
+		tips.set(e.item, Math.max(tips.get(e.item) ?? NEXT_GAP, tip + LABEL_CLEAR))
+	}
+	const gapTo = (q) => (q.kind === 'tlBar' ? tips.get(q.id) ?? NEXT_GAP : NEXT_GAP)
 	bands.forEach((b, i) => {
 		const row = []
 		for (const cid of members.get(b.key) ?? []) {
@@ -359,12 +441,27 @@ export function planViews(model, id, o = {}) {
 					flag: { x: fx, y: top + FLAG_TOP, w, h: FLAG_H, text },
 				})
 				labels.push({ id: m.id, rect: labelRect(fx, top + FLAG_TOP, w, FLAG_H), flag: true })
+				flags.push([fx - a.x, fx - a.x + w])
+				across.push({ id: m.id, x: c })
+				// (job 774) uncut: its diamond keeps clear of the texts of its row
+				if (uncut) ext.set(m.id, c + half + NEXT_GAP)
 				stopAt.set(m.id, { start: c - MS_KEEP, end: c + MS_KEEP })
 				continue
 			}
+			if (uncut) {
+				// (job 635) its name and date whole right of it
+				const room = tw > 0 ? tw + UNCUT_SLACK : 0
+				items.set(m.id, { plan: id, kind: 'tlMilestone', name, date, side: 'right', room })
+				if (room > 0) labels.push({ id: m.id, rect: labelRect(c + half + MS_GAP, m.box.y + m.box.h / 2 - 17, room, 34) })
+				ext.set(m.id, c + half + (room > 0 ? MS_GAP + room + NEXT_GAP : 0))
+				stopAt.set(m.id, { start: c - MS_KEEP, end: c + half + MS_GAP + room })
+				continue
+			}
 			let next = right
+			let stop = right - NEXT_GAP
 			for (const r of row) {
 				if (r === m) continue
+				if (r.kind === 'tlBar' && r.box.x > c) stop = Math.min(stop, r.box.x - gapTo(r))
 				// a bar right of its centre, or one that covers it (then no room on either side)
 				if (r.kind === 'tlBar' && r.box.x + r.box.w > c) next = Math.min(next, Math.max(r.box.x, c))
 				if (r.kind === 'tlMilestone' && r.box.x + r.box.w / 2 > c) next = Math.min(next, r.box.x + r.box.w / 2 - MS_KEEP)
@@ -392,7 +489,7 @@ export function planViews(model, id, o = {}) {
 				stopAt.set(m.id, { start: c - MS_KEEP, end: c + half + MS_GAP })
 				continue
 			}
-			const room = Math.max(0, Math.min(tw, left ? roomL : roomR))
+			const room = Math.max(0, Math.min(tw, left ? roomL : Math.min(roomR, stop - (c + half + MS_GAP))))
 			const view = { plan: id, kind: 'tlMilestone', name, date, side: left ? 'left' : 'right', room }
 			items.set(m.id, view)
 			if (room > 0) labels.push({ id: m.id, rect: labelRect(left ? c - half - MS_GAP - room : c + half + MS_GAP, m.box.y + m.box.h / 2 - 17, room, 34) })
@@ -409,9 +506,15 @@ export function planViews(model, id, o = {}) {
 			const dw = lineWidth(dates, BAR_DATE_SIZE)
 			const w = r.box.w
 			let next = right
+			let stop = right - NEXT_GAP
+			let gap = NEXT_GAP
 			for (const q of row) {
 				if (q === r) continue
-				if (q.kind === 'tlBar' && q.box.x > r.box.x) next = Math.min(next, q.box.x)
+				if (q.kind === 'tlBar' && q.box.x > r.box.x) {
+					next = Math.min(next, q.box.x)
+					stop = Math.min(stop, q.box.x - gapTo(q))
+					gap = Math.max(gap, gapTo(q))
+				}
 				if (q.kind === 'tlMilestone' && q.box.x + q.box.w / 2 > r.box.x + w) next = Math.min(next, stopAt.get(q.id).start)
 			}
 			const room = next - (r.box.x + w + BESIDE_GAP) - NEXT_GAP
@@ -419,18 +522,31 @@ export function planViews(model, id, o = {}) {
 			// (job 589) inside only with INNER_MIN clear of the diamonds on the bar: those drawn above it (one below it covers nothing)
 			const on = diamonds.filter((m) => (model.compareOrder?.(m.id, r.id) ?? 1) > 0).map((m) => m.box)
 			let inner = null
-			if (nw + 2 * BAR_PAD <= w && dw + 2 * BAR_PAD <= w && (inner = innerRoom(r.box, on, BAR_PAD)).w >= INNER_MIN) mode = 'inside'
+			const tw = Math.max(nw, dw) + UNCUT_SLACK
+			if (uncut) {
+				// (job 635) inside where both fit whole, else beside it whole
+				inner = innerRoom(r.box, on, BAR_PAD)
+				mode = inner.w >= Math.max(INNER_MIN, tw) ? 'inside' : 'beside'
+			} else if (nw + 2 * BAR_PAD <= w && dw + 2 * BAR_PAD <= w && (inner = innerRoom(r.box, on, BAR_PAD)).w >= INNER_MIN) mode = 'inside'
 			else if (room >= Math.min(nw, BESIDE_MIN) && room > 0) mode = 'beside'
 			else if (w >= SHORT_MIN_W && (inner = innerRoom(r.box, on, SHORT_PAD)).w >= INNER_MIN) mode = 'short'
 			const color = rowColored(r.item) ? rowColor(i) : ownColor(r.item)
-			const view = { plan: id, kind: 'tlBar', name, dates, progress, mode, room: mode === 'beside' ? room : 0, light: color.light, strong: color.strong, from: d.from, last: dayOf(d.end) }
+			const shown = uncut ? tw : Math.max(0, Math.min(room, stop - (r.box.x + w + BESIDE_GAP)))
+			if (uncut) ext.set(r.id, r.box.x + w + (mode === 'beside' ? BESIDE_GAP + tw + gap : 0))
+			const view = { plan: id, kind: 'tlBar', name, dates, progress, mode, room: mode === 'beside' ? shown : 0, light: color.light, strong: color.strong, from: d.from, last: dayOf(d.end) }
 			if ((mode === 'inside' || mode === 'short') && inner.cut) view.inner = { x: inner.x, w: inner.w }
 			if (mode === 'beside') {
 				// (job 591) where its name and dates stand (nodes/planParts.js), widened: a dependency keeps out of it
 				const lx = r.box.x + w + BESIDE_GAP
 				const cy = r.box.y + r.box.h / 2
-				view.label = [lx - LABEL_CLEAR, cy - 17 - LABEL_CLEAR, lx + Math.min(room, Math.max(nw, dw)) + LABEL_CLEAR, cy + 17 + LABEL_CLEAR]
+				view.label = [lx - LABEL_CLEAR, cy - 17 - LABEL_CLEAR, lx + Math.min(shown, Math.max(nw, dw)) + LABEL_CLEAR, cy + 17 + LABEL_CLEAR]
 				labels.push({ id: r.id, rect: view.label })
+			}
+			if (mode === 'inside' || mode === 'short') {
+				const lx = view.inner?.x ?? (mode === 'short' ? SHORT_PAD : BAR_PAD)
+				const lw = Math.min(view.inner?.w ?? w - 2 * lx, mode === 'short' ? boldLineWidth(name, SHORT_SIZE) : Math.max(nw, dw))
+				const lh = mode === 'short' ? SHORT_SIZE * 1.2 : 34
+				if (lw > 0) inside.push({ rect: labelRect(r.box.x + lx, r.box.y + (r.box.h - lh) / 2, lw, lh), size: mode === 'short' ? SHORT_SIZE : BAR_NAME_SIZE })
 			}
 			items.set(r.id, view)
 			bars.set(r.id, { box: r.box, view })
@@ -440,6 +556,7 @@ export function planViews(model, id, o = {}) {
 	const beside = new Map()
 	const besideEnd = new Map()
 	const deps = new Set()
+	const boxes = [...[...bars.values()].map((b) => b.box), ...diamonds.map((d) => d.box)]
 	for (const cid of model.connectorsOf?.([...bars.keys()]) ?? []) {
 		const c = model.get(cid)
 		const s = c?.data?.start
@@ -454,27 +571,45 @@ export function planViews(model, id, o = {}) {
 		if (A.view.label) beside.set(cid, A.view.label)
 		if (B.view.label) besideEnd.set(cid, B.view.label)
 		if (B.view.from > A.view.last) continue
-		connectors.set(cid, { plan: id, conflict: true, warn: { x: B.box.x - WARN_DX, y: B.box.y - WARN_DY }, title: A.view.name })
+		connectors.set(cid, { plan: id, conflict: true, warn: warnAt(B.box, labels.map((l) => l.rect), boxes), title: A.view.name })
 	}
-	// (job 619) a label a dependency's line runs through stands on a ground in the plan's fill (a flag has its own)
-	if (typeof model.routeOf === 'function' && deps.size > 0 && labels.length > 0) {
-		const lines = []
-		for (const cid of deps) {
-			const g = model.routeOf(cid)?.geom
-			if (Array.isArray(g?.hitPts) && Array.isArray(g.bbox)) lines.push(g)
+	// (job 782) the lines between two bars or milestones of the plan
+	const lines = []
+	for (const cid of typeof model.routeOf === 'function' ? model.connectorsOf?.([...items.keys()]) ?? [] : []) {
+		const c = model.get(cid)
+		const g = model.routeOf(cid)?.geom
+		if (items.has(c?.data?.start?.item) && items.has(c.data.end?.item) && Array.isArray(g?.hitPts) && g.hitPts.length >= 4) lines.push({ id: cid, drawn: drawnLines(c, g.hitPts) })
+	}
+	// (job 781) every text a line could run through: the units of the axis, every label, the texts inside bars
+	const texts = across.length > 0 || lines.length > 0 ? [
+		...unitSpans(planAxis(tl, laneHeadW(it, a.w), a.w, { lang: o.lang, week: TEXTS.week }).units, a.w)
+			.map((s) => ({ rect: labelRect(a.x + s.x0, a.y + AXIS_UNIT_Y - s.size * 0.6, s.x1 - s.x0, s.size * 1.2), size: s.size })),
+		...labels.map((l) => ({ id: l.id, flag: l.flag, rect: l.rect, size: l.flag ? FLAG_SIZE : items.get(l.id).under ? UNDER_SIZE : BAR_NAME_SIZE })),
+		...inside,
+	] : []
+	const fill = shownColor(it.style?.fill)
+	for (const { id: cid, drawn } of lines) {
+		const gaps = []
+		for (const x of texts) {
+			const r = x.rect
+			if (!drawn.some((p) => lineCrosses(p, r))) continue
+			const box = { x: r[0] + LABEL_CLEAR - GROUND_PAD, y: r[1] + LABEL_CLEAR, w: r[2] - r[0] - 2 * LABEL_CLEAR + 2 * GROUND_PAD, h: r[3] - r[1] - 2 * LABEL_CLEAR }
+			gaps.push({ ...box, size: x.size })
+			// (job 619) a label a line runs through stands on a ground in the plan's fill (a flag has its own)
+			if (x.id && !x.flag) items.get(x.id).ground = { ...box, fill: typeof fill === 'string' && /^#[0-9a-f]{6}$/.test(fill) ? fill : '#ffffff' }
 		}
-		const fill = shownColor(it.style?.fill)
-		for (const l of labels) {
-			if (l.flag) continue
-			const r = l.rect
-			if (!lines.some((g) => g.bbox[0] < r[2] && g.bbox[2] > r[0] && g.bbox[1] < r[3] && g.bbox[3] > r[1] && lineCrosses(g.hitPts, r))) continue
-			items.get(l.id).ground = {
-				x: r[0] + LABEL_CLEAR - GROUND_PAD, y: r[1] + LABEL_CLEAR, w: r[2] - r[0] - 2 * LABEL_CLEAR + 2 * GROUND_PAD, h: r[3] - r[1] - 2 * LABEL_CLEAR,
-				fill: typeof fill === 'string' && /^#[0-9a-f]{6}$/.test(fill) ? fill : '#ffffff',
-			}
+		if (gaps.length > 0) connectors.set(cid, { plan: id, ...connectors.get(cid), gaps })
+	}
+	// (job 781) the line of a milestone across all rows leaves the texts it would run through free
+	if (across.length > 0) {
+		for (const m of across) {
+			const line = items.get(m.id).line
+			line.gaps = texts.filter((x) => x.id !== m.id && x.rect[0] < m.x && x.rect[2] > m.x && x.rect[1] < line.bottom && x.rect[3] > line.top)
+				.map((x) => ({ y0: x.rect[1], y1: x.rect[3], size: x.size }))
+				.sort((p, q) => p.y0 - q.y0)
 		}
 	}
-	return { items, connectors, beside, besideEnd, deps, labels }
+	return uncut ? { items, connectors, beside, besideEnd, deps, labels, flags, ext } : { items, connectors, beside, besideEnd, deps, labels, flags }
 }
 
 /**
@@ -540,6 +675,8 @@ export function planDependents(model, plans) {
 			continue
 		}
 		for (const cid of model.childrenOf(tid)) if (isTlShape(model.get(cid))) kids.push(cid)
+		// (job 637) the plan itself: its month names keep clear of the flags of its milestones
+		chronos.push(tid)
 	}
 	const out = new Set([...kids, ...chronos])
 	for (const c of model.connectorsOf?.(kids) ?? []) out.add(c)

@@ -78,14 +78,20 @@ function onGrid(h, std) {
  * The layout of a plan's rows by their lanes, for the model as it is now (a
  * dragged bar where the drag put it locally).
  *
+ * (Job 635) ext (an export with uncut texts, planView.js planViews with uncut): each bar's and milestone's right
+ * end with its text; bars and milestones then take lanes by these spans (a milestone centred in its lane), so no
+ * text meets another object of its row.
+ *
  * @param {object} model SceneModel (get, has, abs, childrenOf)
  * @param {string} id a project plan
+ * @param {Map<string, number>|null} [ext] (job 635) right ends by id
+ * @param {Map<string, number>|null} [least] (job 774) the height a row has at least, by key (an export with whole row names)
  * @return {{id: string, frameH: number, rows: Array<{key: string, title: string, n: number, h: number, nh: number,
  *   lane: Map<string, number>}>, heights: Map<string, number>, moves: Map<string, number>}|null} frameH the plan's
  *   new height, heights the rows whose height changes, moves child id → dy (absolute, non-zero only); null for no
  *   project plan, a rotated one or one without rows
  */
-export function planLaneLayout(model, id) {
+export function planLaneLayout(model, id, ext = null, least = null) {
 	const it = typeof id === 'string' && model?.has?.(id) ? model.get(id) : null
 	if (!isTimeline(it) || isChrono(it)) return null
 	const a = model.abs(id)
@@ -105,7 +111,12 @@ export function planLaneLayout(model, id) {
 		for (const k of kids) {
 			const c = model.get(k)
 			const ca = model.abs(k)
-			if (!isTlShape(c) || c.parent !== id || c.data.kind !== 'tlBar' || !ca) continue
+			if (!isTlShape(c) || c.parent !== id || !ca) continue
+			if (ext !== null && ext.has(k)) {
+				bars.push({ id: k, x: ca.x, w: Math.max(ca.w, ext.get(k) - ca.x), y: ca.y })
+				continue
+			}
+			if (c.data.kind !== 'tlBar') continue
 			bars.push({ id: k, x: ca.x, w: ca.w, y: ca.y })
 		}
 		const { n: count, lane } = barLanes(bars)
@@ -115,7 +126,7 @@ export function planLaneLayout(model, id) {
 		let nh = h
 		if (n >= 2) nh = grid ? std + LANE_PITCH * (n - 1) : Math.max(h, std + LANE_PITCH * (n - 1))
 		else if (grid && h > std + EPS) nh = std
-		nh = q2(nh)
+		nh = q2(Math.max(nh, least?.get(band.key) ?? 0))
 		if (Math.abs(nh - h) > EPS) heights.set(band.key, nh)
 		const laid = n >= 2 || Math.abs(nh - h) > EPS
 		const pad = (nh - (TL_BAR_H + LANE_PITCH * (n - 1))) / 2
@@ -123,7 +134,9 @@ export function planLaneLayout(model, id) {
 		for (const k of kids) {
 			const ca = model.abs(k)
 			if (!ca) continue
-			const dy = laid && lane.has(k) ? a.y + y + pad + lane.get(k) * LANE_PITCH - ca.y : shift
+			// (job 635) a milestone with a lane: its middle on the middle of its lane
+			const mid = model.get(k)?.data?.kind === 'tlMilestone' ? (TL_BAR_H - ca.h) / 2 : 0
+			const dy = laid && lane.has(k) ? a.y + y + pad + mid + lane.get(k) * LANE_PITCH - ca.y : shift
 			if (Math.abs(dy) > EPS / 2) moves.set(k, q2(dy))
 		}
 		rows.push({ key: band.key, title: band.title, n, h, nh, lane })

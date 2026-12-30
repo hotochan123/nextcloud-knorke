@@ -26,8 +26,9 @@ import {
 import { SHAPE_BASE } from './common.js'
 
 /**
- * @typedef {{text: string, x: number, top: number, bottom: number}} TimeBadge
- *   the badge's text, the centre x and the top and bottom of its object (world)
+ * @typedef {{text: string, x: number, top: number, bottom: number, stay?: boolean}} TimeBadge
+ *   the badge's text, the centre x and the top and bottom of its object (world); (job 657) stay: where it would lie
+ *   above the top of the view, it lies just inside it, over its object (a source on its picture), not below it
  */
 
 /** (Job 539) The least distance of the badge from the sides of the free view (screen px). */
@@ -75,7 +76,8 @@ export function timeBadgePos(badge, textW, scale, viewTop = -Infinity, view = nu
 	const w = textW + 2 * TIME_BADGE_PAD_X_PX
 	const h = TIME_BADGE_H_PX
 	let y = badge.top - (TIME_BADGE_OFFSET_PX + h) / s
-	if (y < viewTop) y = badge.bottom + TIME_BADGE_OFFSET_PX / s
+	// (job 657) a badge that stays lies just below the top of the view while its object reaches below it
+	if (y < viewTop) y = badge.stay === true && viewTop + h / s <= badge.bottom ? viewTop : badge.bottom + TIME_BADGE_OFFSET_PX / s
 	let x = badge.x - w / 2 / s
 	if (view && Number.isFinite(view.left) && Number.isFinite(view.right)) {
 		x = Math.max(view.left + TIME_BADGE_EDGE_PX / s, Math.min(x, view.right - (w + TIME_BADGE_EDGE_PX) / s))

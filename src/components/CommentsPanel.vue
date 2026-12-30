@@ -5,7 +5,9 @@
 <template>
 	<section class="knorke-comments"
 		:class="{ 'knorke-comments--sheet': sheet }"
+		ref="root"
 		role="dialog"
+		tabindex="-1"
 		:aria-label="t('knorke', 'Comments')"
 		data-knorke-comments
 		data-knorke-chrome
@@ -134,6 +136,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'new', 'open', 'bubbles', 'tab'])
 
+const root = ref(null)
 const tab = ref(TABS.includes(props.initialTab) ? props.initialTab : 'open')
 const listId = 'knorke-comments-list-' + (++seq)
 const lang = language()
@@ -162,5 +165,11 @@ function setTab(x, focus = false) {
 	}
 }
 
-defineExpose({ setTab })
+/** The focus goes into the panel (opened with the keyboard): the reply field of its thread, else the panel itself. */
+function focus() {
+	const el = root.value?.querySelector?.('[data-knorke-field=comment]:not([readonly])') ?? root.value
+	el?.focus?.({ preventScroll: true })
+}
+
+defineExpose({ setTab, focus, root })
 </script>

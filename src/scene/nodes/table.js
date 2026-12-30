@@ -25,10 +25,15 @@
  * the lines are two shapes, across in tableLines(stroke).h and down in
  * .v, 1 unit wide; the outer border (style.stroke, TABLE_BORDER_PX screen
  * px, same corners) lies above the body, outside the clip.
+ *
+ * Job 661: ONE Konva.Shape (ui) above the body, in a group clipped like it, draws
+ * what this tab shows: the outline of the selected cell (ui.focus,
+ * SELECTION_COLOR, 2 screen px inside the cell, like a mind map's focus).
+ * setUi(entry, ui) sets it.
  */
 import { fieldValue } from '../../model/registry.js'
-import { TABLE_FONT_SIZE, TABLE_PAD, cellKey, cellText, estimateCellHeight, tableLayout } from '../../model/table.js'
-import { FONT_FAMILY, LINE_HEIGHT, TABLE_BORDER_PX, TABLE_FILL, TABLE_RADIUS, shownColor, tableLines } from '../../model/tokens.js'
+import { TABLE_FONT_SIZE, TABLE_PAD, cellBox, cellKey, cellText, estimateCellHeight, tableLayout } from '../../model/table.js'
+import { FONT_FAMILY, SELECTION_COLOR, LINE_HEIGHT, TABLE_BORDER_PX, TABLE_FILL, TABLE_RADIUS, shownColor, tableLines } from '../../model/tokens.js'
 import { SHAPE_BASE, makeGroup, place, positive } from './common.js'
 import { traceFrame } from './frame.js'
 import { makeText, setText } from './richText.js'
@@ -141,6 +146,7 @@ export function frameAttrs(item, l) {
 /** @param {object} entry node entry @param {object} a frameAttrs */
 function setFrame(entry, a) {
 	for (const k of ['body', 'bg', 'head', 'headCol', 'linesH', 'linesV', 'border']) entry.parts[k].setAttrs(a[k])
+	entry.parts.uiClip?.setAttrs(a.body)
 }
 
 /**
@@ -187,6 +193,27 @@ function syncTexts(ctx, entry, item) {
 	}
 }
 
+/** (job 661) Outline of the selected cell: screen px, inside the cell. */
+const FOCUS_PX = 2
+
+/**
+ * (Job 661) sceneFunc of the ui shape: the outline of the selected cell.
+ *
+ * @param {object} c Konva context
+ * @param {object} entry node entry (layout, ui)
+ * @param {number} scale world → screen factor of the shape
+ */
+export function paintTableUi(c, entry, scale) {
+	const b = typeof entry.ui?.focus === 'string' ? cellBox(entry.layout, entry.ui.focus) : null
+	if (!b) return
+	const px = FOCUS_PX / (scale > 0 ? scale : 1)
+	c.beginPath()
+	c.rect(b.x + px / 2, b.y + px / 2, Math.max(0, b.w - px), Math.max(0, b.h - px))
+	c.strokeStyle = SELECTION_COLOR
+	c.lineWidth = px
+	c.stroke()
+}
+
 export const table = {
 	/**
 	 * @param {object} ctx builder context (measureCell: the renderer's text measurement)
@@ -212,8 +239,16 @@ export const table = {
 		root.add(body, border)
 		const entry = {
 			root, parts: { body, bg, head, headCol, linesH, linesV, border, texts: new Map() },
-			lod: level, transforms: null, textHidden: typeof textHidden === 'string' ? textHidden : false, layout,
+			lod: level, transforms: null, textHidden: typeof textHidden === 'string' ? textHidden : false, layout, ui: null,
 		}
+		// (job 661) the selected cell's outline, above the texts, clipped like the body
+		const uiClip = new ctx.Group({ ...SHAPE_BASE, ...a.body, clipFunc: clipBody })
+		const ui = new ctx.Shape({ ...SHAPE_BASE, sceneFunc: (c, shape) => paintTableUi(c, entry, shape.getAbsoluteScale?.().x ?? 1) })
+		for (const n of [uiClip, ui]) n.transformsEnabled('position')
+		uiClip.add(ui)
+		root.add(uiClip)
+		entry.parts.uiClip = uiClip
+		entry.parts.ui = ui
 		// the texts come after the lines (above them), in the body
 		syncTexts(ctx, entry, item)
 		place(entry, abs)
@@ -257,5 +292,13 @@ export const table = {
 	setTextHidden(entry, hidden) {
 		entry.textHidden = typeof hidden === 'string' ? hidden : false
 		for (const [key, node] of entry.parts.texts) node.visible(entry.textHidden !== key)
+	},
+
+	/**
+	 * @param {object} entry node entry
+	 * @param {{focus?: (string|null)}|null} ui (job 661) what this tab shows: the selected cell
+	 */
+	setUi(entry, ui) {
+		entry.ui = ui ? { focus: ui.focus ?? null } : null
 	},
 }

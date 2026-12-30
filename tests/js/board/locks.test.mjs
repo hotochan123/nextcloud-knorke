@@ -256,7 +256,7 @@ test('AK9 lockSelection/unlockSelection (bar and menu): one step each; nothing i
 	assert.equal(h.s.undoStack.done.length, 1)
 	assert.equal(h.s.undoStack.done[0].ops.length, 2)
 	h.s.onIntent({ type: 'contextMenu', id: A, at: [1, 1] })
-	assert.deepEqual(menuEntries(h.s.selectionInfo(), A), ['copy', 'connect', 'group', 'frame-around', 'unlock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'], 'own locks: copy, connect, group (blocked, job 026), unlock (job 230: no zoom entry)')
+	assert.deepEqual(menuEntries(h.s.selectionInfo(), A), ['copy', 'connect', 'group', 'frame-around', 'unlock', 'export'], 'own locks: copy, connect, group (blocked, job 026), unlock (job 230: no zoom entry)')
 	assert.equal(h.s.menuAction('unlock'), true)
 	assert.equal(h.model.get(A).lock, null)
 	assert.equal(h.s.undoStack.done.length, 2)
@@ -284,7 +284,7 @@ test('selection v2 (AK9): style fields describe only the unlocked items; ids, co
 	assert.deepEqual([only.count, [...only.types], only.fields, only.box, only.alignable], [1, [], [], null, 0], 'a fully locked selection has no style fields')
 	// job 172: a locked note takes reactions (its "Add reaction" stays)
 	// job 189: one note of the five types gets "Comment" (locked too)
-	assert.deepEqual(menuEntries(only, B), ['copy', 'frame-around', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'], 'foreign lock without mod (job 230: react and comment are in the bar)')
+	assert.deepEqual(menuEntries(only, B), ['copy', 'frame-around', 'export'], 'foreign lock without mod (job 230: react and comment are in the bar)')
 	// a lock change of a selected item reports the selection again
 	const before = h.ui.selection.length
 	serverLocks(h, { [B]: null })
@@ -642,7 +642,7 @@ test('job 044 AK5: "Unlock all in this frame" as ALICE: F (locked by BOB), N1 (C
 	assert.equal(lastMenu(h).unlockFrame, 3)
 	// job 062: F is locked by BOB, so his entry shows as well (only F is his)
 	assert.deepEqual([lastMenu(h).unlockBy, lastMenu(h).unlockByName], [1, 'Bob Berg'])
-	assert.deepEqual(menuEntries(h.s.selectionInfo(), F, lastMenu(h)), ['copy', 'frame-around', 'unlock', 'unlock-by', 'unlock-frame', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	assert.deepEqual(menuEntries(h.s.selectionInfo(), F, lastMenu(h)), ['copy', 'frame-around', 'unlock', 'unlock-by', 'unlock-frame', 'export'])
 	let n = h.tr.calls.length
 	assert.equal(h.s.menuAction('unlock-frame'), true)
 	assert.deepEqual(await opsAfter(h, n), unlockOps([F, N1, N3]), 'the frame and its locked children')
@@ -786,7 +786,7 @@ test('job 062 AK5: "Unlock all locked by Carol" on A as ALICE – {lock: null} f
 	const h = await open({ me: ALICE, items: ak5Board() })
 	rightClick(h, A)
 	assert.deepEqual([lastMenu(h).unlockBy, lastMenu(h).unlockByName], [2, 'Carol'])
-	assert.deepEqual(menuEntries(h.s.selectionInfo(), A, lastMenu(h)), ['copy', 'frame-around', 'unlock', 'unlock-by', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	assert.deepEqual(menuEntries(h.s.selectionInfo(), A, lastMenu(h)), ['copy', 'frame-around', 'unlock', 'unlock-by', 'export'])
 	const focus = h.scene.callsOf('focusCanvas').length
 	let n = h.tr.calls.length
 	assert.equal(h.s.menuAction('unlock-by'), true)

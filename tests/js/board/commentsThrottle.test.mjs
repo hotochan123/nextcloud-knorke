@@ -6,8 +6,8 @@
  * Factory job 251 AK2: the guest's comment list is throttled (route 40,
  * 429 slow_down). CommentFeed then loads again after slowDownDelay (at least
  * 2 s, doubling on every further slow_down), a success resets the doubling,
- * close() and a new meta.comments value drop the waiting repeat, and any
- * other failure is not repeated.
+ * close() and a new meta.comments value drop the waiting repeat. A failure of
+ * the network or the server waits the same way (F76); a refusal is not repeated.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -76,8 +76,23 @@ test('AK2 a new meta value loads at once and drops the wait; close() drops it to
 	assert.equal(h.timers.size, 0)
 })
 
-test('AK2 any other failure is reported and not repeated', async () => {
-	const h = feed([new HttpError(500, 'http_500'), new HttpError(429, 'http_429')])
+test('F76 a load that failed for the network or the server is reported and repeated with growing waits', async () => {
+	const h = feed([new HttpError(500, 'http_500'), new HttpError(0, 'network'), new HttpError(429, 'http_429'), { threads: [] }])
+	h.f.meta(1)
+	for (const ms of [2000, 4000, 8000]) {
+		await tick()
+		assert.equal(h.f.loaded, false)
+		assert.deepEqual([...h.timers.values()].map((t) => t.ms), [ms])
+		h.fire()
+	}
+	await tick()
+	assert.equal(h.f.loaded, true)
+	assert.equal(h.errors.length, 3)
+	assert.equal(h.timers.size, 0)
+})
+
+test('AK2 a refusal is reported and not repeated', async () => {
+	const h = feed([new HttpError(403, 'forbidden'), new HttpError(404, 'not_found')])
 	h.f.meta(1)
 	await tick()
 	h.f.meta(2)

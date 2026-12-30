@@ -34,7 +34,9 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BoardSession, leaseKey, leaseParts } from '../../../src/board/BoardSession.js'
+import { register, unregister } from '@nextcloud/l10n'
+import { BoardSession } from '../../../src/board/BoardSession.js'
+import { leaseKey, leaseParts } from '../../../src/board/sessionKeys.js'
 import { applyPatch, itemFromPut } from '../../../src/model/paths.js'
 import { checkTable, orderedCols, orderedRows, tableBytes, tableCsv, tableLayout } from '../../../src/model/table.js'
 import { FakeClock } from '../sync/fakeClock.mjs'
@@ -324,6 +326,15 @@ test('AK4: the menu payload names the table; "Export as CSV" downloads "<title> 
 	h.s.menuAction('table-csv')
 	assert.deepEqual(h.downloads, [['Work_shop - Table.csv', tableCsv(h.model.get(T))]])
 	assert.ok(h.downloads[0][1].startsWith('﻿Name,,\r\n'))
+	// job 774 F89: in the language of the interface
+	register('knorke', { Table: 'Tabelle' })
+	try {
+		h.s.openMenu({ type: 'contextMenu', id: T, at: [10, 10], cell: cell(1, 1) })
+		h.s.menuAction('table-csv')
+	} finally {
+		unregister('knorke')
+	}
+	assert.equal(h.downloads[1][0], 'Work_shop - Tabelle.csv')
 	// a menu on a table that is not the one selected item: no table entries
 	h.s.select([T, ID(9)])
 	h.s.openMenu({ type: 'contextMenu', id: T, at: [10, 10], cell: cell(1, 1) })

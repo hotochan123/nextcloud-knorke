@@ -6,7 +6,7 @@
  * Process text ⇔ diagram (factory job 361).
  *
  * E107 alice (owner) on an empty board of her own. Steps:
- *   (1) Desktop (Chromium 1440 × 900, mouse): "⋯ → Insert → Process text…",
+ *   (1) Desktop (Chromium 1440 × 900, mouse): "⋯ → Insert → Process text …",
  *       the leave request typed in, "Preview" shows the new diagram, "Insert"
  *       lays out a pool with three lanes and seven shapes.
  *   (2) Ctrl+A, "Process text" in the context bar: the field holds exactly
@@ -71,7 +71,7 @@ const toastText = (p, hook) => p.locator(`[data-knorke-toast=${hook}]`).last().t
 
 export const E107 = {
 	id: 'E107',
-	title: 'Prozesstext (Job 361): ein Text wird über „Insert → Process text…“ ein Pool mit Bahnen, „Process text“ zeigt genau diesen Text, kopiert, als Notiz, zweimal in Dateien (zweite mit „(2)“), ein ergänzter Schritt aktualisiert das Diagramm; nach „Create with AI“ stehen Eingabe, Text und Prüfung nebeneinander; auf dem Tablet mit dem Finger',
+	title: 'Prozesstext (Job 361): ein Text wird über „Insert → Process text …“ ein Pool mit Bahnen, „Process text“ zeigt genau diesen Text, kopiert, als Notiz, zweimal in Dateien (zweite mit „(2)“), ein ergänzter Schritt aktualisiert das Diagramm; nach „Create with AI“ stehen Eingabe, Text und Prüfung nebeneinander; auf dem Tablet mit dem Finger',
 	async run(t, world) {
 		const board = await world.board('E107 Prozesstext')
 		await dav('DELETE', 'Knorke')
@@ -103,7 +103,7 @@ export const E107 = {
 			await openBoard(a, board)
 			await K.waitIdle(pa)
 
-			t.step('(1) „⋯ → Insert → Process text…“, Vorschau, Einfügen')
+			t.step('(1) „⋯ → Insert → Process text …“, Vorschau, Einfügen')
 			await menuAction(pa, 'insert-process-text', { menus: BOARD_MENUS })
 			t.must(await until(() => visible(pa, FIELD), { timeout: 8000 }), '[U] Vorbedingung: das Fenster „Process text“')
 			await pa.locator(FIELD).first().fill(LEAVE)

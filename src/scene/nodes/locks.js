@@ -131,6 +131,8 @@ export function planLocks(model, ids, { lod = 0, offsetOf = null } = {}) {
 		if (!a) continue
 		const off = offsetOf ? offsetOf(id) : null
 		const c = topLeft(off ? { ...a, x: a.x + off.dx, y: a.y + off.dy } : a)
+		// (job 658) the lock of an item whose corner a newer frame covers
+		if (model.hiddenAt?.(id, a.x + 1, a.y + 1)) continue
 		items.push({ id, x: c.x, y: c.y, r: a.r || 0, place: boxPlace(it) })
 	}
 	return items.length > 0 ? { items } : null

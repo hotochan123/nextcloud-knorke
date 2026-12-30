@@ -134,14 +134,19 @@ export class Actor {
  * 'zoom' | 'pan' stores that "Mouse wheel" stage (localStorage knorke.wheel)
  * before every page (wheelInit): a page.mouse.wheel event of Chromium counts
  * as a notch under Automatic, so a case that pans with the wheel asks for
- * 'pan' (E33, E48).
+ * 'pan' (E33, E48). (Job 653) screen = window.screen of the context
+ * ({width, height}; Playwright's default is the viewport): util/device.js
+ * decides by the shorter side of the screen whether a touch device without a
+ * fine pointer edits (a tablet, ≥ 600 px) or views (a phone), so a phone's
+ * screen behind a wide viewport is a phone in Chrome's "Desktop site" mode.
  */
-export async function newActor(browser, name, { user = null, touch = false, viewport = null, colorScheme = null, timeout = 15000, reducedMotion = null, locale = 'en-US', wheel = null, deviceScaleFactor = null, fine = false } = {}) {
+export async function newActor(browser, name, { user = null, touch = false, viewport = null, screen = null, colorScheme = null, timeout = 15000, reducedMotion = null, locale = 'en-US', wheel = null, deviceScaleFactor = null, fine = false } = {}) {
 	if (typeof locale !== 'string' || !/^[a-z]{2,3}(-[A-Z]{2})?$/.test(locale)) throw new Error(`newActor: locale '${locale}' ist ungültig`)
 	if (wheel !== null && wheel !== 'zoom' && wheel !== 'pan') throw new Error(`newActor: wheel '${wheel}' ist ungültig`)
 	const opts = { locale, viewport: viewport || (touch ? TABLET : DESKTOP) }
 	if (touch) Object.assign(opts, { hasTouch: true, isMobile: true })
 	if (deviceScaleFactor !== null) opts.deviceScaleFactor = deviceScaleFactor
+	if (screen !== null) opts.screen = { width: screen.width, height: screen.height }
 	if (colorScheme === 'light' || colorScheme === 'dark') opts.colorScheme = colorScheme
 	else if (colorScheme !== null) throw new Error(`newActor: colorScheme '${colorScheme}' ist ungültig`)
 	if (reducedMotion === 'reduce' || reducedMotion === 'no-preference') opts.reducedMotion = reducedMotion
@@ -294,15 +299,23 @@ export async function itemMap(p) {
  * evaluate a string"), because Playwright's in-page polling uses eval – and
  * the contexts deliberately keep the CSP on (SPEC-M1 §15, docs/ENTWICKLUNG.md
  * trap 9.10).
+ *
+ * An account that opens an edit or voting link is asked "Join this board?"
+ * first: waitReady answers with "Join board", once, as a person would.
  */
 export async function waitReady(page, timeout = 20000) {
 	let last = null
+	let joined = false
 	const ok = await until(async () => {
 		last = await page.evaluate(() => {
 			const k = window.__knorke
-			if (!k || typeof k.state !== 'function') return { hook: false }
+			if (!k || typeof k.state !== 'function') return { hook: false, ask: !!document.querySelector('[data-knorke-action=join-confirm]') }
 			return { hook: true, ...k.state() }
 		})
+		if (last.ask && !joined) {
+			joined = true
+			await page.locator('[data-knorke-action=join-confirm]').click()
+		}
 		return last.hook && last.status === 'online' && last.cursor !== null && last.cursor !== undefined
 	}, { timeout, every: 100 })
 	if (!ok) throw new Error(`Board-Sitzung nicht bereit nach ${timeout} ms (${last ? JSON.stringify(last) : 'Seite antwortet nicht'})`)
@@ -514,7 +527,7 @@ export async function barMore(page, name, { timeout = 5000 } = {}) {
 /**
  * (Factory job 230) Opens the colour panel of the context bar (the dot
  * [data-knorke-section=color]) on its tab `tab` (fill, border or text) and,
- * with `custom`, the hex row behind "Custom color…".
+ * with `custom`, the hex row behind "Custom color …".
  *
  * @param {object} page Playwright page
  * @param {string} tab fill, border or text

@@ -50,7 +50,7 @@ test('stage1.mjs, round 1b: E23 covers the connector acceptance, E24 the copied 
 		[/press\('Delete'\)/, 'deleting B'],
 		[/nearPt\(it\.data\.end, dock, 2\)/, 'free end at the last docking point ±2'],
 		[/press\('Control\+z'\)[\s\S]*end\?\.item === B/, 'undo binds again'],
-		[/it\?\.data\?\.route === 'elbow' && it\?\.style\?\.endCap === 'arrow'/, 'job 153: a new connector is stored elbow with an arrow'],
+		[/it\?\.data\?\.route === 'elbow' && it\?\.style\?\.endCap === 'triangle'/, 'job 153: a new connector is stored elbow with an end cap'],
 		[/styleButton\(p, 'data\.route', 'curved'\)/, 'route curved (job 153: elbow is the default)'],
 		[/\[data-knorke-panel=caps\] \[data-knorke-action=swap-direction\]/, 'job 153: Swap direction in the panel Tips'],
 		[/swapBtn\.click\(\)[\s\S]*press\('Control\+z'\)[\s\S]*\[data-knorke-menu-item=swap-direction\]/, 'job 153: the button, Ctrl+Z, then the menu entry'],

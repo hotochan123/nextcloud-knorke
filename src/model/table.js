@@ -47,7 +47,7 @@
  * and tableCsv take it, "," by default. The board's CSV
  * (board/exportCsv.js) uses the same fields.
  */
-import { shownText } from './richText.js'
+import { plainText, shownText } from './richText.js'
 import { LINE_HEIGHT } from './tokens.js'
 import { cmpBytes, isValidKey, keyBetween, keysBetween } from './zorder.js'
 
@@ -1030,7 +1030,7 @@ export function csvField(text, sep = ',') {
 export function tableCsv(item, sep = ',') {
 	const data = item?.data
 	const cols = orderedCols(data)
-	const lines = orderedRows(data).map((r) => cols.map((c) => csvField(cellText(data, c.key, r.key), sep)).join(sep) + '\r\n')
+	const lines = orderedRows(data).map((r) => cols.map((c) => csvField(plainText(cellText(data, c.key, r.key)), sep)).join(sep) + '\r\n')
 	return '﻿' + lines.join('')
 }
 
@@ -1043,7 +1043,7 @@ export const CSV_NAME_MAX = 100
  * is cut); without a title "Table.csv".
  *
  * @param {unknown} title board title
- * @param {string} [what] (job 291) what the file holds: 'Table', 'Timeline' (job 532: 'Project plan')
+ * @param {string} [what] (job 291) what the file holds: 'Table', 'Timeline' (job 532: 'Project plan'); callers pass it translated
  * @return {string}
  */
 export function csvFileName(title, what = 'Table') {

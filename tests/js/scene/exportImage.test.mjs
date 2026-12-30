@@ -60,11 +60,27 @@ function board() {
 	return { m: modelOf(items), F, C, N1, N2, X, K12: ID(6), K1X: ID(7), KC: ID(8) }
 }
 
-test('AK1 the whole board: every item in stacking order (frames below, then content by z)', () => {
+test('AK1 the whole board: every item in stacking order (a frame with its content, then loose content by z)', () => {
 	const b = board()
 	const ids = exportIds(b.m)
 	assert.deepEqual(ids, b.m.sortByOrder(b.m.ids()))
-	assert.deepEqual(ids, [b.F, b.X, b.C, b.N1, b.N2, b.KC, b.K12, b.K1X])
+	// (job 658) C lies in F: it belongs to F's block, below the loose X although its z is higher
+	assert.deepEqual(ids, [b.F, b.C, b.X, b.N1, b.N2, b.KC, b.K12, b.K1X])
+})
+
+test('job 658 AK8: a newer frame lies above an older one together with its content, in the export too', () => {
+	const A = ID(11)
+	const NA = ID(12)
+	const B = ID(13)
+	const NB = ID(14)
+	const m = modelOf([
+		frame(A, { x: 0, y: 0, w: 600, h: 400, z: 'a0' }),
+		sticky(NA, { x: 300, y: 200, parent: A, z: 'i9' }),
+		frame(B, { x: 250, y: 150, w: 600, h: 400, z: 'a1' }),
+		sticky(NB, { x: 20, y: 40, parent: B, z: 'i0' }),
+	])
+	assert.deepEqual(exportIds(m), [A, NA, B, NB])
+	assert.deepEqual(exportIds(m, [NB, B, NA]), [NA, B, NB], 'a selection keeps the order')
 })
 
 test('AK1 a selected frame gives itself and its descendants; a connector with one end outside stays out', () => {

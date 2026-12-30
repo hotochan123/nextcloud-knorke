@@ -154,14 +154,21 @@ function ranked(flow, table, fallback) {
 	})
 	const n = nodes.length
 	const seen = new Set()
+	const pairs = new Map()
 	const edges = []
 	for (const e of flow.edges) {
 		if (edges.length >= EDGES_MAX) break
 		const from = e?.from
 		const to = e?.to
-		if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= n || to >= n || from === to || seen.has(from + '>' + to)) continue
-		seen.add(from + '>' + to)
-		edges.push({ from, to, label: typeof e.label === 'string' ? e.label : '', back: false, message: e.message === true })
+		if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= n || to >= n || from === to) continue
+		// (job 774) the same two nodes again: an arrow of its own when it has its own label, on another side (twin)
+		const label = typeof e.label === 'string' ? e.label : ''
+		const key = JSON.stringify([from, to, label.trim(), e.message === true])
+		if (seen.has(key)) continue
+		seen.add(key)
+		const twin = pairs.get(from + '>' + to) ?? 0
+		pairs.set(from + '>' + to, twin + 1)
+		edges.push({ from, to, label, back: false, message: e.message === true, twin })
 	}
 	if (n < 2 || edges.length === 0) return null
 
@@ -251,7 +258,10 @@ export function flowPayload(flow, newId = ulid) {
 		return { item: ids[i], ax, ay }
 	}
 	for (const e of l.edges) {
-		const data = e.back
+		const side = e.twin % 2 === 0 ? 0 : 1
+		const data = e.twin > 0
+			? { start: end(e.from, side, 0.5), end: end(e.to, side, 0.5), route: 'elbow' }
+			: e.back
 			? { start: end(e.from, 1, 0.5), end: end(e.to, 1, 0.5), route: 'elbow' }
 			: { start: end(e.from, 0.5, 1), end: end(e.to, 0.5, 0), route: 'elbow' }
 		if (e.label.trim() !== '') data.label = e.label.trim()
@@ -376,7 +386,10 @@ export function lanePayload(flow, shape, { newId = ulid, rand = Math.random, oth
 	// (job 361) a message flow of the process text
 	const message = flat(FLOWS.message)
 	for (const e of l.edges) {
-		const data = e.back
+		const side = e.twin % 2 === 0 ? 0 : 1
+		const data = e.twin > 0
+			? { start: end(e.from, 0.5, side), end: end(e.to, 0.5, side), route: 'elbow' }
+			: e.back
 			? { start: end(e.from, 0.5, 0), end: end(e.to, 0.5, 0), route: 'elbow' }
 			: { start: end(e.from, 1, 0.5), end: end(e.to, 0, 0.5), route: 'elbow' }
 		if (e.label.trim() !== '') data.label = e.label.trim()

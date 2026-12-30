@@ -7,7 +7,7 @@
  * - no HTML sinks (innerHTML, outerHTML, insertAdjacentHTML)
  * - no direct import of @nextcloud/l10n (t only from src/util/l10n.js)
  * - no translated source texts except the four of §6.9 and (job 143) the
- *   frame title hint "Add title…", always in the form
+ *   frame title hint "Add title …", always in the form
  *   t('knorke', '<text>' …) so that build/l10n-check.mjs finds them
  * - no stage.scale( / stage.position( (the camera is one setAttrs)
  */
@@ -21,12 +21,12 @@ const DIRS = ['src/model', 'src/scene']
 
 /** The only source texts the scene may translate (§6.9). */
 const ALLOWED_TEXTS = Object.freeze([
-	'{name} is editing…',
+	'{name} is editing …',
 	'Take over',
 	'{name} (guest)',
 	'Unknown item type: {type}',
 	// job 143: the hint above a selected frame without a title (nodes/titleHint.js)
-	'Add title…',
+	'Add title …',
 	// job 262: the word of the "+" for a new lane (nodes/plusButton.js)
 	'+ Lane',
 	'+ Row',

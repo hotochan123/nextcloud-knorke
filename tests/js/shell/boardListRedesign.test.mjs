@@ -180,17 +180,17 @@ test('job 232 AK6: a long press of a finger or pen fires after 500 ms and swallo
 
 // ---- views/BoardList.vue: grid, list, switch, empty states ---------------------------------
 
-test('job 232 AK1: the cards: picture, title and the time in the link; owner, origin and access of a board not of one\'s own in a second muted line; the star and the owner\'s "…" beside the link', async () => {
+test('job 232 AK1: the cards: picture, title and the time in the link; owner, then origin and access of a board not of one\'s own in muted lines of their own; the star and the owner\'s "…" beside the link', async () => {
 	const html = await render({})
 	assert.match(html, /^<div class="knorke-list knorke-list--grid" data-knorke="board-list" data-knorke-view-mode="grid">/)
 	const own = cardOf(html, 1)
 	assert.match(own, /<a class="knorke-list__link" href="[^"]*\/apps\/knorke\/b\/1">/)
-	assert.match(own, /<span class="knorke-list__title">Retro<\/span><span class="knorke-list__meta">[^<]+<\/span><\/span><\/a>/, 'title and time, no origin line for an own board')
+	assert.match(own, /<span class="knorke-list__title" title="Retro">Retro<\/span><span class="knorke-list__meta">[^<]+<\/span><\/span><\/a>/, 'title and time, no origin line for an own board')
 	assert.match(own, /data-stub="NcButton"[^>]*data-knorke-action="favorite"[^>]*aria-pressed="false"/)
 	assert.match(own, /<span class="knorke-list__actions"><div data-stub="NcActions"[^>]*force-menu[^>]*aria-label="Actions for Retro"/)
 	assert.match(own, /data-knorke-action="rename"[\s\S]*data-knorke-action="delete"/)
 	const shared = cardOf(html, 2)
-	assert.match(shared, /<span class="knorke-list__meta knorke-list__origin">by Bob · Shared with you · Can edit<\/span>/)
+	assert.match(shared, /<span class="knorke-list__meta" title="by Bob">by Bob<\/span><span class="knorke-list__meta knorke-list__origin">Shared with you · Can edit<\/span>/)
 	assert.doesNotMatch(shared, /knorke-list__actions|data-knorke-action="rename"/, 'not the owner: no "…"')
 	assert.match(shared, /aria-pressed="true"[^>]*aria-label="Remove from favorites"/)
 	assert.doesNotMatch(html, /knorke-list__starmark|hidden-visually/, 'the mark only on a phone')
@@ -216,7 +216,7 @@ test('job 232 AK4: the switch "Grid / List" names both, presses the one in use a
 	assert.equal(bindings.view.value, 'grid')
 	const none = await render({ boards: [] })
 	assert.doesNotMatch(none, /data-knorke-view-switch|data-knorke-action="sort"/)
-	assert.doesNotMatch(await render({ error: 'x' }), /data-knorke-view-switch/)
+	assert.doesNotMatch(await render({ boards: [], error: 'x' }), /data-knorke-view-switch/)
 })
 
 test('job 232 AK5: every filter has its empty state with its hook', async () => {

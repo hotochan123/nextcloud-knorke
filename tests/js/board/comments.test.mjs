@@ -454,7 +454,9 @@ test('the own writes count at once; errors toast comment-failed and reject; the 
 	const h = await open({ meta: { comments: 1 }, threads: [thread('5', { item: B })] })
 	const th = await h.s.createThread({ text: 'New', item: A, x: 1, y: 2 })
 	assert.equal(th.id, '50')
-	assert.deepEqual(h.api.calls.at(-1), ['create', { text: 'New', x: 1, y: 2, item: A }])
+	const { cid, ...body } = h.api.calls.at(-1)[1]
+	assert.deepEqual(body, { text: 'New', x: 1, y: 2, item: A })
+	assert.match(cid, /^[0-9A-HJKMNP-TV-Z]{26}$/)
 	assert.deepEqual(h.s.comments.threads.map((t) => t.id), ['5', '50'], 'at once, before any GET')
 	await h.s.replyTo('5', 'Reply')
 	assert.equal(h.s.comments.get('5').comments.length, 2)
@@ -466,6 +468,29 @@ test('the own writes count at once; errors toast comment-failed and reject; the 
 	h.api.create = async () => { throw Object.assign(new Error('x'), { name: 'HttpError' }) }
 	await assert.rejects(h.s.replyTo('5', 'nope'))
 	assert.deepEqual(h.toasts.at(-1), ['Your comment could not be saved.', 'comment-failed'])
+	h.s.destroy()
+})
+
+test('job 774 F106: a comment sent again after an error keeps its id; other content and the next comment get their own', async () => {
+	const h = await open({ meta: { comments: 1 }, threads: [thread('5', { item: B })] })
+	const works = h.api.create
+	const cids = []
+	let lost = true
+	h.api.create = async (body) => {
+		cids.push(body.cid)
+		const res = await works(body)
+		if (lost) throw new Error('the answer got lost')
+		return res
+	}
+	await assert.rejects(h.s.replyTo('5', 'Reply'))
+	await assert.rejects(h.s.replyTo('5', 'Reply, changed'))
+	await assert.rejects(h.s.createThread({ text: 'New', item: A, x: 1, y: 2 }))
+	lost = false
+	await h.s.replyTo('5', 'Reply')
+	await h.s.createThread({ text: 'New', item: A, x: 1, y: 2 })
+	await h.s.replyTo('5', 'Reply')
+	assert.deepEqual([cids[3], cids[4]], [cids[0], cids[2]], 'the same comment again: the same id')
+	assert.equal(new Set(cids).size, 4, 'changed text, the thread and the next equal reply after a success: ids of their own')
 	h.s.destroy()
 })
 
@@ -529,6 +554,65 @@ test('review round 1: the thread popover stays inside the board – beside the b
 	assert.deepEqual([small.top, small.maxHeight], [THREAD_EDGE, 300 - 2 * THREAD_EDGE])
 	// unknown board: no limit, never above the edge
 	assert.deepEqual(threadPlace({ x: 10, y: 0 }, null), { left: 10 + THREAD_GAP, top: THREAD_EDGE, maxHeight: null })
+})
+
+test('job 781 AK4: the popover stays inside the board when its bubble lies outside, on every side', () => {
+	for (const B of [{ w: 1366, h: 718 }, { w: 820, h: 1130 }]) {
+		for (const x of [-4000, -30, B.w / 2, B.w + 30, B.w + 4000]) {
+			for (const y of [-4000, B.h / 2, B.h + 4000]) {
+				const p = threadPlace({ x, y }, B)
+				const at = JSON.stringify({ B, x, y, p })
+				assert.ok(p.left >= THREAD_EDGE && p.left + THREAD_W <= B.w - THREAD_EDGE, at)
+				assert.ok(p.top >= THREAD_EDGE && p.top + p.maxHeight <= B.h - THREAD_EDGE, at)
+			}
+		}
+	}
+	assert.equal(threadPlace({ x: 5000, y: 100 }, { w: 300, h: 700 }).left, THREAD_EDGE, 'a board narrower than the popover')
+})
+
+test('job 784 AK1: the popover never lies over an open panel, keeps clear of its own bubble, and stays in the board', () => {
+	const hit = (p, c) => rectsOverlap({ left: p.left, top: p.top, right: p.left + THREAD_W, bottom: p.top + p.maxHeight }, c)
+	for (const B of [{ w: 820, h: 1130 }, { w: 1180, h: 770 }, { w: 1366, h: 718 }]) {
+		// the comments, voting: the whole height; "Check diagram", the search: from the top, as high as their content
+		const list = { left: B.w - 304, top: 68, right: B.w - 8, bottom: B.h - 68 }
+		const check = { ...list, bottom: 300 }
+		const search = { left: B.w - 448, top: 68, right: B.w - 8, bottom: 68 + (B.h / 2 - 120) }
+		const beside = { left: Math.max(68, B.w - 752), top: 68, right: B.w - 312, bottom: 300 }
+		for (const covers of [[list], [check], [search], [list, beside], [beside, list]]) {
+			for (const x of [-500, 60, 278, 400, 500, B.w - 320, B.w - 100, B.w + 500]) {
+				for (const y of [-500, 100, B.h / 2, 700, B.h - 40, B.h + 500]) {
+					const p = threadPlace({ x, y }, B, covers)
+					const at = JSON.stringify({ B, x, y, covers, p })
+					for (const c of covers) assert.equal(hit(p, c), false, at)
+					assert.ok(p.left >= THREAD_EDGE && p.left + THREAD_W <= B.w - THREAD_EDGE, at)
+					assert.ok(p.top >= THREAD_EDGE && p.top + p.maxHeight <= B.h - THREAD_EDGE && p.maxHeight >= 220, at)
+				}
+			}
+		}
+	}
+	const T = { w: 820, h: 1130 }
+	const list = { left: 516, top: 68, right: 812, bottom: 1062 }
+	// the find: the bubble in the middle of the free part, no room on either side of it: below it, 8 px beside the list
+	assert.deepEqual(threadPlace({ x: 278, y: 597 }, T, [list]), { left: 516 - THREAD_EDGE - THREAD_W, top: 597 + THREAD_GAP, maxHeight: 1130 - THREAD_EDGE - 597 - THREAD_GAP })
+	// a low bubble: above it, held at its lower edge, however short its content is
+	const low = threadPlace({ x: 278, y: 1000 }, T, [list])
+	assert.deepEqual([low.bottom, low.top + low.maxHeight], [1130 - 1000 + THREAD_GAP, 1000 - THREAD_GAP])
+	// giving way to the search beside the comments (1180 × 820) it ends above the undo bar; without a panel the bars change nothing
+	// a low bubble under the search beside the comments (820 × 1180): above it would lie over the search, so below it
+	const deep = threadPlace({ x: 180, y: 700 }, { w: 804, h: 1122 }, [{ left: 500, top: 68, right: 796, bottom: 1062 }, { left: 52, top: 68, right: 492, bottom: 629 }])
+	assert.ok(deep.top >= 629 && deep.bottom === undefined, JSON.stringify(deep))
+	const W = { w: 1164, h: 762 }
+	const undo = { left: 8, top: 710, right: 104, bottom: 754, bar: true }
+	const both = [{ left: 860, top: 68, right: 1156, bottom: 694 }, { left: 412, top: 68, right: 852, bottom: 449 }, undo]
+	const up = threadPlace({ x: 430, y: 412 }, W, both)
+	assert.deepEqual([up.left, up.top + up.maxHeight], [84, 710 - THREAD_EDGE])
+	assert.deepEqual(threadPlace({ x: 60, y: 600 }, W, [undo]), threadPlace({ x: 60, y: 600 }, W))
+	// room beside the bubble: as without a panel
+	assert.deepEqual(threadPlace({ x: 100, y: 300 }, T, [list]), threadPlace({ x: 100, y: 300 }, T))
+	// no room anywhere (a very small window): over the panel, but its bubble in sight and inside the board
+	const S = { w: 620, h: 400 }
+	const tight = threadPlace({ x: 278, y: 300 }, S, [{ left: 316, top: 68, right: 612, bottom: 392 }])
+	assert.ok(tight.top >= THREAD_EDGE && tight.top + tight.maxHeight <= 300 - THREAD_GAP && tight.left + THREAD_W <= S.w - THREAD_EDGE, JSON.stringify(tight))
 })
 
 test('review round 1: the panel closes at "New comment" when it covers the hint (rectsOverlap)', () => {

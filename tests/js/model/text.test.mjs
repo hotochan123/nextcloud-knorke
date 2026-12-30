@@ -14,6 +14,7 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { autoFontSize, labelGlyphWidth, noteFontSize, noteTextLayout, wrapLabel } from '../../../src/model/text.js'
 import { FONT_STEPS, LINE_HEIGHT, SHAPE_TEXT_PADDING, STICKY_PADDING } from '../../../src/model/tokens.js'
 import { shapeTextBox } from '../../../src/scene/nodes/shape.js'
@@ -228,13 +229,13 @@ describe('autoFontSize: the wrapped lines fit (job 224)', () => {
 	test('risk: a 500-character word in 20 × 20 and 2000 notes of 80 characters stay quick', () => {
 		assert.equal(autoFontSize('z'.repeat(500), 20, 20), FONT_STEPS[0])
 		const words = ['Idee', 'Kunde', 'Prozess', 'verbessern', 'schneller', 'Team', 'Feedback', 'Workshop']
-		const t0 = performance.now()
-		for (let i = 0; i < 2000; i++) {
-			let s = ''
-			for (let k = i; s.length < 80; k += 3) s += words[k % words.length] + ' '
-			autoFontSize(s.trim(), 200, 200)
-		}
-		assert.ok(performance.now() - t0 < 2000, 'far below a millisecond per note')
+		assertFast(2000, () => {
+			for (let i = 0; i < 2000; i++) {
+				let s = ''
+				for (let k = i; s.length < 80; k += 3) s += words[k % words.length] + ' '
+				autoFontSize(s.trim(), 200, 200)
+			}
+		}, { label: '2000 notes, far below a millisecond per note' })
 	})
 })
 
@@ -323,18 +324,18 @@ describe('job 227 AK9: noteTextLayout (S 16, M 22, L 32; a long word at most dow
 	})
 
 	test('risk: 6000 characters without a space at L, and 2000 notes of 80 characters at M, stay quick', () => {
-		let t0 = performance.now()
-		const r = noteTextLayout(note('x'.repeat(6000), 32))
-		assert.ok(performance.now() - t0 < 50, `${(performance.now() - t0).toFixed(1)} ms`)
+		// each try its own texts: a parse cached by an earlier try must not make it fast
+		let tries = 0
+		const r = assertFast(50, (n) => noteTextLayout(note('x'.repeat(5999) + n, 32)), { setup: () => ++tries, label: '6000 characters at L' }).result
 		assert.ok(r.fontSize <= 16)
 		const words = ['Idee', 'Kunde', 'Prozess', 'verbessern', 'schneller', 'Team', 'Feedback', 'Workshop']
-		t0 = performance.now()
-		for (let i = 0; i < 2000; i++) {
-			let s = ''
-			for (let k = i; s.length < 80; k += 3) s += words[k % words.length] + ' '
-			noteTextLayout(note(s.trim(), 22))
-		}
-		assert.ok(performance.now() - t0 < 2000, 'far below a millisecond per note')
+		assertFast(2000, (n) => {
+			for (let i = 0; i < 2000; i++) {
+				let s = ''
+				for (let k = i; s.length < 80; k += 3) s += words[k % words.length] + ' '
+				noteTextLayout(note(s.trim() + ' ' + n, 22))
+			}
+		}, { setup: () => ++tries, label: '2000 notes at M, far below a millisecond per note' })
 	})
 })
 

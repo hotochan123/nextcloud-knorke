@@ -194,6 +194,8 @@ function addText(ctx, entry, item, abs) {
 		ellipsis: true,
 		lineHeight: NOTE_LINE_HEIGHT,
 		visible: !entry.textHidden,
+		// (job 635) in scope of an export with uncut texts (the export's own model gives the note the height it needs)
+		uncut: true,
 	})
 	entry.root.add(text)
 	entry.parts.text = text

@@ -30,6 +30,8 @@ use PHPUnit\Framework\TestCase;
 final class RoutesTest extends TestCase {
     private const ID = ['id' => '\d{1,18}'];
     private const TOK = ['token' => '[A-Za-z0-9]{24}'];
+    /** The guest page takes any token text: it answers a damaged link itself. */
+    private const RAW = ['token' => '[^/]{1,200}'];
 
     /** @return list<array{0: string, 1: string, 2: string, 3: ?array}> */
     private static function expected(): array {
@@ -37,7 +39,7 @@ final class RoutesTest extends TestCase {
             ['page#index', '/', 'GET', null],
             ['page#board', '/b/{id}', 'GET', self::ID],
             ['page#join', '/join/{token}', 'GET', self::TOK],
-            ['publicPage#show', '/p/{token}', 'GET', self::TOK],
+            ['publicPage#show', '/p/{token}', 'GET', self::RAW],
             ['boardApi#index', '/api/v1/boards', 'GET', null],
             ['boardApi#create', '/api/v1/boards', 'POST', null],
             ['boardApi#update', '/api/v1/boards/{id}', 'PATCH', self::ID],
@@ -127,13 +129,13 @@ final class RoutesTest extends TestCase {
     }
 
     public function testFixedTextFormat(): void {
-        $re = "/^\\s*\\['name' => '([A-Za-z]+#[A-Za-z]+)', 'url' => '([^']+)', 'verb' => '(GET|POST|PUT|PATCH|DELETE)'(?:, 'requirements' => \\$(id|tok))?\\],$/";
+        $re = "/^\\s*\\['name' => '([A-Za-z]+#[A-Za-z]+)', 'url' => '([^']+)', 'verb' => '(GET|POST|PUT|PATCH|DELETE)'(?:, 'requirements' => \\$(id|tok|raw))?\\],$/";
         $parsed = [];
         foreach (file(self::file(), FILE_IGNORE_NEW_LINES) as $line) {
             if (str_contains($line, "'name' =>")) {
                 $this->assertMatchesRegularExpression($re, $line, 'one route per line in the fixed key order');
                 preg_match($re, $line, $m);
-                $parsed[] = [$m[1], $m[2], $m[3], ($m[4] ?? '') === '' ? null : ($m[4] === 'id' ? self::ID : self::TOK)];
+                $parsed[] = [$m[1], $m[2], $m[3], ($m[4] ?? '') === '' ? null : ['id' => self::ID, 'tok' => self::TOK, 'raw' => self::RAW][$m[4]]];
             }
         }
         $this->assertSame(self::expected(), $parsed);

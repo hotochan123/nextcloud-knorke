@@ -72,7 +72,7 @@ export const E34_RETRY_MS = 700
 
 /** Entries of the menu on objects and on empty canvas (§6.6 ContextMenu.vue, §6.8). */
 // job 230: the groups of the context bar's "…" (with the exports of the selection, delete last); the board menu keeps the wheel, the mass unlocks and the grid
-export const MENU_ON_ITEMS = Object.freeze(['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
+export const MENU_ON_ITEMS = Object.freeze(['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'export', 'delete'])
 export const MENU_ON_EMPTY = Object.freeze(['wheel', 'unlock-frame', 'unlock-all', 'grid', 'grid-snap'])
 /** aria-label of the menu root (§6.11: id ≠ null → "Selection actions", null → "Board actions"; the German texts of l10n/de.json too). */
 export const MENU_LABELS = Object.freeze({

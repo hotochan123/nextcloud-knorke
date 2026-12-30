@@ -61,9 +61,7 @@
 				</button>
 			</template>
 			<template v-else>
-				<span class="knorke-present__text" data-knorke-slide-count>
-					{{ t('knorke', '{name} is presenting · {n} / {total}', { name: state.name || t('knorke', 'Someone'), n: state.index + 1, total: state.list.length }) }}
-				</span>
+				<span class="knorke-present__text" data-knorke-slide-count><span class="knorke-present__fixed">{{ around[0] }}</span><span class="knorke-present__name">{{ state.name || t('knorke', 'Someone') }}</span><span class="knorke-present__fixed">{{ around[1] }}</span></span>
 				<button type="button"
 					class="knorke-present__btn knorke-present__btn--text"
 					data-knorke-action="look-around"
@@ -170,6 +168,11 @@ const down = ref(null)
 const drag = ref(null)
 
 const count = computed(() => `${props.state.index + 1} / ${props.state.list.length}`)
+/** the viewer's sentence before and after the name: only a long name is cut, never "is presenting" and the number */
+const around = computed(() => {
+	const [before, after = ''] = t('knorke', '{name} is presenting · {n} / {total}', { name: '\u0000', n: props.state.index + 1, total: props.state.list.length }).split('\u0000')
+	return [before, after]
+})
 const holeStyle = computed(() => {
 	const r = props.rect
 	return { left: r.x + 'px', top: r.y + 'px', width: Math.max(0, r.w) + 'px', height: Math.max(0, r.h) + 'px' }

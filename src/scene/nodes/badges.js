@@ -160,6 +160,8 @@ export function planBadges(model, ids, state, { rings = true, offsetOf = null, s
 		if (!a) continue
 		const c = topRight(a)
 		const m = badgeCentre(a, padOf(it.t), scale > 0 ? scale : 1)
+		// (job 658) the badge of an item under a newer frame is neither shown nor hit
+		if (model.hiddenAt?.(id, m.x, m.y)) continue
 		items.push({ id, x: c.x, y: c.y, r: a.r || 0, cx: m.x, cy: m.y, mine, total, ring })
 		if (mine > 0) counts.badges++
 		if (total !== null) counts.totals++

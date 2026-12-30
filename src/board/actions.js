@@ -208,9 +208,9 @@ function mergeFields(t, root, base, extra) {
  * - data/style: registry defaults plus the intent's values (tool options,
  *   series entry), each typed field only when it passes its rule
  * - parent: topmost container under the center (non-containers)
- * - a frame from `rect` adopts every top-level non-container item whose box
- *   lies completely inside; a group (M2, R20 Gruppieren) only as a whole
- *   (every member inside), like membership after a transform
+ * - (job 668) every new frame adopts the items of its own parent whose box
+ *   lies completely inside (adoptInto); a group (M2, R20 Gruppieren) only as
+ *   a whole (every member inside), like membership after a transform
  * - edit: the editor should open (note, shape, text; SPEC-M1 §6.3; job 143:
  *   a frame too, its title editor; job 173: a table, its top-left cell;
  *   job 193: a note pad, its title editor, like a frame)
@@ -237,18 +237,20 @@ function mergeFields(t, root, base, extra) {
  * - (job 203) size: the default size {w, h} without rect, before the
  *   kind's own (an own shape takes the proportions of its library entry,
  *   model/shapeImage.js pictureSize)
+ * - (job 656) root: on the top level, never in an existing frame (the gallery
+ *   and the shapes panel's pool without a drop point, placeNew.js placeIntent)
  *
  * Connectors are created with connectItems (round 1b), never here.
  *
  * @param {object} model SceneModel
  * @param {{t: string, at?: {x: number, y: number}, rect?: ({x,y,w,h}|null), data?: object, style?: object, lanes?: (string[]|null),
- *   size?: ({w: number, h: number}|null), tl?: (object|null), ch?: (object|null)}} intent
+ *   size?: ({w: number, h: number}|null), tl?: (object|null), ch?: (object|null), root?: boolean}} intent
  *   create intent
  * @param {() => string} [newId] id generator
  * @param {() => number} [rand] (job 199) random numbers for the keys of new lanes
  * @return {{ops: object[], inverse: object[], selectIds: string[], edit: boolean}}
  */
-export function createItem(model, { t, at, rect = null, data, style, lanes = null, size = null, tl = null, ch = null }, newId = ulid, rand = Math.random) {
+export function createItem(model, { t, at, rect = null, data, style, lanes = null, size = null, tl = null, ch = null, root = false }, newId = ulid, rand = Math.random) {
 	const info = TYPES[t]
 	if (!info || info.placement !== 'box') {
 		return { ops: [], inverse: [], selectIds: [], edit: false }
@@ -300,7 +302,9 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	box.h = clampSize(t, box.h)
 	const z = keyBetween(model.maxZ(info.layer), null)
 	let parent = null
-	if (!info.container) {
+	if (root === true) {
+		// (job 656) on the top level: parent stays null
+	} else if (!info.container) {
 		parent = containerFor(model, t, box.x + box.w / 2, box.y + box.h / 2, new Set())
 	} else {
 		// (job 290) a frame drawn completely inside a frame lies in it
@@ -340,50 +344,105 @@ export function createItem(model, { t, at, rect = null, data, style, lanes = nul
 	}
 	const ops = [put]
 	const inverse = []
-	if (info.container && rect) {
-		const inside = new Set(model.queryRect({ x: box.x, y: box.y, w: box.w, h: box.h }, 'contain') ?? [])
-		// (job 290) levels the new frame may hold below it
-		const room = DEPTH_MAX - (parent === null ? 0 : depthOf(model, parent) + 1)
-		const adoptable = (cid) => {
-			if (cid === id || !model.has(cid)) {
-				return false
-			}
-			const it = model.get(cid)
-			const parentId = it.parent ?? null
-			// (job 290) the items with the frame's own parent (the root, or the frame it lies in)
-			if ((parentId !== null && model.has(parentId) ? parentId : null) !== parent || 1 + heightOf(model, cid) > room) {
-				return false
-			}
-			// (job 544) a bar, milestone, event or period stays in its project plan or chronology
-			if (ownerOf(model, cid) !== null) {
-				return false
-			}
-			// a frame inside a new plain frame lies in it too, never in one with lanes
-			return typeInfo(it.t).container ? !laned && canBeChildOf(it.t, t) : canBeChildOf(it.t, t)
-		}
-		// a group (M2, R20 Gruppieren) only as a whole: every member inside and adoptable (decided once per group)
-		const groupOk = new Map()
-		for (const cid of inside) {
-			if (!adoptable(cid)) {
-				continue
-			}
-			const g = groupOf(model, cid)
-			if (g !== null) {
-				if (!groupOk.has(g)) {
-					groupOk.set(g, model.membersOf(g).every((m) => inside.has(m) && adoptable(m)))
-				}
-				if (!groupOk.get(g)) {
-					continue
-				}
-			}
-			const it = model.get(cid)
-			const a = model.abs(cid)
-			ops.push({ o: 'patch', id: cid, p: { x: q2(a.x - box.x), y: q2(a.y - box.y), parent: id } })
-			inverse.push({ o: 'patch', id: cid, p: { x: it.x, y: it.y, parent: it.parent ?? null } })
-		}
+	// (jobs 666, 668) every new frame adopts: dragged out or made by a click, on the board or in a frame
+	if (info.container) {
+		const a = adoptInto(model, id, box, parent, laned)
+		ops.push(...a.ops)
+		inverse.push(...a.inverse)
 	}
 	inverse.push({ o: 'remove', id })
 	return { ops, inverse, selectIds: [id], edit: (info.textPath !== null && !isTextless(kind)) || t === 'table' || t === 'mindmap' }
+}
+
+/**
+ * (Job 666, the rule of createItem's `rect` since job 290) What a new frame `id` with the absolute box
+ * `box` and the parent `parent` adopts: every item of that same parent (the board or the frame it lies
+ * in) whose box lies completely inside it and that may lie in it (canBeChildOf, depth, not a bar,
+ * milestone, event or period; a frame only into a new frame without lanes); a group only as a whole.
+ * The new frame is not in the model yet (createItem; a template's frame, sessionFiles insertTemplate).
+ *
+ * @param {object} model SceneModel
+ * @param {string} id the new frame's id
+ * @param {{x: number, y: number, w: number, h: number}} box its absolute box
+ * @param {string|null} parent its parent
+ * @param {boolean} laned it has lanes (swimlanes or a project plan)
+ * @return {{ops: object[], inverse: object[]}} patches {x, y, parent: id} and their inverses (to run before its remove)
+ */
+export function adoptInto(model, id, box, parent, laned) {
+	const t = 'frame'
+	const ops = []
+	const inverse = []
+	const inside = new Set(model.queryRect({ x: box.x, y: box.y, w: box.w, h: box.h }, 'contain') ?? [])
+	// (job 290) levels the new frame may hold below it
+	const room = DEPTH_MAX - (parent === null ? 0 : depthOf(model, parent) + 1)
+	const adoptable = (cid) => {
+		if (cid === id || !model.has(cid)) {
+			return false
+		}
+		const it = model.get(cid)
+		const parentId = it.parent ?? null
+		// (job 290) the items with the frame's own parent (the root, or the frame it lies in)
+		if ((parentId !== null && model.has(parentId) ? parentId : null) !== parent || 1 + heightOf(model, cid) > room) {
+			return false
+		}
+		// (job 544) a bar, milestone, event or period stays in its project plan or chronology; (job 668) a
+		// locked item stays where it is (the server refuses its patch), and so a group with a locked member
+		if (ownerOf(model, cid) !== null || isLocked(it)) {
+			return false
+		}
+		// a frame inside a new plain frame lies in it too, never in one with lanes
+		return typeInfo(it.t).container ? !laned && canBeChildOf(it.t, t) : canBeChildOf(it.t, t)
+	}
+	// a group (M2, R20 Gruppieren) only as a whole: every member inside and adoptable (decided once per group)
+	const groupOk = new Map()
+	for (const cid of inside) {
+		if (!adoptable(cid)) {
+			continue
+		}
+		const g = groupOf(model, cid)
+		if (g !== null) {
+			if (!groupOk.has(g)) {
+				groupOk.set(g, model.membersOf(g).every((m) => inside.has(m) && adoptable(m)))
+			}
+			if (!groupOk.get(g)) {
+				continue
+			}
+		}
+		const it = model.get(cid)
+		const a = model.abs(cid)
+		ops.push({ o: 'patch', id: cid, p: { x: q2(a.x - box.x), y: q2(a.y - box.y), parent: id } })
+		inverse.push({ o: 'patch', id: cid, p: { x: it.x, y: it.y, parent: it.parent ?? null } })
+	}
+	return { ops, inverse }
+}
+
+/**
+ * (Job 666) A pasted set that creates frames (a template, sessionFiles insertTemplate: Kanban, Retrospective,
+ * …): every new top-level frame of it adopts the items of the frame it lands in (job 668: or of the board)
+ * lying completely inside it, as a frame made with the tool there (adoptInto).
+ * The patches go after r's ops, their inverses before r's inverse (before the removes), so one undo takes
+ * the set and the adoption back.
+ *
+ * @param {object} model SceneModel (without the pasted items)
+ * @param {{ops: object[], inverse: object[], selectIds: string[]}} r pasteItems' result
+ * @return {{ops: object[], inverse: object[], selectIds: string[]}} r with the adoption
+ */
+export function pasteAdopts(model, r) {
+	const roots = new Set(r.selectIds ?? [])
+	const ops = []
+	const inverse = []
+	for (const op of r.ops ?? []) {
+		const parent = op.p?.parent ?? null
+		const pa = parent === null ? { x: 0, y: 0 } : model.abs(parent)
+		if (op.o !== 'put' || op.t !== 'frame' || !roots.has(op.id) || !pa) {
+			continue
+		}
+		const laned = op.p.data?.lanes !== undefined && op.p.data?.lanes !== null
+		const a = adoptInto(model, op.id, { x: pa.x + op.p.x, y: pa.y + op.p.y, w: op.p.w, h: op.p.h }, parent, laned)
+		ops.push(...a.ops)
+		inverse.push(...a.inverse)
+	}
+	return ops.length === 0 ? r : { ...r, ops: [...r.ops, ...ops], inverse: [...inverse, ...r.inverse] }
 }
 
 /**
@@ -853,6 +912,37 @@ function connectorsBoundTo(model, set) {
 }
 
 /**
+ * (Job 625) The content that goes with the deleted chronologies and project
+ * plans of `set`: everything in them at any depth, locked items too, and each
+ * connector with both ends on the content of the same one (the rule of
+ * copyPayload). A covered note of private writing stays (the server lets
+ * nobody else delete it) and is freed like the children of a frame.
+ *
+ * @param {object} model SceneModel
+ * @param {Set<string>} set items to delete
+ * @return {Map<string, string>} id of an item (also one in `set`) → its chronology or plan, in the order of
+ *   the removes: connectors, then the deepest items first
+ */
+function contentOf(model, set) {
+	const inside = new Map()
+	for (const id of set) {
+		if (!isChrono(model.get(id)) && !isTimeline(model.get(id))) continue
+		for (const d of model.descendantsOf(id) ?? []) {
+			if (model.has(d) && !isCovered(model.get(d))) inside.set(d, id)
+		}
+	}
+	const out = new Map()
+	if (inside.size === 0) return out
+	for (const c of connectorCandidates(model, new Set(inside.keys()))) {
+		const { start, end } = model.get(c)?.data ?? {}
+		const root = inside.get(start?.item)
+		if (root !== undefined && root === inside.get(end?.item)) out.set(c, root)
+	}
+	for (const d of [...inside.keys()].sort((a, b) => depthOf(model, b) - depthOf(model, a))) out.set(d, inside.get(d))
+	return out
+}
+
+/**
  * Delete (§6.5, F2): children of a deleted container that are not deleted
  * themselves are freed first (absolute position kept), then the removes.
  * Inverse: revive puts with the old states (containers first), then patches
@@ -867,6 +957,10 @@ function connectorsBoundTo(model, set) {
  * so undo is one step and the target is alive when the binding arrives.
  * Connectors bound to the freed children of a deleted frame stay bound.
  *
+ * (Job 625) A chronology and a project plan take their content along
+ * (contentOf): its removes carry `with`, the id of the container, and come
+ * before the container's own, which may go out in a later request.
+ *
  * Groups (M2, R20 Gruppieren): a group of which exactly one live member is
  * left, and that member is not locked, gets {group: null} on it before the
  * removes; the inverse sets {group: g} again after the revive puts. With a
@@ -880,8 +974,12 @@ function connectorsBoundTo(model, set) {
  * @return {{ops: object[], inverse: object[]}}
  */
 export function deleteItems(model, ids, geom = typeof model?.geometryOf === 'function' ? model.geometryOf.bind(model) : null) {
-	const del = [...new Set(ids)].filter((id) => model.has(id))
+	const picked = [...new Set(ids)].filter((id) => model.has(id))
+	const content = contentOf(model, new Set(picked))
+	const del = [...content.keys(), ...picked.filter((id) => !content.has(id))]
 	const set = new Set(del)
+	// (job 626) undo brings back what is stored, not where an old chronology shows its items
+	const storedOf = (id) => model.stored?.(id) ?? model.get(id)
 	const frees = []
 	const rehang = []
 	const releases = []
@@ -919,7 +1017,7 @@ export function deleteItems(model, ids, geom = typeof model?.geometryOf === 'fun
 			if (set.has(cid) || !model.has(cid)) {
 				continue
 			}
-			const child = model.get(cid)
+			const child = storedOf(cid)
 			const a = model.abs(cid)
 			// (job 290) to the next frame outside that stays (frames lie in frames), else the board
 			let to = item.parent ?? null
@@ -946,12 +1044,15 @@ export function deleteItems(model, ids, geom = typeof model?.geometryOf === 'fun
 			regroup.push({ o: 'patch', id: rest[0], p: { group: g } })
 		}
 	}
-	const ops = [...frees, ...releases, ...ungroup, ...del.map((id) => ({ o: 'remove', id }))]
-	// containers first, (job 290) outer frames before the frames inside them
-	const rank = (id) => (typeInfo(model.get(id).t).container ? depthOf(model, id) : DEPTH_MAX + 1)
+	const ops = [...frees, ...releases, ...ungroup, ...del.map((id) => (content.has(id) ? { o: 'remove', id, with: content.get(id) } : { o: 'remove', id }))]
+	// containers first, (job 290) outer frames before the frames inside them, (job 625) connectors after what they hang on
+	const rank = (id) => {
+		const info = typeInfo(model.get(id).t)
+		return info.container ? depthOf(model, id) : DEPTH_MAX + (info.placement === 'none' ? 2 : 1)
+	}
 	const containersFirst = [...del].sort((a, b) => rank(a) - rank(b))
 	const revive = containersFirst.map((id) => {
-		const it = model.get(id)
+		const it = storedOf(id)
 		return {
 			o: 'put',
 			id,
@@ -1797,8 +1898,8 @@ export function pasteItems(model, payload, { at = null, inPlace = false, offset 
 	for (const it of src) {
 		idMap.set(it.id, newId())
 	}
-	// (job 567) the new ids of a chronology's periods keep the order of the old ones: the one created first stays
-	// on the line in a copy (chronoFrame.js periodPlaces); ids made in the same millisecond would sort at random
+	// (job 567) the new ids of a chronology's periods keep the order of the old ones: brackets with the
+	// same dates keep their levels in a copy (chrono.js stackLevels); ids made in the same millisecond would sort at random
 	const pers = src.filter((it) => it.data?.kind === 'chPeriod').map((it) => it.id).sort()
 	const perIds = pers.map((old) => idMap.get(old)).sort()
 	pers.forEach((old, n) => idMap.set(old, perIds[n]))

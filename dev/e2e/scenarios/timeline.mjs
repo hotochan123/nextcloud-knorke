@@ -20,6 +20,8 @@
  *   (5) "Add milestone" in row 2; bar and milestone selected, "Connect" from
  *       the menu binds a connector to both; dragging the bar on leaves the
  *       milestone where it is;
+ *   (4b) (job 639) a right-click in row 1: "Export ▸" holds PNG, SVG, PDF and
+ *       the plan's CSV; "As CSV" downloads "E104 Zeitplan - Project plan.csv";
  *   (6) "Move row down" on the head of row 1 takes the bar along, at both;
  *   (7) "Export as CSV" downloads "E104 Zeitplan - Project plan.csv" (job 532) with the
  *       head and a line for "Design" with its start and end date.
@@ -32,7 +34,8 @@
  * Waiting polls from Node with until() (Nextcloud's CSP, ENTWICKLUNG trap
  * 9.10).
  */
-import { K, api, openBoard, until, settle, itemMap, idSet, serverMap, dragPath } from '../lib/harness.mjs'
+import { K, CANVAS, api, openBoard, until, settle, itemMap, idSet, serverMap, dragPath } from '../lib/harness.mjs'
+import { contextExport, contextExports } from '../lib/moderation.mjs'
 
 /** The camera both open with: world (0, 0) 600 px right of and 120 px below the canvas corner, 100 %. */
 const CAM = Object.freeze({ x: -600, y: -120, scale: 1 })
@@ -41,6 +44,8 @@ const AT = Object.freeze({ x: 300, y: 260 })
 /** AK7: bob sees the new timeline at the latest this long after alice's click. */
 const SEEN_MS = 3000
 const UNIT = 80
+/** (Job 532, Z1 grid) The head column of a plan (src/model/timeline.js TL_HEAD_W): its units start there. */
+const HEAD = 176
 const MENU = '[data-knorke-menu=context]'
 
 /** Shares a board (route 8 as alice). */
@@ -71,7 +76,7 @@ async function rowPoint(page, id, i, u) {
 	const it = (await itemMap(page)).get(id)
 	const r = await rows(page, id)
 	if (!it || !r?.[i]) return null
-	return K.w2s(page, it.x + 48 + (u + 0.5) * UNIT, it.y + r[i].y + 12)
+	return K.w2s(page, it.x + HEAD + (u + 0.5) * UNIT, it.y + r[i].y + 12)
 }
 
 /** Client point in the head of row i of F. */
@@ -166,14 +171,16 @@ export const E104 = {
 			await dragPath(pa, c3, { x: c3.x + 1.4 * UNIT, y: c3.y }, { steps: 14 })
 			const onLine = async (p) => {
 				const it = (await itemMap(p)).get(BAR)
-				return it && it.x === x0 + UNIT && (it.x - 48) % UNIT === 0
+				return it && it.x === x0 + UNIT && (it.x - HEAD) % UNIT === 0
 			}
 			t.check(await until(() => onLine(pa), { timeout: 3000 }), '[S] (3) der Balken liegt auf der nächsten Einheitengrenze (1 Einheit)', (await itemMap(pa)).get(BAR)?.x)
 			t.check(await until(() => onLine(pb), { timeout: 5000 }), '[C] (3) auch bei bob', (await itemMap(pb)).get(BAR)?.x)
 			await settle([pa, pb])
 
 			t.step('(4) „Day“ in der Kontextleiste der Timeline')
-			const axis = await K.w2s(pa, (await itemMap(pa)).get(F).x + 48 + 5.5 * UNIT, (await itemMap(pa)).get(F).y + 20)
+			const unit4 = (await sceneTl(pa, F))?.unit
+			const bar4 = (await itemMap(pa)).get(BAR)
+			const axis = await K.w2s(pa, (await itemMap(pa)).get(F).x + HEAD + 5.5 * UNIT, (await itemMap(pa)).get(F).y + 20)
 			await pa.mouse.click(axis.x, axis.y)
 			t.must(await until(async () => JSON.stringify(await K.selection(pa)) === JSON.stringify([F]), { timeout: 3000 }), '[S] (4) ein Klick auf die Achse wählt F')
 			await pa.locator('[data-knorke-section=timeline]').first().click({ timeout: 3000 })
@@ -181,6 +188,26 @@ export const E104 = {
 			await pa.locator('[data-knorke-action=tl-unit][data-knorke-value=day]').first().click({ timeout: 3000 })
 			t.check(await until(async () => (await sceneTl(pb, F))?.unit === 'day', { timeout: 5000 }), '[C] (4) bob sieht die Einheit day')
 			await pa.keyboard.press('Escape')
+			await settle([pa, pb])
+
+			// the bar kept its dates, so it now lies far right of the view: one undo gives the old axis and picture back
+			t.check((await itemMap(pa)).get(BAR).w > bar4.w, '[S] (4) der Balken streckt sich auf die neue Achse', (await itemMap(pa)).get(BAR).w)
+			await pa.locator(CANVAS).first().focus()
+			await pa.keyboard.press('Control+z')
+			t.must(await until(async () => {
+				const it = (await itemMap(pb)).get(BAR)
+				return (await sceneTl(pb, F))?.unit === unit4 && it?.x === bar4.x && it?.w === bar4.w
+			}, { timeout: 5000 }), '[C] (4) ein Strg+Z bringt Achse und Balken zurück, auch bei bob')
+			await settle([pa, pb])
+
+			t.step('(4b) (Job 639) Rechtsklick in Zeile 1: „Export ▸“ › „As CSV“')
+			t.must(await menuAt(pa, await rowPoint(pa, F, 0, 8)), '[S] (4b) das Menü in Zeile 1')
+			const root4b = await pa.locator(`${MENU} button[data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
+			t.check(root4b.includes('export') && !root4b.includes('tl-csv') && !root4b.some((x) => x.startsWith('export-')), '[S] (4b) „Export ▸“ statt der Exporte', root4b)
+			const exps4b = await contextExports(pa)
+			t.check(JSON.stringify(exps4b) === JSON.stringify(['export-png', 'export-svg', 'export-pdf', 'tl-csv']), '[S] (4b) PNG, SVG, PDF, CSV des Plans, kein BPMN', exps4b)
+			const [csv4b] = await Promise.all([pa.waitForEvent('download', { timeout: 5000 }), pa.locator(`${MENU} button[data-knorke-menu-item="tl-csv"]`).first().click({ timeout: 3000 })])
+			t.check(csv4b.suggestedFilename() === 'E104 Zeitplan - Project plan.csv', '[C] (4b) „As CSV“ lädt die CSV des Plans', csv4b.suggestedFilename())
 			await settle([pa, pb])
 
 			t.step('(5) Meilenstein in Zeile 2, Verbinder, kein Mitrücken')
@@ -220,22 +247,23 @@ export const E104 = {
 
 			t.step('(6) „Move row down“ nimmt den Balken mit')
 			const barY = (await itemMap(pa)).get(BAR).y
+			const rowH = (await rows(pa, F))[0].h
 			await pa.keyboard.press('Escape')
 			const h6 = await headPoint(pa, F, 0)
 			await pa.mouse.click(h6.x, h6.y)
 			t.must(await until(async () => JSON.stringify(await K.selection(pa)) === JSON.stringify([F]), { timeout: 3000 }), '[S] (6) F gewählt')
 			t.must(await menuAt(pa, h6), '[S] (6) das Menü am Kopf von Zeile 1')
 			const names = await pa.locator(`${MENU} button[data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-			t.check(names.includes('tl-bar') && names.includes('tl-csv') && !names.some((x) => x.startsWith('column-') || x.includes('group')), '[S] (6) Zeilen-, Balken- und CSV-Einträge, keine Spalten oder Gruppen', names)
+			t.check(names.includes('tl-bar') && names.includes('export') && !names.some((x) => x.startsWith('column-') || x.includes('group')), '[S] (6) Zeilen-, Balken- und CSV-Einträge, keine Spalten oder Gruppen', names)
 			await menuItem(pa, 'lane-down')
-			t.check(await until(async () => (await itemMap(pb)).get(BAR)?.y === barY + 100, { timeout: 5000 }), '[C] (6) der Balken rückt mit seiner Zeile um 100, auch bei bob', (await itemMap(pb)).get(BAR)?.y)
+			t.check(await until(async () => (await itemMap(pb)).get(BAR)?.y === barY + rowH, { timeout: 5000 }), '[C] (6) der Balken rückt mit seiner Zeile um eine Zeilenhöhe, auch bei bob', (await itemMap(pb)).get(BAR)?.y)
 			await settle([pa, pb])
 			const srv = await serverMap('alice', board)
-			t.check(srv.get(BAR)?.y === barY + 100 && srv.get(F)?.data?.tl?.unit === 'day', '[B] (6) beim Server auch', { y: srv.get(BAR)?.y, tl: srv.get(F)?.data?.tl })
+			t.check(srv.get(BAR)?.y === barY + rowH && srv.get(F)?.data?.tl?.unit === unit4, '[B] (6) beim Server auch', { y: srv.get(BAR)?.y, tl: srv.get(F)?.data?.tl })
 
 			t.step('(7) „Export as CSV“')
 			t.must(await menuAt(pa, await rowPoint(pa, F, 2, 9)), '[S] (7) das Menü in Zeile 3')
-			const [download] = await Promise.all([pa.waitForEvent('download', { timeout: 5000 }), menuItem(pa, 'tl-csv')])
+			const [download] = await Promise.all([pa.waitForEvent('download', { timeout: 5000 }), contextExport(pa, 'tl-csv')])
 			t.check(download.suggestedFilename() === 'E104 Zeitplan - Project plan.csv', '[C] (7) Dateiname „<Board> - Project plan.csv“ (job 532)', download.suggestedFilename())
 			const chunks = []
 			for await (const c of await download.createReadStream()) chunks.push(c)
@@ -243,8 +271,8 @@ export const E104 = {
 			const lines = text.split('\r\n')
 			const sep = lines[0].includes(';') ? ';' : ','
 			const design = lines.find((l) => l.split(sep)[1] === 'Design')?.split(sep) ?? []
-			t.check(lines[0].split(sep).length === 4, '[C] (7) der Kopf hat vier Spalten (Zeile, Text, Start, Ende)', lines[0])
-			t.check(design.length === 4 && /^\d{4}-\d{2}-\d{2}$/.test(design[2]) && /^\d{4}-\d{2}-\d{2}$/.test(design[3]) && design[2] < design[3], '[C] (7) eine Zeile für „Design“ mit Start und Ende', text)
+			t.check(lines[0].split(sep).length === 5, '[C] (7) der Kopf hat fünf Spalten (Zeile, Text, Start, Ende, Fortschritt)', lines[0])
+			t.check(design.length === 5 && /^\d{4}-\d{2}-\d{2}$/.test(design[2]) && /^\d{4}-\d{2}-\d{2}$/.test(design[3]) && design[2] < design[3], '[C] (7) eine Zeile für „Design“ mit Start und Ende', text)
 		} finally {
 			await world.drop(b)
 			await world.drop(a)

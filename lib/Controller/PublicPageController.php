@@ -36,6 +36,9 @@ use OCP\IUserSession;
  * The page behind an edit or voting link, /p/{token} (route 4, SPEC-M0
  * §4.9.1, SPEC-M1 §4.11.3).
  *
+ *  - no link token by its form (cut short, a full stop at the end) → the
+ *    page with linkState 'invalid' and linkToken null, signed in or not; no
+ *    link is looked up, so no throttle either
  *  - signed in → redirect to page#join (the app joins and opens the board)
  *  - guest, in the order of Pulse codeMissBlocked (only a miss asks the
  *    throttle):
@@ -78,6 +81,9 @@ use OCP\IUserSession;
  * theming's privacyUrl.
  */
 final class PublicPageController extends Controller {
+    /** The form of a link token ($tok of appinfo/routes.php). */
+    private const TOKEN_RE = '/^[A-Za-z0-9]{24}\z/';
+
     public function __construct(
         IRequest $request,
         private IUserSession $userSession,
@@ -100,6 +106,9 @@ final class PublicPageController extends Controller {
     #[PublicPage]
     #[NoCSRFRequired]
     public function show(#[\SensitiveParameter] string $token): Response {
+        if (preg_match(self::TOKEN_RE, $token) !== 1) {
+            return $this->page(['linkToken' => null, 'linkState' => 'invalid', 'boardId' => null]);
+        }
         if ($this->userSession->isLoggedIn()) {
             return new RedirectResponse($this->urls->linkToRoute('knorke.page.join', ['token' => $token]));
         }

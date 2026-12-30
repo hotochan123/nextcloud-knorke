@@ -60,7 +60,7 @@ test('E72: the steps (a)–(g)', () => {
 	}
 	assert.match(src, /menuAction\(pb, 'save-template', \{ menus: BOARD_MENUS \}\)/, '(a) through the board menu')
 	assert.match(src, /\$\{SUGGEST\} \[data-knorke-template-note\]`\)\.first\(\)\.fill\(NOTE_A\)/, '(a) with a note')
-	assert.match(src, /entries\[entries\.indexOf\('export-csv'\) \+ 1\] === 'save-template'/, '(a) the context menu entry after export-csv')
+	assert.match(src, /entries\[entries\.indexOf\('export'\) \+ 1\] === 'save-template'/, '(a) the context menu entry right below "Export ▸" (job 639)')
 	assert.match(src, /nameB\.press\('Enter'\)/, '(a) Enter sends')
 	assert.match(src, /'Waiting for approval'/, '(b) waiting')
 	assert.match(src, /\[data-knorke-template-withdraw="\$\{eB\.id\}"\]/, '(b) the withdraw button')

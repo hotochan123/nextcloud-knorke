@@ -19,10 +19,13 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { register, unregister } from '@nextcloud/l10n'
 import { BoardSession } from '../../../src/board/BoardSession.js'
 import { FakeClock } from '../sync/fakeClock.mjs'
 import { FakeScene, ID, RoutedModel, memoryStorage } from './fakes.mjs'
 
+const DE = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
 const T0 = 1760100000000
 const ALICE = { pid: 'pidalice00000001', name: 'Alice Adler', role: 'owner', guest: false, mod: true, source: 'own' }
 const F = ID('F1')
@@ -357,4 +360,16 @@ test('job 593 AK7: a Friday typed as the end in the plan\'s table fills the week
 	assert.deepEqual([e.start, e.end, e.units], ['2030-01-14', '2030-02-08', 4])
 	assert.equal(timelineCsv(h.s.model, F).split('\r\n')[1].split(',')[3], '2030-02-08')
 	assert.equal(setField(B1, 'end', '2030-02-08'), false, 'typed again: nothing')
+})
+
+test('job 774 F89: the CSV files of a plan and a chronology carry a German name in the German interface', async () => {
+	register('knorke', DE)
+	try {
+		const h = await open([plan(), bar(), chrono()])
+		assert.equal(h.s.exportTimelineCsv(F), true)
+		assert.equal(h.s.exportChronoCsv(CH), true)
+		assert.deepEqual(h.files.map((f) => f[0]), ['Q1 - Projektplan.csv', 'Q1 - Zeitstrahl.csv'])
+	} finally {
+		unregister('knorke')
+	}
 })

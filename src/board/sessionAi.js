@@ -11,7 +11,7 @@
  * - load(): route 59 once the board is open (accounts only, mode user):
  *   whether AI is ready (admin switch, provider), the notice, the limit and
  *   this account's tasks on the board. Running ones come back as the chip
- *   "AI is working…" after a reload.
+ *   "AI is working …" after a reload.
  * - offer(all): what the context bar shows for a selection (selection v2
  *   ai: {summarise, cluster}): only in mode edit, with AI ready and the
  *   board switch on (meta.ai not "off"), while no task of this tab runs.
@@ -288,19 +288,34 @@ export class SessionAi {
 		return yes === true ? true : null
 	}
 
-	/** "Cancel" of the chip: every running task of this board. */
+	/**
+	 * "Cancel" of the chip: every running task of this board. (Job 774, F91)
+	 * One the server could not cancel goes on: it stays on the chip, its result
+	 * is still waited for, and a toast says so.
+	 */
 	async cancel() {
-		const tasks = [...this.running.keys()]
+		const tasks = [...this.running]
 		this.running.clear()
 		this.stop()
 		this.emit()
 		this.h.emitSelection()
-		for (const task of tasks) {
+		let failed = false
+		for (const [task, kind] of tasks) {
 			try {
 				await this.api().forgetAi(this.h.boardId(), task)
 			} catch (e) {
+				if (e instanceof HttpError && e.status === 404) continue // gone already
 				console.warn('[knorke] cancelling the AI task failed', e)
+				if (this.h.destroyed()) return
+				this.running.set(task, kind)
+				failed = true
 			}
+		}
+		if (failed) {
+			this.h.toast(t('knorke', 'The AI task could not be cancelled.'))
+			this.emit()
+			this.h.emitSelection()
+			this.schedule()
 		}
 	}
 

@@ -53,6 +53,7 @@
 				:privacy="privacy"
 				:guest-privacy-info="guestPrivacyInfo"
 				@open-failed="onOpenFailed"
+				@retry="viewKey++"
 				@opened="onOpened"
 				@password-required="onPasswordRequired"
 				@leave="onLeave" />
@@ -69,6 +70,8 @@
  *   silent join with the current link and the old token, so the guest keeps
  *   the same identity (pid) across reloads and link renewals
  * - otherwise the name dialog, then the board
+ * A join that fails at the network: "Try again" (BoardView emits retry) joins
+ * with the same name and password in a new board view, without a reload.
  * A join answering 404 forgets the stored guest and shows the name dialog;
  * 403 link_revoked shows the revoked state; (U12) 403 links_disabled the
  * final "link sharing is disabled" state ([data-knorke-banner=links_disabled]).

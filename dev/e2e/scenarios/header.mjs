@@ -18,7 +18,7 @@
  *     its × closes it, following goes on, then the device notice stands;
  *     after Esc "Show everything" keeps the notes below the notice and off
  *     the islands
- * (7) alice at 800 px: the islands do not overlap, the participants as "+n"
+ * (7) alice at 800 px: the islands do not overlap, the participants as their number
  * (8) a guest on a phone (390 × 844, finger; job 621: "Outline" and "Search"
  *     are entries of "More", not buttons of the bar): one island over the width,
  *     title and subline "Guest · Open by link" are one target of 44 px that
@@ -34,7 +34,7 @@
  * Waiting polls from Node with until() (Nextcloud's CSP, ENTWICKLUNG trap
  * 9.10).
  */
-import { APP, CANVAS, K, action, api, field, openBoard, put, seedOps, ulid, until, waitReady } from '../lib/harness.mjs'
+import { APP, CANVAS, K, action, api, field, openBoard, put, seedOps, ulid, until, waitReady, PHONE } from '../lib/harness.mjs'
 
 const TITLE = 'E93 Kopfzeile'
 const VIEW = { width: 1280, height: 800 }
@@ -159,7 +159,7 @@ export const E93 = {
 			await p.locator(`${MENUS} [data-knorke-submenu-back]`).first().click()
 			t.check(await until(async () => (await menuHooks(p))[0] === 'submenu:export', { timeout: 3000 }), '[C] (3) Zurück führt zur obersten Ebene', await menuHooks(p))
 			await p.locator(`${MENUS} [data-knorke-submenu=insert]`).first().click()
-			t.check(await until(async () => (await menuHooks(p)).join() === 'back,insert-template,insert-board-file,insert-bpmn-file,insert-process-text,import-csv', { timeout: 3000 }), '[C] (3) „Insert“ zeigt seine fünf Einträge (Job 361: Process text…)', await menuHooks(p))
+			t.check(await until(async () => (await menuHooks(p)).join() === 'back,insert-template,insert-board-file,insert-bpmn-file,insert-process-text,import-csv', { timeout: 3000 }), '[C] (3) „Insert“ zeigt seine fünf Einträge (Job 361: Process text …)', await menuHooks(p))
 			await p.keyboard.press('Escape')
 			t.must(await until(async () => (await menuHooks(p)).length === 0, { timeout: 3000 }), '[D] Vorbedingung: „More“ ist zu')
 			await trigger.click()
@@ -194,7 +194,9 @@ export const E93 = {
 			await p.locator('[data-knorke-action=comments-close]').first().click()
 
 			t.step('(6) bob mit Finger folgt alice: ein Hinweis, × schließt ihn, dann der Geräte-Hinweis; „Alles zeigen“ frei davon')
-			const b = await world.actor('bob-header', { user: 'bob', touch: true, viewport: VIEW })
+			// (job 653) a tablet edits: bob is a phone in Chrome's "Desktop site" mode (a phone's screen behind the wide
+			// viewport), which still only views, so the device notice queues behind "Following …"
+			const b = await world.actor('bob-header', { user: 'bob', touch: true, viewport: VIEW, screen: PHONE })
 			others.push(b)
 			await openBoard(b, B)
 			const pb = b.page
@@ -229,15 +231,19 @@ export const E93 = {
 			await world.drop(a)
 		}
 
-		t.step('(7) 800 px breit: die Inseln überlappen nicht, Avatare als „+n“')
+		t.step('(7) 800 px breit: die Inseln überlappen nicht, Avatare als Zahl')
 		const m = await world.actor('alice-header-800', { user: 'alice', viewport: { width: 800, height: 800 } })
+		// a second person: alone there is no number (job 774)
+		const b8 = await world.actor('bob-header-800', { user: 'bob', viewport: VIEW })
 		try {
+			await openBoard(b8, B)
 			await openBoard(m, B)
+			t.must(await until(() => m.page.locator(`${RIGHT} [data-knorke-action=participants]`).first().isVisible().catch(() => false), { timeout: 15000 }), '[D] Vorbedingung: alice sieht bob')
 			t.must(await until(async () => !!(await look(m.page, LEFT)) && !!(await look(m.page, RIGHT)), { timeout: 10000 }), '[D] Vorbedingung: beide Inseln stehen da (800 px)')
 			const l = await look(m.page, LEFT)
 			const r = await look(m.page, RIGHT)
 			t.check(apart(l, r), '[C] (7) bei 800 px überlappen die Inseln nicht', { l, r })
-			t.check((await m.page.locator(`${RIGHT} [data-knorke-participant]:visible`).count()) === 0 && (await m.page.locator(`${RIGHT} [data-knorke-action=participants]`).count()) === 1, '[C] (7) die Anwesenden nur als „+n“')
+			t.check((await m.page.locator(`${RIGHT} [data-knorke-participant]:visible`).count()) === 0 && (await m.page.locator(`${RIGHT} [data-knorke-action=participants]`).count()) === 1, '[C] (7) die Anwesenden nur als Zahl')
 			t.check((await m.page.locator('[data-knorke-action=link-badge] .knorke-topbar__linkbadge-text').count()) === 0, '[C] (7) der Chip „Open by link“ nur als Icon')
 			// round 2: the list "+n" lies over the privacy card (the top stack of the notices)
 			if (!(await m.page.locator('[data-knorke=privacy-info]').first().isVisible().catch(() => false))) await m.page.locator('[data-knorke-action=link-badge]').first().click()
@@ -250,6 +256,7 @@ export const E93 = {
 			const at = { x: Math.max(pop.x, card.x) + 8, y: Math.max(pop.y, card.y) + 8 }
 			t.check(await m.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.knorke-presence__popover'), [at.x, at.y]), '[C] (7) die Liste „Present (n)“ liegt über der Datenschutz-Karte', { at, pop, card })
 		} finally {
+			await world.drop(b8)
 			await world.drop(m)
 		}
 

@@ -74,3 +74,29 @@ export function boardCheckable(model) {
 	}
 	return false
 }
+
+/** (Job 639) The kinds of the BPMN shapes "As BPMN" saves (board/bpmnFile.js ELEMENTS). */
+const BPMN_KINDS = new Set(Object.values(BPMN_GROUPS).flat())
+
+/**
+ * (Job 639) The menu's "Export ▸" offers "As BPMN": a selected item or one
+ * below it (its children, theirs, …) is a BPMN shape, as "As BPMN" would find
+ * one (board/bpmnFile.js bpmnXml of scene/exportImage.js exportIds). A
+ * selection with more than SCAN_MAX items to look at counts as holding one
+ * (better offered than missing; the export says when there is none).
+ *
+ * @param {object} model SceneModel (get, has, childrenOf)
+ * @param {object[]} items the selected items
+ * @return {boolean}
+ */
+export function bpmnIn(model, items) {
+	if (!Array.isArray(items)) return false
+	const queue = [...items]
+	for (let n = 0; n < queue.length; n++) {
+		if (n >= SCAN_MAX) return true
+		const it = queue[n]
+		if (it?.t === 'shape' && BPMN_KINDS.has(it.data?.kind)) return true
+		if (model && typeof it?.id === 'string') for (const k of model.childrenOf(it.id) ?? []) if (model.has(k)) queue.push(model.get(k))
+	}
+	return false
+}

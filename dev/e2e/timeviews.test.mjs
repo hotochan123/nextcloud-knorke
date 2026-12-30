@@ -38,7 +38,8 @@ test('E116: a desktop and a phone 390 × 844 with a finger, no hold, one owner p
 	assert.match(src, /Input\.dispatchTouchEvent/)
 	assert.ok(!/button: 'right'/.test(src), 'no right click')
 	assert.ok(!/sleep\(\s*(?:[5-9]\d\d|\d{4,})/.test(src), 'no press held 500 ms or longer')
-	const labels = [...src.matchAll(/'\[([A-Z]+)\] \(\d\)/g)].map((m) => m[1])
+	// (job 638) steps like (4b) and (10) too
+	const labels = [...src.matchAll(/'\[([A-Z]+)\] \(\d+[a-z]?\)/g)].map((m) => m[1])
 	assert.equal(labels.length, (src.match(/\bt\.(?:check|must)\(/g) || []).length, 'one label per check')
 	for (const o of labels) assert.match(o, /^[SCBD]$/, o)
 })

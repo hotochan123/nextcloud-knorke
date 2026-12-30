@@ -71,7 +71,7 @@ import { menuAction, countCullSet } from '../lib/moderation.mjs'
 
 /** §6.11 texts the cases compare (English source strings, locale en-US). */
 export const TEXT3 = {
-	endVoting: 'End voting now? Votes can\'t be changed afterwards.',
+	endVoting: 'Votes can\'t be changed afterwards.',
 	voteClosed: 'Voting has ended.',
 	voteLimit: 'You have no votes left.',
 	anonymous: 'Your votes are anonymous.',
@@ -520,7 +520,7 @@ export const E31 = {
 		const confirm = a.page.locator('[data-knorke-action=confirm]').first()
 		t.check(await confirm.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false), '[C] „End voting“ fragt nach (Bestätigungsdialog)')
 		const ctext = await textOf(a.page.locator('.knorke-dialog, [role=dialog]').filter({ has: confirm }).first())
-		t.check(ctext.includes(TEXT3.endVoting), '[C] Text „End voting now? Votes can\'t be changed afterwards.“', ctext.slice(0, 200))
+		t.check(ctext.includes(TEXT3.endVoting), '[C] Text „Votes can\'t be changed afterwards.“', ctext.slice(0, 200))
 		await confirm.click()
 		const panels = await Promise.all([a, b, g].map((x) => until(() => x.page.locator('[data-knorke-vote-panel] [data-knorke-vote-results], [data-knorke-vote-results]').first().isVisible().catch(() => false), { timeout: 6000 })))
 		t.check(panels.every(Boolean), `[C] nach dem Ende öffnet sich bei allen das VotePanel mit der Rangliste (${panels.map(Boolean).join(', ')})`)
@@ -692,14 +692,14 @@ async function timerAction(page, name) {
 	return { status: r.status(), body }
 }
 
-/** All pages within ±1 s of the first (alice), measured at the same moment. */
-async function sameLeft(pages, timeout = 4000) {
+/** All pages in `state` and within ±1 s of the first (alice), measured at the same moment. */
+async function sameLeft(pages, state, timeout = 4000) {
 	let last = null
 	const ok = await until(async () => {
 		const ls = await Promise.all(pages.map(leftOf))
 		last = ls
 		if (ls.some((x) => !x || !Number.isFinite(x.left))) return false
-		return ls.every((x) => x.state === ls[0].state && Math.abs(x.left - ls[0].left) <= 1000)
+		return ls.every((x) => x.state === state && Math.abs(x.left - ls[0].left) <= 1000)
 	}, { timeout, every: 200 })
 	return { ok: !!ok, last }
 }
@@ -726,7 +726,7 @@ export const E32 = {
 		t.must(await dlg.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false), '[C] [data-knorke-dialog=timer] über das Moderationsmenü (timer-open)')
 		await field(a.page, 'timer-minutes', '1')
 		await dlg.locator('[data-knorke-action=timer-start]').first().click()
-		let r = await sameLeft(pages)
+		let r = await sameLeft(pages, 'running')
 		t.check(r.ok && r.last[0].state === 'running' && r.last[0].left > 50000 && r.last[0].left <= 60000, '[C] laufend: Restzeit bei bob und Gina ±1 s zu alices (meta().timer + clockOffset)', r.last)
 		for (const [who, p] of [['alice', a.page], ['bob', b.page], ['Gina', g.page]]) {
 			const [h, l] = [await timerHook(p), await leftOf(p)]
@@ -736,23 +736,23 @@ export const E32 = {
 		t.step('Pause, +1, Weiter')
 		let put = await timerAction(a.page, 'timer-pause')
 		t.check(put && put.status === 200 && put.body?.action === 'pause', '[C] timer-pause sendet PUT …/timer {action: pause} → 200', put)
-		r = await sameLeft(pages)
+		r = await sameLeft(pages, 'paused')
 		t.check(r.ok && r.last[0].state === 'paused', '[C] pausiert: alle gleich (±1 s)', r.last)
 		const paused = r.last?.[0]?.left ?? 0
 		put = await timerAction(a.page, 'timer-add1')
 		t.check(put && put.status === 200 && put.body?.action === 'add' && put.body?.ms === 60000, '[C] timer-add1 sendet {action: add, ms: 60000} → 200', put)
-		r = await sameLeft(pages)
+		r = await sameLeft(pages, 'paused')
 		t.check(r.ok && r.last[0].state === 'paused' && Math.abs(r.last[0].left - (paused + 60000)) <= 1000, '[C] +1: Restzeit + 60 s bei allen', r.last)
 		put = await timerAction(a.page, 'timer-resume')
 		t.check(put && put.status === 200 && put.body?.action === 'resume', '[C] timer-resume sendet {action: resume} → 200', put)
-		r = await sameLeft(pages)
+		r = await sameLeft(pages, 'running')
 		t.check(r.ok && r.last[0].state === 'running', '[C] weiter: laufend, alle gleich (±1 s)', r.last)
 		for (const p of pages) t.check((await timerHook(p))?.state === 'running', '[C] [data-knorke-timer-state=running]')
 
 		t.step('bob lädt neu')
 		await b.page.reload({ waitUntil: 'domcontentloaded' })
 		await waitReady(b.page, 30000)
-		r = await sameLeft(pages)
+		r = await sameLeft(pages, 'running')
 		t.check(r.ok && r.last[1].state === 'running', '[C] nach dem Neuladen: bobs Restzeit ±1 s zu alices', r.last)
 
 		t.step('Ende: stop, dann Route 24 {start, ms 3000}')
@@ -857,22 +857,34 @@ export const E33 = {
 			}
 		})()
 		try {
-			await sleep(2500)
-			let target = null
 			let tid = null
-			for (const id of N) {
-				const r = await hitRect(g.page, id)
-				if (r && r.ok && Math.min(r.w, r.h) >= 44) { target = r; tid = id; break }
+			let cam0 = null
+			let cam1 = null
+			let t0 = 0
+			// on a busy host a press can last longer than a tap may: such a one is cancelled (no tap) and done again
+			for (let i = 0; i < 12; i++) {
+				await sleep(2500)
+				let target = null
+				for (const id of N) {
+					const r = await hitRect(g.page, id)
+					if (r && r.ok && Math.min(r.w, r.h) >= 44) { target = r; tid = id; break }
+				}
+				t.must(target, '[C] Gina: eine Notiz ganz im Bild, ≥ 44 px (Notizgröße, R16 CLI-06)')
+				cam0 = await K.camera(g.page)
+				t0 = Date.now()
+				await touch(g, 'touchStart', [{ x: target.cx, y: target.cy }])
+				// forceTick, its answer and the camera in one call: every further one costs time of the tap
+				const got = await g.page.evaluate(async () => {
+					const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+					const answered = await Promise.race([Promise.resolve(window.__knorke.debug.forceTick()).then(() => true, () => false), wait(250).then(() => false)])
+					await wait(answered ? 40 : 0)
+					return { answered, camera: window.__knorke.camera() }
+				})
+				cam1 = got.camera
+				await sleep(Math.max(0, 120 - (Date.now() - t0)))
+				if ((got.answered && Date.now() - t0 <= 320) || i === 11) break
+				await touch(g, 'touchCancel', [])
 			}
-			t.must(target, '[C] Gina: eine Notiz ganz im Bild, ≥ 44 px (Notizgröße, R16 CLI-06)')
-			const cam0 = await K.camera(g.page)
-			const t0 = Date.now()
-			await touch(g, 'touchStart', [{ x: target.cx, y: target.cy }])
-			const resp = g.page.waitForResponse((r) => /\/sync$/.test(r.url()), { timeout: 300 }).catch(() => null)
-			await K.forceTick(g.page).catch(() => {})
-			await resp
-			const cam1 = await K.camera(g.page)
-			await sleep(Math.max(0, 120 - (Date.now() - t0)))
 			await touch(g, 'touchEnd', [])
 			const held = Date.now() - t0
 			const tRel = Date.now()

@@ -354,13 +354,17 @@ KD_LOCK_DIR="${KD_LOCK_DIR:-$(beside_root .knorke-dev)}"
 
 # knorke_networks: every network with a label key knorke* (knorke=dev-<ns>,
 # knorke-spike*), one name per line. Exit ≠ 0 when docker cannot list them.
+# Networks with a subnet of their own (up.sh KD_SUBNETS, label kd-own-subnet)
+# take nothing from Docker's address pools and do not count.
 knorke_networks() {
     local out
     out="$(docker network ls --format '{{.Name}}|{{.Labels}}')" || return 1
     printf '%s\n' "$out" | awk '
         { i = index($0, "|"); if (i == 0) next
           name = substr($0, 1, i - 1); n = split(substr($0, i + 1), kv, ",")
-          for (j = 1; j <= n; j++) { split(kv[j], p, "="); if (p[1] ~ /^knorke/) { print name; break } } }'
+          own = 0; hit = 0
+          for (j = 1; j <= n; j++) { split(kv[j], p, "="); if (p[1] ~ /^knorke/) hit = 1; if (p[1] == "kd-own-subnet") own = 1 }
+          if (hit && !own) print name }'
 }
 
 # --- CPU sets of the load run (SPEC-M1 §8.1 R2, §8.7; stage 4) -----------------

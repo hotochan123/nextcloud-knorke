@@ -8,6 +8,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { SEARCH_MAX, findIn, foldQuery, searchBoard, snippet, stepHit } from '../../../src/board/search.js'
 import { ID, connector, frame, shape, sticky, textItem } from './fakes.mjs'
@@ -52,9 +53,9 @@ test('AK1: every source is found without case, as a substring', () => {
 	assert.equal(hits[1].match, 'COFFEE')
 })
 
-test('AK1: mind maps and pads are not searched', () => {
+test('AK1: AI items are not searched (job 647: pads and mind maps are, see searchKinds.test.mjs)', () => {
 	const items = [
-		{ id: ID(1), t: 'pad', x: 0, y: 0, w: 300, h: 300, r: 0, z: 'i0', parent: null, data: { title: 'coffee' }, style: {} },
+		{ id: ID(1), t: 'ai', x: 0, y: 0, w: 300, h: 300, r: 0, z: 'i0', parent: null, data: { title: 'coffee', md: 'coffee' }, style: {} },
 	]
 	const m = { ids: () => items.map((x) => x.id), get: (id) => items.find((x) => x.id === id), abs: () => ({ x: 0, y: 0, w: 1, h: 1 }), has: () => true }
 	assert.deepEqual(searchBoard(m, [], 'coffee').hits, [])
@@ -155,9 +156,6 @@ test('Risk: 5000 items are searched in well under 250 ms', () => {
 	const items = []
 	for (let i = 0; i < 5000; i++) items.push(sticky(ID(1000 + i), { x: i % 70 * 210, y: Math.floor(i / 70) * 210, data: { text: 'Idea number ' + i + ' about the workshop and its goals' } }))
 	const m = model(items)
-	const t0 = performance.now()
-	const r = searchBoard(m, [], 'goals')
-	const ms = performance.now() - t0
+	const r = assertFast(250, () => searchBoard(m, [], 'goals'), { label: 'search 5000 items' }).result
 	assert.equal(r.hits.length, SEARCH_MAX)
-	assert.ok(ms < 250, `took ${ms} ms`)
 })

@@ -184,6 +184,8 @@ export const E74 = {
 			const hs = (await K.handles(pa)) || []
 			t.check(JSON.stringify(hs.map((h) => h.name).sort()) === JSON.stringify(['bl', 'br', 'tl', 'tr']), '[S] (a) vier Eckgriffe, kein Drehgriff, kein „+“', hs.map((h) => h.name))
 			await pa.locator(CANVAS).first().focus()
+			// (job 648) tool letters only with nothing selected
+			await pa.keyboard.press('Escape')
 			await pa.keyboard.press('n')
 			const nAt = await at(pa, N1_AT)
 			const before2 = await idSet(pa)

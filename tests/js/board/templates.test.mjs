@@ -73,7 +73,7 @@ const SPEC = Object.freeze({
 
 /** The German texts of the spec's table, English → German. */
 const DE = Object.freeze({
-	'Insert template…': 'Vorlage einfügen …',
+	'Insert template …': 'Vorlage einfügen …',
 	'Insert template': 'Vorlage einfügen',
 	'Start with a template': 'Mit einer Vorlage beginnen',
 	Retrospective: 'Retrospektive',

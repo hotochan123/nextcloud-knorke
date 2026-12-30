@@ -531,8 +531,8 @@ test('job 173 (round 2): the context menu entries are finger-sized (--knorke-tou
 	assert.match(css, /--knorke-touch: 44px;/)
 })
 
-test('job 227 (round 1): the font size chips (Auto, S, M, L) are finger-sized (--knorke-touch) on phones and coarse pointers, 30 px elsewhere', () => {
-	assert.match(css, /@media \(max-width: 600px\), \(pointer: coarse\) \{\s*button\.knorke-chip\[data-knorke-style='style\.fontSize'\] \{\s*min-width: var\(--knorke-touch\) !important;\s*height: var\(--knorke-touch\) !important;\s*\}\s*\}/)
+test('job 227 (round 1), job 653: the font size chips (Auto, S, M, L) and the session bar\'s Edit/Vote switch are finger-sized (--knorke-touch) on phones and coarse pointers, 30 px elsewhere', () => {
+	assert.match(css, /@media \(max-width: 600px\), \(pointer: coarse\) \{\s*button\.knorke-chip\[data-knorke-style='style\.fontSize'\],\s*button\.knorke-chip\[data-knorke-action='vote-mode'\] \{\s*min-width: var\(--knorke-touch\) !important;\s*height: var\(--knorke-touch\) !important;\s*\}\s*\}/)
 	const chip = bodiesFor('button.knorke-chip').join(';')
 	assert.match(chip, /height: 30px !important/, 'with a mouse the chip stays 30 px high')
 })

@@ -27,7 +27,7 @@
 				class="knorke-reactpicker__more"
 				data-knorke-react="more"
 				@click="more">
-				{{ t('knorke', 'More…') }}
+				{{ t('knorke', 'More …') }}
 			</button>
 		</div>
 		<p v-if="failed"
@@ -53,13 +53,13 @@
  * reaction" or at the menu's point (prop rect, board px; components/
  * reactions.js popoverPlace, measured after mounting and on a window
  * resize). The quick row: 👍 ❤️ 😂 🎉 🤔 👀 ([data-knorke-react=<e>], the own
- * one with aria-pressed="true") and "More…" ([data-knorke-react=more]).
+ * one with aria-pressed="true") and "More …" ([data-knorke-react=more]).
  * The focus starts on the own emoji (else the first); the arrows wander,
  * Home and End jump (reactions.js quickKey), Enter and Space choose; Esc
  * and a pointerdown beside it close it (the view gives the canvas the
  * focus). A choice emits pick(e) (the session closes it and reacts).
  *
- * "More…" loads the emoji chunk (NcEmojiPicker with emoji-mart-vue-fast and
+ * "More …" loads the emoji chunk (NcEmojiPicker with emoji-mart-vue-fast and
  * its data, js/emoji-*.chunk.mjs) by a dynamic import the first time and
  * opens NcEmojiPicker at the same place, inside this popover (its container),
  * so a press in it is no press beside the picker; its choice emits pick(e)
@@ -82,7 +82,7 @@ const props = defineProps({
 const emit = defineEmits(['pick', 'close'])
 
 const root = ref(null)
-/** the buttons of the quick row (six emoji and "More…") */
+/** the buttons of the quick row (six emoji and "More …") */
 const buttons = []
 /** NcEmojiPicker once its chunk is loaded */
 const full = shallowRef(null)
@@ -145,7 +145,7 @@ function onKey(e) {
 	buttons[next]?.focus?.()
 }
 
-/** "More…": the emoji chunk on first use, then NcEmojiPicker at the same place. */
+/** "More …": the emoji chunk on first use, then NcEmojiPicker at the same place. */
 async function more() {
 	failed.value = false
 	if (full.value === null) {

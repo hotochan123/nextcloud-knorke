@@ -49,7 +49,7 @@ import { cellText, csvField, orderedCols, orderedRows } from '../model/table.js'
 import { plainText } from '../model/richText.js'
 import { t } from '../util/l10n.js'
 import { readingOrder } from './actions.js'
-import { cfgOf } from './votes.js'
+import { cfgOf, inVoteArea } from './votes.js'
 
 /** The item types that can get a row, in the order of the Type column's texts. */
 export const CSV_TYPES = Object.freeze(['sticky', 'text', 'shape', 'table', 'ai'])
@@ -160,17 +160,18 @@ export function csvHeader() {
  * @param {object} it item with a row
  * @param {string} id its id
  * @param {object|null} votes closedVotes
+ * @param {object} model the board
  * @return {string} the Votes column: its total, "0" when it could get votes
  *   and the ranking is complete (job 186), else empty
  */
-function votesOf(it, id, votes) {
+function votesOf(it, id, votes, model) {
 	if (!votes) {
 		return ''
 	}
 	if (votes.totals.has(id)) {
 		return String(votes.totals.get(id))
 	}
-	const could = votes.types.includes(it.t) && (votes.scope === null || (it.parent ?? null) === votes.scope)
+	const could = votes.types.includes(it.t) && inVoteArea(it, votes.scope, model)
 	return votes.complete && could ? '0' : ''
 }
 
@@ -192,7 +193,7 @@ export function csvRow(model, id, votes, byId = new Map()) {
 	const text = it.t === 'sticky' || it.t === 'shape' || it.t === 'text' ? plainText(raw) : raw
 	const reactions = it.t === 'sticky' ? summarize(it, null).map((g) => fromHex(g.e) + ' ' + g.n).join(', ') : ''
 	const tags = noteTagIds(it, byId).map((tid) => byId.get(tid).name).join(', ')
-	return [typeLabel(it.t), text, colorOf(it), f !== null ? String(fieldValue(model.get(f), 'data.title') ?? '') : '', reactions, votesOf(it, id, votes), tags]
+	return [typeLabel(it.t), text, colorOf(it), f !== null ? String(fieldValue(model.get(f), 'data.title') ?? '') : '', reactions, votesOf(it, id, votes, model), tags]
 }
 
 /**

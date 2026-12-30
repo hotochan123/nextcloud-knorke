@@ -37,7 +37,7 @@ class FakeNode {
 		this.on = {}
 		this.text = ''
 		this.value = ''
-		// job 230: v-show (the hex row behind "Custom color…") sets style.display
+		// job 230: v-show (the hex row behind "Custom color …") sets style.display
 		this.style = {}
 	}
 

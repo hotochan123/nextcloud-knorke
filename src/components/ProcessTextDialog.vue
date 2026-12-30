@@ -64,7 +64,7 @@
 				</div>
 				<p v-if="working" class="knorke-aidialog__working" role="status" data-knorke-ai="change-working">
 					<span class="knorke-aidialog__spinner" aria-hidden="true" />
-					{{ t('knorke', 'AI is working…') }}
+					{{ t('knorke', 'AI is working …') }}
 				</p>
 				<p v-else-if="ai && ai.error" class="knorke-dialog__error" role="alert" data-knorke-ai="change-error">
 					{{ ai.error }}
@@ -94,10 +94,13 @@
 				</NcButton>
 				<NcButton v-if="view.account"
 					variant="secondary"
-					:disabled="text.trim() === ''"
+					:disabled="text.trim() === '' || view.saving === true"
 					data-knorke-action="process-text-save"
 					@click="$emit('save', text)">
-					{{ t('knorke', 'Save in Files') }}
+					<template v-if="view.saving" #icon>
+						<NcLoadingIcon :size="20" />
+					</template>
+					{{ view.saving ? t('knorke', 'Saving …') : t('knorke', 'Save in Files') }}
 				</NcButton>
 				<NcButton v-if="view.edit && text !== view.start"
 					variant="secondary"
@@ -106,6 +109,7 @@
 					{{ t('knorke', 'Original text') }}
 				</NcButton>
 			</div>
+			<div ref="resultEl" class="knorke-ptext__result">
 			<p v-if="shown && view.error" class="knorke-dialog__error" role="alert" data-knorke-process-error>
 				{{ view.error }}
 			</p>
@@ -124,6 +128,7 @@
 					</template>
 				</p>
 			</template>
+			</div>
 		</div>
 		<template #actions>
 			<NcButton variant="secondary"
@@ -141,7 +146,7 @@
 			<NcButton v-if="canApply"
 				variant="primary"
 				data-knorke-action="process-text-apply"
-				@click="$emit('apply', text)">
+				@click="apply">
 				{{ fresh ? t('knorke', 'Insert') : t('knorke', 'Apply') }}
 			</NcButton>
 		</template>
@@ -156,7 +161,7 @@
  * the board" (note), "Save in Files" (save, accounts) and, once the text
  * differs from it, "Preview" (preview: the error with its line
  * [data-knorke-process-error], or the change as in "Change with AI" with its
- * warnings) and "Apply" (apply). Opened from "⋯ → Insert → Process text…"
+ * warnings) and "Apply" (apply). Opened from "⋯ → Insert → Process text …"
  * the field is empty and "Insert" lays out a new diagram (the preview of
  * "Generate with AI"). A preview belongs to the text it was made of: typing
  * hides it again. Texts as text, never markup. (Job 366) Without view.edit
@@ -174,10 +179,13 @@
  * line against the original text (new +, removed − struck through,
  * processText.js textDiff), the line of a preview's error red. "Original
  * text" [data-knorke-action=process-text-reset] puts it back (ai-reset).
+ * (Job 774) A text left unfinished is there again next time (processDraft.js);
+ * the preview scrolls into view; "Save in Files" waits for its answer (view.saving).
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import { CHARS_MAX, sampleText, textDiff } from '../board/processText.js'
 import { PROMPT_MAX } from '../board/sessionAi.js'
 import { t } from '../util/l10n.js'
@@ -185,6 +193,7 @@ import { showError, showInfo } from '../util/toast.js'
 import ChangePreview from './ChangePreview.vue'
 import { copyText } from './copyText.js'
 import FlowPreview from './FlowPreview.vue'
+import { draftOf, keepDraft } from './processDraft.js'
 
 const CHARS = CHARS_MAX
 /** The most characters of a note (registry sticky data.text). */
@@ -200,7 +209,8 @@ const props = defineProps({
 
 const emit = defineEmits(['preview', 'apply', 'note', 'save', 'close', 'ai-run', 'ai-reset'])
 
-const text = ref(props.view.start ?? '')
+// (job 774) what was left unfinished the last time
+const text = ref(draftOf(props.view.ids) ?? props.view.start ?? '')
 const textEl = ref(null)
 /** the text the last preview was made of */
 const made = ref(null)
@@ -264,6 +274,25 @@ function resetText() {
 
 
 onMounted(() => nextTick(() => textEl.value?.focus?.()))
+
+/** (job 774) the text "Insert" / "Apply" took: closing then keeps no draft */
+const applied = ref(null)
+
+function apply() {
+	applied.value = text.value
+	emit('apply', text.value)
+}
+
+onBeforeUnmount(() => {
+	const open = text.value.trim() !== '' && text.value !== (props.view.start ?? '') && text.value !== applied.value
+	keepDraft(props.view.ids, open ? text.value : null)
+})
+
+/** (job 774) the preview or its error, brought into the visible part of the window */
+const resultEl = ref(null)
+watch(() => shown.value && (props.view.preview ?? props.view.error), (now) => {
+	if (now) nextTick(() => resultEl.value?.scrollIntoView?.({ block: 'nearest' }))
+})
 
 function preview() {
 	made.value = text.value

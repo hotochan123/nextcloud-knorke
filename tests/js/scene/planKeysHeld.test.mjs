@@ -141,25 +141,23 @@ describe('job 585 AK6: outside a plan B and M stay the tool keys', () => {
 		assert.equal(tool(), 'mindmap')
 	})
 
-	test('a note alone, also one that lies in a plan: the tools', () => {
+	test('(job 648) a note alone, also one that lies in a plan: B and M write into it, never a tool', () => {
 		setup([plan(), note(), { ...note({ parent: F, x: 300, y: 100 }), id: B2 }])
-		select([N])
-		h.key('b')
-		assert.equal(tool(), 'table')
-		h.scene.setTool('select')
 		select([B2])
 		h.key('m')
-		assert.equal(tool(), 'mindmap', 'a note in a plan is no bar')
+		assert.equal(tool(), 'select', 'a note in a plan is no bar')
+		const ta = h.container.descendants().find((el) => el.tagName === 'TEXTAREA' && el.hasAttribute('data-knorke-editor'))
+		assert.equal(ta?.value, 'nm', 'the letter is in its editor, after its text')
 	})
 
-	test('a free bar shape outside any plan: the tools', () => {
+	test('(job 661) a free bar shape outside any plan: two selected take no typing, B is the table tool', () => {
 		setup([bar(B1, 0, 0, { parent: null }), bar(B2, 300, 0, { parent: null })])
 		select([B1, B2])
 		h.key('b')
 		assert.equal(tool(), 'table')
 	})
 
-	test('two bars selected with another tool active: B and M change the tool as before', () => {
+	test('(job 661) two bars selected with another tool active: B and M change the tool as before job 648', () => {
 		setup([plan(), bar(B1, 176 + 80, 64 + 16), bar(B2, 176 + 320, 144 + 16)])
 		select([B1, B2])
 		h.scene.setTool('sticky')
@@ -172,14 +170,14 @@ describe('job 585 AK6: outside a plan B and M stay the tool keys', () => {
 })
 
 describe('job 585 Risiken', () => {
-	test('Shift+B and Shift+M on two bars are not used up; other tool keys still switch', () => {
+	test('Shift+B and Shift+M on two bars are not used up; (job 661) other tool keys switch with a selection that takes no typing', () => {
 		setup([plan(), bar(B1, 176 + 80, 64 + 16), bar(B2, 176 + 320, 144 + 16)])
 		select([B1, B2])
 		assert.equal(h.key('B', { shiftKey: true }).defaultPrevented, false)
 		assert.equal(h.key('M', { shiftKey: true }).defaultPrevented, false)
 		assert.equal(tool(), 'select')
 		h.key('n')
-		assert.equal(tool(), 'sticky', 'N stays the note tool')
+		assert.equal(tool(), 'sticky', 'N the note tool')
 	})
 
 	test('a running milestone mode and then two bars selected: M neither restarts it nor switches the tool; Esc ends it', () => {

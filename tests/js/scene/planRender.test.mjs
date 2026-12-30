@@ -20,6 +20,8 @@ import 'konva/lib/shapes/Line'
 import { SceneManager } from '../../../src/scene/SceneManager.js'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { CONFLICT_COLOR } from '../../../src/scene/nodes/connector.js'
+import { planViews } from '../../../src/model/planView.js'
+import { boldLineWidth } from '../../../src/model/text.js'
 import { dispatch, installDom } from './fakeDom.mjs'
 
 const F = '01JPR00000000000000000000F'
@@ -190,4 +192,31 @@ test('AK12: a plan of the old grid loads and draws as before: no ISO week, its b
 	assert.ok(!t.some((s) => /^W\d+$/.test(s)), 'the old axis')
 	assert.ok(t.includes('Concept'))
 	assert.equal(model.abs(A).x, 48 + 160, 'the bar stays where it was')
+})
+
+test('(job 637) a month\'s name keeps clear of the flag of a milestone across all rows, also after the milestone moved', () => {
+	const M = '01JPR00000000000000000000M'
+	// "Referenz Projektplan": a long flag on Friday, March 5, 2027, near the start of March
+	const flagMs = (x) => ({ id: M, t: 'shape', x, y: 64 + 29, w: 22, h: 22, r: 0, z: 'm1', parent: F, data: { kind: 'tlMilestone', text: 'Inbetriebnahme im ganzen Unternehmen', allRows: 'on' }, style: {} })
+	const at = (units) => 176 + units * 80 - 11
+	mount([plan(), flagMs(at(8.6))], '2026-12-07T12:00:00Z')
+	const months = () => scene.renderer.stage.find('Text').filter((t) => t.isVisible() && /^(January|February|March)/.test(t.text()))
+	const clear = () => {
+		const flags = planViews(model, F).flags
+		assert.equal(flags.length, 1)
+		const [f0, f1] = flags[0]
+		for (const t of months()) {
+			// the name as drawn: from its left edge, as wide as its text (Konva cuts it with "…" to its width)
+			const x0 = t.x()
+			const x1 = x0 + Math.min(t.width(), boldLineWidth(t.text(), 14))
+			assert.ok(x1 <= f0 || x0 >= f1, `${t.text()} clear of the flag: ${JSON.stringify([x0, x1, f0, f1])}`)
+		}
+	}
+	clear()
+	assert.ok(months().some((t) => t.text() === 'January 2027'), 'the other months stay')
+	// moved to the middle of January: the flag there, March whole again
+	scene.update(model.apply({ upserts: [flagMs(at(1.5))] }))
+	frames()
+	clear()
+	assert.ok(months().some((t) => t.text() === 'March'), 'March back')
 })

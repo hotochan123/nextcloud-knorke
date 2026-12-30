@@ -24,6 +24,7 @@
 				:aria-controls="controlsOf(id)"
 				:data-knorke-tool="id"
 				:data-knorke-tool-picked="id === 'more' && picked ? picked : null"
+				:data-knorke-tool-flash="flashed(id) ? '' : null"
 				@click="(e) => onClick(id, e)"
 				@pointerdown="(e) => onDown(id, e)"
 				@contextmenu="(e) => onContext(id, e)">
@@ -172,6 +173,8 @@ const props = defineProps({
 	ai: { type: Boolean, default: false },
 	/** (job 268) an AI task of this tab runs: the button is disabled */
 	aiBusy: { type: Boolean, default: false },
+	/** (job 648) a tool switched by its letter: {tool, n} (n counts the switches); its button lights up briefly */
+	flash: { type: Object, default: null },
 })
 
 const emit = defineEmits(['tool', 'options', 'shapes', 'refocus', 'ai', 'insert'])
@@ -188,6 +191,30 @@ const pop = ref(null)
 /** Where the popover stands (board px, inline style). */
 const popStyle = ref(null)
 const popId = 'knorke-toolpop-' + Math.random().toString(36).slice(2, 8)
+
+/** (job 648) How long (ms) the button of a tool switched by its letter lights up. */
+const FLASH_MS = 1000
+/** (job 648) The tool whose button lights up now, else null. */
+const flashTool = ref(null)
+let flashTimer = null
+
+/**
+ * (Job 648) The button of the tool switched by its letter lights up (for a
+ * tool of "More tools": "More").
+ *
+ * @param {string} id tool id or 'more'
+ * @return {boolean} it lights up now
+ */
+function flashed(id) {
+	const f = flashTool.value
+	return f !== null && (id === f || (id === 'more' && isMoreTool(f)))
+}
+
+watch(() => props.flash, (f) => {
+	clearTimeout(flashTimer)
+	flashTool.value = f?.tool ?? null
+	flashTimer = setTimeout(() => { flashTool.value = null }, FLASH_MS)
+})
 
 /** The tool of "More tools" that is active, else null. */
 const picked = computed(() => (isMoreTool(props.active) ? props.active : null))
@@ -556,6 +583,7 @@ watch(() => props.active, (now) => {
 })
 
 onBeforeUnmount(() => {
+	clearTimeout(flashTimer)
 	endPress()
 	listen(false)
 })

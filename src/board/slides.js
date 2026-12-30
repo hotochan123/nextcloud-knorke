@@ -16,6 +16,18 @@
  * reading order, the meta, the calls and the camera.
  */
 
+/** The first wait before a failed move is sent again (ms); it doubles up to SLIDE_RETRY_MAX_MS. */
+export const SLIDE_RETRY_MS = 1000
+export const SLIDE_RETRY_MAX_MS = 10000
+
+/**
+ * @param {string|null|undefined} code error code of a call (HttpError)
+ * @return {boolean} the network, a server error or a throttle: worth another try
+ */
+export function isPassing(code) {
+	return typeof code === 'string' && /^(network|slow_down|internal|http_(408|429|5\d\d))$/.test(code)
+}
+
 /** A horizontal move at least this long (screen px) is a swipe. */
 export const SWIPE_MIN_PX = 60
 
@@ -134,11 +146,12 @@ export class SlideShow {
 	 * @param {(ids: string[]) => string[]} o.reading reading order
 	 * @param {() => object} o.meta board meta
 	 * @param {() => boolean} o.presenting this tab presents (meta.summon = this tab)
-	 * @param {{start: (frame: string) => Promise<{ok: boolean}>, move: (frame: string) => Promise<{ok: boolean}>, save: (order: string[]) => Promise<{ok: boolean}>, end: () => Promise<{ok: boolean}>}} o.api calls
+	 * @param {{start: (frame: string) => Promise<{ok: boolean}>, move: (frame: string, again: boolean) => Promise<{ok: boolean, code?: (string|null)}>, save: (order: string[]) => Promise<{ok: boolean}>, end: () => Promise<{ok: boolean}>}} o.api calls
 	 * @param {(frame: string) => void} o.show camera to the frame
 	 * @param {() => void} [o.onChange] state changed
+	 * @param {(fn: () => void, ms: number) => unknown} [o.setTimer] setTimeout (tests)
 	 */
-	constructor({ frames, reading, meta, presenting, api, show, onChange = () => {} }) {
+	constructor({ frames, reading, meta, presenting, api, show, onChange = () => {}, setTimer = (fn, ms) => setTimeout(fn, ms) }) {
 		this.frames = frames
 		this.reading = reading
 		this.meta = meta
@@ -146,6 +159,7 @@ export class SlideShow {
 		this.api = api
 		this.show = show
 		this.onChange = onChange
+		this.setTimer = setTimer
 		/** the shown frame (this tab's choice, ahead of the server) */
 		this.cur = null
 		/** the frame last confirmed by the server */
@@ -153,6 +167,8 @@ export class SlideShow {
 		/** the frame still to send */
 		this.want = null
 		this.inflight = false
+		/** failed moves in a row (0: the next failure is reported) */
+		this.failed = 0
 		/** an order being saved (shown until the call ends) */
 		this.localOrder = null
 		/** the order last shown (where to go when the shown frame is deleted) */
@@ -187,6 +203,7 @@ export class SlideShow {
 		}
 		const first = at !== null && ids.includes(at) ? at : ids[0]
 		this.starting = true
+		this.failed = 0
 		this.cur = first
 		this.want = null
 		this.lastIds = ids
@@ -250,6 +267,11 @@ export class SlideShow {
 		this.flush()
 	}
 
+	/**
+	 * Sends the wanted frame, one call at a time. A move that failed for the
+	 * network or the server goes out again after a growing wait until it
+	 * arrives or another frame is shown.
+	 */
 	async flush() {
 		if (this.inflight) {
 			return
@@ -263,13 +285,22 @@ export class SlideShow {
 			this.inflight = true
 			let r
 			try {
-				r = await this.api.move(f)
+				r = await this.api.move(f, this.failed > 0)
 			} catch (e) {
-				r = { ok: false }
+				r = { ok: false, code: 'network' }
 			}
 			this.inflight = false
 			if (r?.ok) {
 				this.sent = f
+				this.failed = 0
+			} else if (isPassing(r?.code) && this.want === null) {
+				const wait = Math.min(SLIDE_RETRY_MAX_MS, SLIDE_RETRY_MS * 2 ** Math.min(this.failed, 8))
+				this.failed++
+				this.setTimer(() => {
+					if (this.active && this.want === null && this.cur === f) {
+						this.queue(f)
+					}
+				}, wait)
 			}
 		}
 	}

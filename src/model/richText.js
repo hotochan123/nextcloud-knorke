@@ -541,6 +541,26 @@ export function linkAtLayout(layout, x, y) {
 const MARKS = Object.freeze({ bold: '**', italic: '*', strike: '~~' })
 
 /**
+ * The mark pair right inside (dir 1) or right outside (dir −1) the span a … b.
+ *
+ * @param {string} v text
+ * @param {number} a start
+ * @param {number} b end
+ * @param {1|-1} dir inside or outside
+ * @return {'bold'|'italic'|'strike'|null}
+ */
+function pairAt(v, a, b, dir) {
+	const has = (m) => (dir > 0
+		? b - a >= 2 * m.length && v.startsWith(m, a) && v.startsWith(m, b - m.length)
+		: a >= m.length && v.startsWith(m, a - m.length) && v.startsWith(m, b))
+	if (has('~~')) return 'strike'
+	if (has('**')) return 'bold'
+	// one * alone, never the half of **
+	const lone = dir > 0 ? v[a + 1] !== '*' && v[b - 2] !== '*' : v[a - 2] !== '*' && v[b + 1] !== '*'
+	return has('*') && lone ? 'italic' : null
+}
+
+/**
  * The editor's B, I and S: puts a mark pair around the selection, takes it
  * away when the selection already stands in one (inside or right outside),
  * inserts an empty pair with the caret in it without a selection.
@@ -561,16 +581,22 @@ export function toggleMarks(value, start, end, kind) {
 	while (b > a && /\s/.test(v[b - 1])) b--
 	const sel = v.slice(a, b)
 	const n = m.length
-	const wrapped = (s) => s.length >= 2 * n && s.startsWith(m) && s.endsWith(m) && (kind !== 'italic' || !(s.startsWith('**') && !s.startsWith('***')))
-	if (sel !== '' && wrapped(sel)) {
-		const inner = sel.slice(n, sel.length - n)
-		return { value: v.slice(0, a) + inner + v.slice(b), start: a, end: a + inner.length }
+	// (job 774) the pairs inside the selection's ends, then those around it, each as {kind, l, r}: where it starts
+	// left and right. Any of them may be the one, so marks set in any order go away again one by one.
+	const pairs = []
+	for (let l = a, r = b, k; (k = pairAt(v, l, r, 1)) !== null;) {
+		l += MARKS[k].length
+		r -= MARKS[k].length
+		pairs.push({ kind: k, l: l - MARKS[k].length, r, out: 0 })
 	}
-	const before = v.slice(a - n, a)
-	const after = v.slice(b, b + n)
-	const outside = before === m && after === m && (kind !== 'italic' || (v[a - n - 1] !== '*' && v[b + n] !== '*') || (v.slice(a - 3, a) === '***' && v.slice(b, b + 3) === '***'))
-	if (outside) {
-		return { value: v.slice(0, a - n) + sel + v.slice(b + n), start: a - n, end: b - n }
+	for (let l = a, r = b, k; (k = pairAt(v, l, r, -1)) !== null;) {
+		l -= MARKS[k].length
+		pairs.push({ kind: k, l, r, out: 1 })
+		r += MARKS[k].length
+	}
+	const p = pairs.find((x) => x.kind === kind)
+	if (p) {
+		return { value: v.slice(0, p.l) + v.slice(p.l + n, p.r) + v.slice(p.r + n), start: a - p.out * n, end: b - (p.out ? n : 2 * n) }
 	}
 	return { value: v.slice(0, a) + m + sel + m + v.slice(b), start: a + n, end: b + n }
 }

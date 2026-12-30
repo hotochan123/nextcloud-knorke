@@ -86,6 +86,7 @@ import {
 const TL_LABEL_SIZE = 13
 const TL_LABEL_PAD = 6
 import { SHAPE_BASE, makeGroup, place, positive, str } from './common.js'
+import { isCutText, uncutText } from '../exportUncut.js'
 import { isChrono } from '../../model/chronoFrame.js'
 import { CARD_STEP } from '../../model/chronoZoom.js'
 import { applyChronoZoom, buildChrono } from './chronoLine.js'
@@ -127,9 +128,9 @@ export function radiusOf(w, h) {
  * @param {object} c 2D context (Konva.Context)
  * @param {number} tabW the tab's width (> 0)
  * @param {number} r the frame's corner radius
+ * @param {number} [t] (job 635) the tab's height (an export with uncut texts: higher for a title of several lines)
  */
-export function traceTabTop(c, tabW, r) {
-	const t = FRAME_TITLE_BAND
+export function traceTabTop(c, tabW, r, t = FRAME_TITLE_BAND) {
 	const rt = Math.max(0, Math.min(r, tabW / 2, t / 2))
 	c.lineTo(0, -t + rt)
 	c.arc(rt, -t + rt, rt, Math.PI, Math.PI * 1.5)
@@ -149,12 +150,13 @@ export function traceTabTop(c, tabW, r) {
  * @param {number} h height
  * @param {number} tabW the tab's width, 0 without a tab
  * @param {number} [r] the corner radius (job 262: the selection outline passes its own), default radiusOf
+ * @param {number} [t] (job 635) the tab's height
  */
-export function traceFrame(c, w, h, tabW, r = radiusOf(w, h)) {
+export function traceFrame(c, w, h, tabW, r = radiusOf(w, h), t = FRAME_TITLE_BAND) {
 	c.beginPath()
 	if (tabW > 0) {
 		c.moveTo(0, h - r)
-		traceTabTop(c, tabW, r)
+		traceTabTop(c, tabW, r, t)
 	} else {
 		c.moveTo(0, r)
 		c.arc(r, r, r, Math.PI, Math.PI * 1.5)
@@ -224,6 +226,22 @@ function applyTab(entry) {
 }
 
 /**
+ * (Job 635) An export with uncut texts: a title cut at the tab's width wraps at words onto as many lines as it needs,
+ * its tab growing upwards by the lines it gained (st.band); the frame and what lies in it stay.
+ *
+ * @param {object} ctx builder context (uncut, Text)
+ * @param {object} entry node entry
+ */
+function uncutTitle(ctx, entry) {
+	const title = entry.parts.text
+	if (ctx.uncut !== true || !title.visible() || !isCutText(title)) return
+	const a = uncutText(ctx, { ...title.getAttrs(), height: FRAME_TITLE_SIZE * title.lineHeight() })
+	const band = FRAME_TITLE_BAND + a.height - FRAME_TITLE_SIZE * title.lineHeight()
+	entry.tab.band = band
+	title.setAttrs({ wrap: 'word', ellipsis: false, y: -band, height: band })
+}
+
+/**
  * (Job 598) Whether a frame draws its title, and so its tab, at a level: always, but a timeline's
  * or chronology's only while the title is at least TITLE_MIN_SCREEN_PX on the screen (job 523).
  *
@@ -284,18 +302,20 @@ const FLAG_TEXT_SIZE = 12
  * @param {{w: number, h: number, tabW: number, tabFill: string}} st the frame's state
  */
 export function drawFrame(c, shape, st) {
-	traceFrame(c, st.w, st.h, st.tabW)
+	// (job 635) band: the tab's height in an export with uncut texts
+	const t = st.band ?? FRAME_TITLE_BAND
+	traceFrame(c, st.w, st.h, st.tabW, radiusOf(st.w, st.h), t)
 	c.fillShape(shape)
 	if (st.tabW > 0) {
 		c.beginPath()
 		c.moveTo(0, 0)
-		traceTabTop(c, st.tabW, radiusOf(st.w, st.h))
+		traceTabTop(c, st.tabW, radiusOf(st.w, st.h), t)
 		c.closePath()
 		// (job 262) the tab of a frame the own user selected, tinted with the selection colour
 		c.setAttr('fillStyle', st.tint ? mixColor(st.tint, st.tabFill, FRAME_SELECTED_TAB_MIX) : st.tabFill)
 		c.fill()
 	}
-	traceFrame(c, st.w, st.h, st.tabW)
+	traceFrame(c, st.w, st.h, st.tabW, radiusOf(st.w, st.h), t)
 	c.strokeShape(shape)
 }
 
@@ -542,6 +562,8 @@ export const frame = {
 			verticalAlign: 'middle',
 			wrap: 'none',
 			ellipsis: true,
+			// (job 635) in scope of an export with uncut texts
+			uncut: true,
 		})
 		title.transformsEnabled('position')
 		root.add(body)
@@ -574,9 +596,12 @@ export const frame = {
 			}
 		}
 		const entry = { root, parts, lod, transforms: null, textHidden, lanes, chrono, tab: st, timed: chrono || isTimeline(item) }
+		// (job 637) a plan: where the flags of its milestones across all rows stood when its month names were laid
+		if (isTimeline(item)) entry.flags = String(ctx.plans?.(item.id)?.flags ?? '')
 		// (job 545) a chronology's labels of the years above the stems of its events
 		if (chrono && parts.chronoOut.labels) entry.labels = parts.chronoOut.labels
 		applyTab(entry)
+		uncutTitle(ctx, entry)
 		applySmall(entry)
 		applyChronoZoom(entry)
 		place(entry, abs)
@@ -599,8 +624,8 @@ export const frame = {
 		if ((entry.lanes || hasLanes(item) || entry.chrono || isChrono(item)) && (fields.has('geom') || fields.has('data') || fields.has('text') || fields.has('style'))) {
 			return true
 		}
-		// (job 528) a chronology whose children changed (its view: brackets, points, counts)
-		if ((entry.chrono || isChrono(item)) && fields.has('view')) {
+		// (job 528) a chronology whose children changed (its view: brackets, points, counts); (job 637) a plan whose flags moved
+		if (fields.has('view') && (entry.chrono || isChrono(item) || (entry.flags !== undefined && String(ctx.plans?.(item.id)?.flags ?? '') !== entry.flags))) {
 			return true
 		}
 		const { body, text } = entry.parts

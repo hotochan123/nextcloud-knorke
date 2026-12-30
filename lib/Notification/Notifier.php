@@ -83,7 +83,7 @@ use Psr\Log\LoggerInterface;
  *  page with ?comment=<thread>. Dropped (AlreadyProcessedException) when
  *  the comment, its thread or the board is gone or the account has no role
  *  on the board any more (CommentService::roleOf: owner, share, valid link
- *  membership). CommentService comes from the container, only for these.
+ *  membership); not shown but kept while the board's owner is disabled. CommentService comes from the container, only for these.
  */
 class Notifier implements INotifier {
     /** Characters of a comment's text in its notification (then "…"). */
@@ -292,9 +292,16 @@ class Notifier implements INotifier {
             $this->warn($e, (int)$id, 'comment');
             throw new UnknownNotificationException();
         }
-        if ($ctx === null || $role === null
+        if ($ctx === null
             || (!$mention && $ctx['thread'] !== $notification->getObjectId())
             || ($mention && !in_array($user->getUID(), $ctx['mentions'], true))) {
+            throw new AlreadyProcessedException();
+        }
+        if ($role === null) {
+            // A disabled owner hides the board (job 245): kept, as for a share.
+            if (($this->linkPolicy ??= $this->container->get(LinkPolicy::class))->ownerHidden($ctx['owner'])) {
+                throw new UnknownNotificationException();
+            }
             throw new AlreadyProcessedException();
         }
         $l = $this->l10n->get(Application::APP_ID, $languageCode);

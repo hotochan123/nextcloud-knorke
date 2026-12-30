@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Knorke\Service;
 
+use OCA\Knorke\Db\ItemStore;
+
 /**
  * Emoji reactions of sticky notes (factory job 172), pure and static; the
  * client mirror is src/model/reactions.js, tests/fixtures/reactions-golden.json
@@ -29,6 +31,11 @@ namespace OCA\Knorke\Service;
  * SyncService applies it under the lock (`gone`, `bad` for another type than
  * sticky, `limit`, else like a patch; locks and text leases do not stop it).
  *
+ * A deleted account (SyncService::forgetReactions): its entry stays, so the
+ * count does too, under a key no account can ever have (goneKey: eight zeros
+ * and a random rest; a real pid is a keyed hash) and with DELETED_NAME; the
+ * client shows such a key as "Deleted user" in its language.
+ *
  * A put without revive drops data.react; a put with revive keeps, for a
  * sticky note, the valid entries (key p + 16 hex, a valid e, n a string,
  * cut like a written name) and drops the rest; for every other type all
@@ -41,6 +48,8 @@ final class Reactions {
     public const PREFIX = 'data.react.';
     /** Key of one person's reaction: p + their pid. */
     public const KEY_RE = '/^p[0-9a-f]{16}\z/';
+    /** Key of a deleted account's reaction (goneKey). */
+    public const GONE_RE = '/^p0{8}[0-9a-f]{8}\z/';
     /** Most characters of a stored name (like locked_name). */
     public const NAME_MAX = 64;
     /** Most code points of one emoji. */
@@ -100,6 +109,31 @@ final class Reactions {
     /** The reaction key of a pid: p + pid. */
     public static function keyOf(string $pid): string {
         return 'p' . $pid;
+    }
+
+    /** A new key for the reactions of a deleted account. */
+    public static function goneKey(): string {
+        return 'p00000000' . bin2hex(random_bytes(4));
+    }
+
+    /**
+     * A stored data JSON with the reaction of $key under $gone (goneKey) and
+     * without its name; null when it has none.
+     */
+    public static function forget(string $data, string $key, string $gone): ?string {
+        // objects stay objects: an empty map must not turn into a list
+        $map = json_decode($data);
+        $react = $map instanceof \stdClass ? ($map->{self::FIELD} ?? null) : null;
+        if (!$react instanceof \stdClass || !isset($react->$key)) {
+            return null;
+        }
+        $entry = $react->$key;
+        unset($react->$key);
+        if ($entry instanceof \stdClass) {
+            $entry->n = CommentService::DELETED_NAME;
+            $react->$gone = $entry;
+        }
+        return ItemStore::obj((array)$map);
     }
 
     /**

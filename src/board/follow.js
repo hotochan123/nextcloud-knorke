@@ -329,8 +329,11 @@ export class FollowController {
 	 * meta.summon changed (or the board opened with one).
 	 *
 	 * @param {unknown} raw meta.summon (undefined: none)
+	 * @param {{initial?: boolean}} [o] initial: the board just opened with this call. It may be left
+	 *   over from a tab that is gone (job 774, F98): only a presenter who is there pulls this client
+	 *   in, at once or on the first presence card that shows them (comeBack)
 	 */
-	onSummon(raw) {
+	onSummon(raw, { initial = false } = {}) {
 		const s = summonOf(raw)
 		const prev = this.summon
 		this.summon = s
@@ -358,6 +361,9 @@ export class FollowController {
 				this.stop('summon')
 			}
 			this.emitChip()
+			return
+		}
+		if (initial && this.chip() === null) {
 			return
 		}
 		if (isNew && !samePair(this.exited, s)) {

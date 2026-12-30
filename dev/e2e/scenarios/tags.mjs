@@ -29,7 +29,7 @@
  *       board gets a tag "Budget" in the same colour with a new id, the copy
  *       carries it;
  *   (d) alice starts a vote (route 22), is in mode vote and filters by
- *       "Budget" ("⋯" → "Filter by tags…"): scene().tagFilter fades N2 and
+ *       "Budget" ("⋯" → "Filter by tags …"): scene().tagFilter fades N2 and
  *       N3, the chip [data-knorke-tag-filter] names "Budget"; at bob nothing
  *       is faded; "Clear filter" ends it; the vote ends (route 23);
  *   (f) bob deletes "Budget" (pencil, "Delete tag", no question since job
@@ -300,7 +300,7 @@ export const E75 = {
 			t.must(await until(async () => (await K.state(pa)).uiMode === 'vote', { timeout: 8000 }), '[D] (d) Vorbedingung: alice ist im Modus vote', (await K.state(pa)).uiMode)
 			await menuAction(pa, 'filter-tags', { menus: BOARD_MENUS })
 			const FILTER = '[data-knorke-tag-panel=filter]'
-			t.must(await until(() => visible(pa.locator(FILTER).first()), { timeout: 3000 }), '[C] (d) „Filter by tags…“ öffnet das Filter-Panel')
+			t.must(await until(() => visible(pa.locator(FILTER).first()), { timeout: 3000 }), '[C] (d) „Filter by tags …“ öffnet das Filter-Panel')
 			await pa.locator(`${FILTER} [data-knorke-tag-filter-row="${K1}"] [data-knorke-tag-check]`).first().click({ timeout: 3000 })
 			const want = JSON.stringify({ chosen: [K1], faded: [N2, N3].sort() })
 			t.check(await until(async () => JSON.stringify((await K.scene(pa)).tagFilter) === want, { timeout: 3000 }), '[S] (d) tagFilter: N2 und N3 sind blass', (await K.scene(pa)).tagFilter)

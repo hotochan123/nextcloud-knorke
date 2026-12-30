@@ -76,7 +76,8 @@ describe('job 265 AK1–AK3: clip, border and lines', () => {
 		assert.deepEqual([bg.attrs.cornerRadius, bg.attrs.fill], [6, TABLE_FILL])
 		assert.equal(tableRadius(480, 10), 5, 'a low table: half its height')
 		assert.ok(body.kids.includes(bg) && !body.kids.includes(border), 'the border is outside the clip')
-		assert.deepEqual(e.root.kids, [body, border], 'the border above the body')
+		// (job 661) the selected cell's outline on top, clipped like the body
+		assert.deepEqual(e.root.kids, [body, border, e.parts.uiClip], 'the border above the body')
 	})
 
 	test('the outer border: style.stroke (default #a9adb2), 1.5 screen px, round corners', () => {

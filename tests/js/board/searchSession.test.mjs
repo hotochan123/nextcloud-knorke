@@ -132,3 +132,18 @@ test('ui.onItems after a change of the model; the scene\'s onSearch goes to ui.o
 	h.scene.callbacks.onSearch()
 	assert.equal(h.ui.search, 1)
 })
+
+test('Job 647: a mind map node hit frames the mind map and brings its node into view', async () => {
+	const h = await open()
+	const hit = { kind: 'mmnode', id: A + '/na0000000', item: A, node: 'na0000000' }
+	h.scene.nodeBox = (id, key) => (id === A && key === 'na0000000' ? { x: 5000, y: 6000, w: 100, h: 40, r: 0 } : null)
+	assert.equal(h.s.showSearchHit(hit), true)
+	assert.equal(h.scene.hit, A, 'the frame on the mind map')
+	const cam = h.scene.callsOf('setCamera').at(-1)[1]
+	assert.deepEqual([cam.x, cam.y], [5000, 6000], 'the camera from the node box (the fake scene puts its corner)')
+	h.scene.nodeBox = () => null
+	assert.equal(h.s.showSearchHit(hit), true, 'a folded node: the whole mind map')
+	const box = h.s.model.abs(A)
+	assert.deepEqual(h.scene.callsOf('setCamera').at(-1)[1].x, box.x, 'the camera from the mind map box')
+	assert.deepEqual(h.s.selection, [])
+})

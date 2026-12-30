@@ -214,7 +214,7 @@ describe('job 533 AK3: a pen tap on the line of a chronology', () => {
 		assert.equal(ui().badges[0].text, 'Tap the end')
 		pen('pointermove', yx(2017), LINE + 5)
 		h.frame()
-		assert.deepEqual(ui().ghost, { x: yx(2017), y: LINE - 14, w: 240, h: 28 })
+		assert.deepEqual(ui().ghost, { x: yx(2017), y: LINE + 60, w: 240 })
 		assert.equal(ui().badges[0].text, '2017 – 2020 · 3 years')
 		penTap(yx(2017), LINE + 5)
 		assert.deepEqual(h.intents('chCreate'), [{ type: 'chCreate', id: C, kind: 'chPeriod', from: '2017', to: '2020' }])

@@ -615,7 +615,7 @@ async function gates() {
 		const closed = await lab(() => !window.__lab.editor())
 		await lab(() => window.__lab.setSamples([]))
 		await lab(() => window.__lab.idle())
-		const ok = chipBefore.chip && chipBefore.text === 'Bob Berg is editing…' && !chipBefore.button &&
+		const ok = chipBefore.chip && chipBefore.text === 'Bob Berg is editing …' && !chipBefore.button &&
 			!blocked.editor && blocked.button && taken.editor &&
 			JSON.stringify(taken.log.at(-1)) === JSON.stringify(['editing', idF, true]) &&
 			locked === 'locked' && textAfter === textBefore && closed

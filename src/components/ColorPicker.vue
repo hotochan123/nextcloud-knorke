@@ -46,7 +46,7 @@
 			data-knorke-action="custom-color"
 			@click="custom = !custom">
 			<NcIconSvgWrapper :path="icons.sortColors" :size="20" />
-			{{ t('knorke', 'Custom color…') }}
+			{{ t('knorke', 'Custom color …') }}
 		</button>
 		<div v-show="custom" :id="hexId" class="knorke-colorpicker__hex">
 			<span class="knorke-colorpicker__hash" aria-hidden="true">#</span>
@@ -102,7 +102,7 @@
  *   swatches like the grid.
  * Job 230 (redesign of the context bar): the order is the grid, "On this
  * board", the default slot (the panel's own rows, e.g. the opacity), then the
- * text button "Custom color…" ([data-knorke-action=custom-color],
+ * text button "Custom color …" ([data-knorke-action=custom-color],
  * aria-expanded, aria-controls) that shows and hides the hex row (v-show:
  * hidden, it stays in the DOM, so a typed draft survives); it starts
  * closed whenever the picker mounts (every panel or tab opened anew). The
@@ -139,9 +139,9 @@ const emit = defineEmits(['style'])
 
 /** (job 230) White and black, whose swatches carry a contrasting edge (--k-swatch-edge) */
 const EDGED = new Set(PALETTE.filter((e) => e.key === 'weiss' || e.key === 'schwarz').flatMap((e) => [e.light, e.strong]))
-/** (job 230) "Custom color…" is open: the hex row shows (closed on every new panel, which mounts the picker anew) */
+/** (job 230) "Custom color …" is open: the hex row shows (closed on every new panel, which mounts the picker anew) */
 const custom = ref(false)
-/** the id of the hex row (aria-controls of "Custom color…") */
+/** the id of the hex row (aria-controls of "Custom color …") */
 const hexId = computed(() => 'knorke-hex-' + props.path.replace(/[^a-z]/gi, '-'))
 
 /** the common colour, validated (null: none or differing) */

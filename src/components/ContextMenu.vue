@@ -10,6 +10,7 @@
 		data-knorke-menu="context"
 		:data-knorke-menu-target="menu.id === null ? '' : menu.id"
 		:data-knorke-menu-at="atAttr"
+		:data-knorke-menu-level="level"
 		@keydown="onKey"
 		@mousedown="onRootDown"
 		@contextmenu.prevent>
@@ -19,15 +20,27 @@
 				type="button"
 				:role="e.checked === null ? 'menuitem' : 'menuitemcheckbox'"
 				class="knorke-contextmenu__item"
-				:class="{ 'knorke-contextmenu__item--danger': e.name === 'delete' }"
+				:class="{ 'knorke-contextmenu__item--danger': e.name === 'delete', 'knorke-contextmenu__item--back': e.name === 'export-back' }"
 				:tabindex="i === active ? 0 : -1"
 				:aria-checked="e.checked === null ? undefined : String(e.checked)"
 				:aria-keyshortcuts="e.aria"
 				:aria-disabled="e.blocked ? 'true' : undefined"
+				:aria-haspopup="e.name === 'export' ? 'menu' : undefined"
 				:title="e.title"
 				:data-knorke-menu-item="e.name"
+				:data-knorke-submenu-back="e.name === 'export-back' ? '' : undefined"
 				@focus="active = i"
 				@click="(ev) => activate(e.name, ev)">
+				<span v-if="e.name === 'export-back'"
+					class="knorke-contextmenu__chevron"
+					aria-hidden="true">
+					<svg viewBox="0 0 24 24"
+						width="20"
+						height="20"
+						focusable="false">
+						<path :d="icons.chevronLeft" fill="currentColor" />
+					</svg>
+				</span>
 				<span v-if="checkColumn"
 					class="knorke-contextmenu__check"
 					aria-hidden="true">
@@ -43,6 +56,16 @@
 				<span v-if="e.hint"
 					class="knorke-contextmenu__key"
 					aria-hidden="true">{{ e.hint }}</span>
+				<span v-if="e.name === 'export'"
+					class="knorke-contextmenu__chevron"
+					aria-hidden="true">
+					<svg viewBox="0 0 24 24"
+						width="20"
+						height="20"
+						focusable="false">
+						<path :d="icons.chevronRight" fill="currentColor" />
+					</svg>
+				</span>
 			</button>
 		</template>
 	</div>
@@ -113,10 +136,24 @@
  *   entries follow "Send to back": the row and column inserts and deletes
  *   and "Export as CSV" (contextbar.js menuEntries). (Job 182) With a
  *   template right (prop templateRight 'suggest' or 'save') the menu on
- *   items has "Suggest as template…" (admins: "Save as template…") after
+ *   items has "Suggest as template …" (admins: "Save as template …") after
  *   "Save as CSV". (Job 189) "Comment" after it on exactly one item of the
- *   five types (selection v2 commentable) and after "Insert template…" in
+ *   five types (selection v2 commentable) and after "Insert template …" in
  *   the board menu (prop canComment); no key.
+ * - (Job 639) The exports (contextbar.js menuExports) stand under one entry
+ *   "Export" ([data-knorke-menu-item=export], aria-haspopup, a chevron on
+ *   the right; "Save as template …" right after it), as "Export ▸" of the
+ *   menu "More": activating it (click, tap, Enter, Space, →) emits nothing
+ *   and shows in the same list the back entry "Export" ([data-knorke-menu-
+ *   item=export-back][data-knorke-submenu-back], a chevron on the left), a
+ *   separator and the exports ("As image (PNG)", "As SVG", "As PDF …",
+ *   "As BPMN", "As CSV"), the focus on the first export; the back entry or ←
+ *   show the root again, the focus on "Export". The root carries
+ *   data-knorke-menu-level (root, export); each change of the level places
+ *   the menu again at the edge it is anchored with (menu.js keepMenuPlace:
+ *   its top, or its bottom when it was mirrored above the point), so the list
+ *   never jumps to the other side of the finger; a new intent starts at the root. One export alone stands
+ *   in the root itself, "Export as …" (contextbar.js exportRootLabel).
  * - Separators (job 230; the board menu's count line is gone): a
  *   div[role=separator] between two groups, no entry (no button or
  *   tabindex; menuKey never sees it). A press on it, or on the root itself
@@ -148,9 +185,9 @@
  *   taken).
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { menuBlocked, menuGroups, menuLabel, menuName, menuShortcut } from './contextbar.js'
+import { exportRootLabel, menuBlocked, menuExports, menuGroups, menuLabel, menuName, menuShortcut } from './contextbar.js'
 import { icons } from './icons.js'
-import { intersect, menuKey, menuMaxHeight, noScrollRange, placeMenu } from './menu.js'
+import { intersect, keepMenuPlace, menuKey, menuMaxHeight, noScrollRange, placeMenu } from './menu.js'
 
 const props = defineProps({
 	/** {id: string|null, at: [x, y] container px, seq, items, grid, gridSnap, cursors, wheel, unlockAll, unlockFrame, unlockBy, unlockByName, unlockByGuest?, table?} of BoardSession (ui.onContextMenu) */
@@ -174,8 +211,11 @@ const root = ref(null)
 const active = ref(0)
 const itemEls = []
 
-/** (job 230) the groups of the menu (contextbar.js menuGroups); a separator stands between two groups */
-const groups = computed(() => menuGroups(props.selection, props.menu.id ?? null, {
+/** (job 639) the level shown: 'root' or the submenu 'export' (in the same list) */
+const level = ref('root')
+
+/** the menu's state for contextbar.js (menuGroups, menuExports) */
+const env = computed(() => ({
 	grid: props.menu.grid, gridSnap: props.menu.gridSnap,
 	wheel: props.menu.wheel, unlockAll: props.menu.unlockAll, unlockFrame: props.menu.unlockFrame,
 	unlockBy: props.menu.unlockBy, unlockByName: props.menu.unlockByName,
@@ -194,15 +234,24 @@ const groups = computed(() => menuGroups(props.selection, props.menu.id ?? null,
 	templateRight: props.templateRight,
 	// job 520: the menu of a spot's "⋮" (row, col, lane, column, node): only that spot's entries
 	spot: props.menu.spot ?? null,
+	// job 636: the menu's item shows a cut text
+	wholeText: props.menu.wholeText === true,
 }))
-const items = computed(() => groups.value.flatMap((g, gi) => g.map((name, k) => {
+/** (job 230) the groups of the menu (contextbar.js menuGroups); a separator stands between two groups */
+const groups = computed(() => menuGroups(props.selection, props.menu.id ?? null, env.value))
+/** (job 639) the entries of "Export ▸" (contextbar.js menuExports) */
+const exports = computed(() => menuExports(props.selection, props.menu.id ?? null, env.value))
+/** (job 639) the groups of the level shown: the submenu is its back entry, then its exports */
+const shown = computed(() => level.value === 'export' ? [['export-back'], exports.value] : groups.value)
+const items = computed(() => shown.value.flatMap((g, gi) => g.map((name, k) => {
 	// Ctrl/⌘+Shift+L locks while something can be locked: no hint at unlock then (M2, R20)
 	const s = name === 'unlock' && (props.selection?.lockable ?? 0) > 0 ? null : menuShortcut(name, props.apple)
 	// checked: the state of a check box entry (grid, grid-snap, cursors), null for every other entry
 	const key = CHECKS[name]
 	const checked = key ? props.menu[key] === true : null
 	// (job 151) unlockByGuest: that locker is a guest, the label says "(guest)"; (job 154) wheel names its stage
-	const label = menuLabel(name, props.selection, { unlockByName: props.menu.unlockByName, unlockByGuest: props.menu.unlockByGuest === true, wheel: props.menu.wheel, templateRight: props.templateRight, mindmap: props.menu.mindmap ?? null, timeline: props.menu.timeline ?? null })
+	// job 639: an export standing alone in the root says "Export as …"
+	const label = level.value === 'root' && exports.value.length === 1 && name === exports.value[0] ? exportRootLabel(name) : menuLabel(name, props.selection, { unlockByName: props.menu.unlockByName, unlockByGuest: props.menu.unlockByGuest === true, wheel: props.menu.wheel, templateRight: props.templateRight, mindmap: props.menu.mindmap ?? null, timeline: props.menu.timeline ?? null })
 	// a blocked group/ungroup (M2, R20): stays, aria-disabled, the reason as its title
 	const blocked = menuBlocked(name, props.selection)
 	// unlock and unlock-by name the locker (M2, R20; job 062): a long name is cut with an ellipsis, the full text is the title
@@ -241,7 +290,7 @@ function focusItem(i) {
  * so a menu taller than the bounds shrinks to them and scrolls. No :style
  * binding on the root: Vue would overwrite the value.
  */
-function place() {
+function place(prev = null) {
 	const el = root.value
 	if (!el || typeof window === 'undefined') {
 		return
@@ -255,12 +304,11 @@ function place() {
 	const bounds = intersect(viewport, pr)
 	const maxH = menuMaxHeight(bounds)
 	el.style.maxHeight = maxH === null ? '' : maxH + 'px'
-	const p = placeMenu({
-		canvas,
-		at: props.menu.at,
-		size: { width: el.offsetWidth, height: el.offsetHeight },
-		bounds,
-	})
+	const size = { width: el.offsetWidth, height: el.offsetHeight }
+	// (job 639) a change of the level keeps the anchored edge (menu.js keepMenuPlace), no mirroring
+	const p = prev
+		? keepMenuPlace({ prev, size, anchorY: canvas.top + props.menu.at[1], bounds })
+		: placeMenu({ canvas, at: props.menu.at, size, bounds })
 	el.style.left = Math.round(p.x - pr.left) + 'px'
 	el.style.top = Math.round(p.y - pr.top) + 'px'
 }
@@ -276,11 +324,45 @@ function show() {
  * @param {Event} [ev] activating event
  */
 function activate(entry, ev) {
+	// job 639: "Export ▸" and its back entry change the level, they reach no one
+	if (entry === 'export') {
+		openLevel('export')
+		return
+	}
+	if (entry === 'export-back') {
+		openLevel('root')
+		return
+	}
 	emit('action', entry, ev ?? null)
+}
+
+/**
+ * (Job 639) Shows a level in the open menu, placed again (its size
+ * changes) at the edge it is anchored with (keepMenuPlace, never mirrored):
+ * the submenu with the focus on its first export, the root with the focus on "Export".
+ *
+ * @param {'root'|'export'} g the level
+ */
+async function openLevel(g) {
+	const r = root.value?.getBoundingClientRect?.()
+	const prev = r && [r.left, r.top, r.height].every((v) => Number.isFinite(v)) ? { x: r.left, y: r.top, height: r.height } : null
+	level.value = g
+	await nextTick()
+	place(prev)
+	const i = g === 'export' ? 1 : items.value.findIndex((e) => e.name === 'export')
+	focusItem(Math.max(0, i))
 }
 
 /** @param {KeyboardEvent} e keydown inside the menu */
 function onKey(e) {
+	// job 639: → opens "Export ▸", ← goes back from it
+	const cur = items.value[active.value]
+	if ((e.key === 'ArrowRight' && cur?.name === 'export') || (e.key === 'ArrowLeft' && level.value === 'export')) {
+		e.preventDefault()
+		e.stopPropagation()
+		openLevel(e.key === 'ArrowRight' ? 'export' : 'root')
+		return
+	}
 	const r = menuKey(e, active.value, items.value.length)
 	if (!r.handled) {
 		return
@@ -357,8 +439,11 @@ function returnFocus() {
 	return true
 }
 
-// a new intent moves the open menu to the new place (§6.6)
-watch(() => props.menu.seq, () => nextTick(show))
+// a new intent moves the open menu to the new place (§6.6); (job 639) it starts at the root
+watch(() => props.menu.seq, () => {
+	level.value = 'root'
+	nextTick(show)
+})
 
 onMounted(() => {
 	document.addEventListener('pointerdown', onDown, true)

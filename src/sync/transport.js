@@ -89,6 +89,8 @@ export function userTransport(boardId, {
 	getToken = getRequestToken,
 	setToken = setRequestToken,
 	counters = null,
+	fetch = (...a) => globalThis.fetch(...a),
+	loginUrl = () => ncUrl('/login'),
 } = {}) {
 	const headers = (endState) => ({
 		requesttoken: getToken() ?? '',
@@ -139,6 +141,16 @@ export function userTransport(boardId, {
 		kind: 'user',
 		get boardId() {
 			return boardId
+		},
+		/**
+		 * (Job 774) Is somebody signed in again? Nextcloud sends a signed-in browser on from its login page; no
+		 * 401, which would bring up the page's own way to the login (and count for a ban rule).
+		 *
+		 * @return {Promise<boolean>}
+		 */
+		async signedIn() {
+			const r = await fetch(loginUrl(), { redirect: 'manual', credentials: 'same-origin' })
+			return r.type === 'opaqueredirect'
 		},
 		/**
 		 * @param {{count?: boolean}} [o] count=false for debug reads (serverItems)

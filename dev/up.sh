@@ -43,6 +43,9 @@
 #         dm dy dq dl 18595–18598, load 18599, nf 18600, ipad 18611)
 #         KD_MAX_STACKS (5) · KD_LOCK_DIR (claude_projects/.knorke-dev) ·
 #         KD_LOCK_WAIT (120 s for the stack lock)
+#         KD_SUBNETS ("<front> <back>", two IPv4 subnets like "10.213.0.0/25 10.213.0.128/25"; empty = Docker
+#         picks them from its address pools): such a stack takes nothing from the pools, so the stack cap
+#         does not hold for it and does not count it (dev/checks/run.sh, the factory's parallel runs)
 #         KD_NC_IMAGE (nextcloud:34-apache; NC 35: nextcloud:35.0.1-apache)
 #         KD_DB (pgsql | mariadb | mysql | sqlite) · KD_DB_IMAGE (postgres:17-alpine,
 #         mariadb:11.8, mysql:8.4) · KD_MYSQL_UTF8MB4=0 (mariadb/mysql only:
@@ -127,6 +130,16 @@ case " $KD_NON_NC_PORTS " in
     *" $PORT "*) refuse "KD_PORT=$PORT ist reserviert (18601 Traefik des Lastlaufs, 18612 Sitzungsserver R-A bzw. App-Relais R-B, 18613 Sitzungsserver R-B) – kein Nextcloud-Port" ;;
 esac
 [[ "$KD_MAX_STACKS" =~ ^[0-9]{1,2}$ ]] && [ "$KD_MAX_STACKS" -ge 1 ] || die "KD_MAX_STACKS='$KD_MAX_STACKS' ist ungültig (1–99)"
+SUBNETS="${KD_SUBNETS:-}"
+FRONT_ARGS=()
+BACK_ARGS=()
+if [ -n "$SUBNETS" ]; then
+    read -r FRONT_NET BACK_NET <<<"$SUBNETS"
+    [[ "$SUBNETS" =~ ^[0-9.]+/[0-9]{1,2}\ [0-9.]+/[0-9]{1,2}$ ]] && valid_ipv4 "${FRONT_NET%/*}" && valid_ipv4 "${BACK_NET%/*}" \
+        || die "KD_SUBNETS='$SUBNETS' ist ungültig (zwei IPv4-Subnetze, durch ein Leerzeichen getrennt)"
+    FRONT_ARGS=(--label kd-own-subnet=1 --subnet "$FRONT_NET")
+    BACK_ARGS=(--label kd-own-subnet=1 --subnet "$BACK_NET")
+fi
 LOCK_WAIT="${KD_LOCK_WAIT:-120}"
 [[ "$LOCK_WAIT" =~ ^[0-9]{1,4}$ ]] || die "KD_LOCK_WAIT='$LOCK_WAIT' ist ungültig (Sekunden)"
 NC_IMAGE="${KD_NC_IMAGE:-nextcloud:34-apache}"
@@ -268,7 +281,7 @@ if ! flock -x -n 7; then
 fi
 KNORKE_NETS="$(knorke_networks)" || die "docker network ls schlug fehl – der Stack-Deckel ist nicht prüfbar"
 NET_COUNT="$(printf '%s\n' "$KNORKE_NETS" | grep -c . || true)"
-if [ $((NET_COUNT + 2)) -gt "$NET_LIMIT" ]; then
+if [ -z "$SUBNETS" ] && [ $((NET_COUNT + 2)) -gt "$NET_LIMIT" ]; then
     refuse "Stack-Deckel: $NET_COUNT Knorke-Netze belegt, ein Stack braucht 2, erlaubt sind $NET_LIMIT (KD_MAX_STACKS=$KD_MAX_STACKS Stacks zu je 2 Netzen neben try). Erst einen eigenen Stack abbauen (KD_NS=<ns> dev/down.sh). Belegt: $(printf '%s\n' "$KNORKE_NETS" | tr '\n' ' ')"
 fi
 
@@ -278,12 +291,14 @@ NET_ERR=""
 create_networks() {
     assert_own "$NET"
     assert_own "$BACK"
-    NET_ERR="$(docker network create --label "$LABEL" "$NET" 2>&1 >/dev/null)" || return 1
-    if ! NET_ERR="$(docker network create --internal --label "$LABEL" "$BACK" 2>&1 >/dev/null)"; then
+    NET_ERR="$(docker network create --label "$LABEL" ${FRONT_ARGS[@]+"${FRONT_ARGS[@]}"} "$NET" 2>&1 >/dev/null)" || return 1
+    if ! NET_ERR="$(docker network create --internal --label "$LABEL" ${BACK_ARGS[@]+"${BACK_ARGS[@]}"} "$BACK" 2>&1 >/dev/null)"; then
         docker network rm "$NET" >/dev/null 2>&1 || warn "$NET ließ sich nicht wieder entfernen – KD_NS=$NS dev/down.sh"
         return 1
     fi
 }
+# not in the middle of a docker command: bash waits for it, then ends
+trap 'exit 143' INT TERM
 log "Netze (vorn + intern): $NET_COUNT von $NET_LIMIT Knorke-Netzen belegt, +2"
 if ! create_networks; then
     case "$NET_ERR" in

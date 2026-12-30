@@ -208,7 +208,7 @@ describe('job 291 round 2: a finger held in an empty row of the selected timelin
 	test('held LONG_PRESS_MS: the menu intent with that row; not selected or moved: nothing', () => {
 		mock.timers.enable({ apis: ['setTimeout'] })
 		try {
-			setup([tl()])
+			setup([tl(), bar(A, 48 + 80, 86)])
 			const touch = (type, x, y, id = 7) => h.pointer(type, x, y, { pointerType: 'touch', pointerId: id })
 			touch('pointerdown', 600, 300)
 			mock.timers.tick(LONG_PRESS_MS)
@@ -226,6 +226,22 @@ describe('job 291 round 2: a finger held in an empty row of the selected timelin
 			mock.timers.tick(LONG_PRESS_MS)
 			touch('pointerup', 660, 300, 9)
 			assert.equal(h.intents('contextMenu').length, 1, 'a moved finger: no menu')
+		} finally {
+			mock.timers.reset()
+		}
+	})
+})
+
+describe('job 774 F45: an empty plan takes a held finger without a selection', () => {
+	test('its hint says to hold: the menu opens there, the plan is selected', () => {
+		mock.timers.enable({ apis: ['setTimeout'] })
+		try {
+			setup([tl()])
+			h.pointer('pointerdown', 600, 300, { pointerType: 'touch', pointerId: 7 })
+			mock.timers.tick(LONG_PRESS_MS)
+			h.pointer('pointerup', 600, 300, { pointerType: 'touch', pointerId: 7 })
+			assert.deepEqual(h.intents('contextMenu').at(-1), { type: 'contextMenu', id: F, at: [600, 300], cell: L2 })
+			assert.deepEqual(h.scene.getSelection(), [F])
 		} finally {
 			mock.timers.reset()
 		}

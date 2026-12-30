@@ -10,6 +10,7 @@
 		:style="barStyle"
 		:data-knorke-place="spot ? spot.place : null"
 		@keydown.esc="onEsc"
+		@focusout="chLeave"
 		@mousedown.capture="onGhost"
 		@click.capture="onGhost">
 		<template v-for="(g, gi) in groups" :key="'g-' + g.join('-')">
@@ -27,6 +28,27 @@
 					<NcIconSvgWrapper :path="icons.chevronDown" :size="16" />
 				</button>
 				<span v-else-if="item === 'count'" class="knorke-contextbar__count">{{ countText }}</span>
+				<!-- job 638: the category of the event(s), labelled: "● Politics ▾", without one "Category ▾" -->
+				<NcButton v-else-if="item === 'ch-cat'"
+					class="knorke-contextbar__catbtn"
+					variant="tertiary"
+					:pressed="panel === 'ch-cat'"
+					:aria-label="chCatNow ? t('knorke', 'Category: {name}', { name: chCatNow.name }) : t('knorke', 'Category')"
+					:title="chCatNow ? t('knorke', 'Category: {name}', { name: chCatNow.name }) : t('knorke', 'Category')"
+					:aria-expanded="panel === 'ch-cat' ? 'true' : 'false'"
+					:aria-controls="panelId"
+					data-knorke-section="ch-cat"
+					:data-knorke-value="chCatNow ? chCatNow.id : ''"
+					@click="toggle('ch-cat')">
+					<span class="knorke-contextbar__catlabel">
+						<span v-if="chCatNow"
+							class="knorke-contextbar__catdot"
+							:style="{ background: chCatColor(chCatNow.color) }"
+							aria-hidden="true" />
+						<span class="knorke-contextbar__catname">{{ chCatNow ? chCatNow.name : t('knorke', 'Category') }}</span>
+						<NcIconSvgWrapper :path="icons.chevronDown" :size="16" />
+					</span>
+				</NcButton>
 				<NcButton v-else-if="TOGGLES[item]"
 					variant="tertiary"
 					:pressed="panel === TOGGLES[item].panel"
@@ -57,8 +79,8 @@
 				</NcButton>
 				<NcButton v-else-if="item === 'rename'"
 					variant="tertiary"
-					:aria-label="t('knorke', 'Rename')"
-					:title="withShortcut(t('knorke', 'Rename'), 'edit-text', apple)"
+					:aria-label="renameLabel(selection)"
+					:title="withShortcut(renameLabel(selection), 'edit-text', apple)"
 					data-knorke-action="rename"
 					@click="(e) => $emit('rename', e)">
 					<template #icon>
@@ -70,6 +92,7 @@
 					:aria-label="t('knorke', 'Add reaction')"
 					:title="t('knorke', 'Add reaction')"
 					aria-haspopup="dialog"
+					:aria-expanded="openField === 'react' ? 'true' : 'false'"
 					data-knorke-action="react"
 					@click="(e) => $emit('react', e)">
 					<template #icon>
@@ -81,6 +104,7 @@
 					:aria-label="t('knorke', 'Comment')"
 					:title="t('knorke', 'Comment')"
 					aria-haspopup="dialog"
+					:aria-expanded="openField === 'comment' ? 'true' : 'false'"
 					data-knorke-action="comment"
 					@click="(e) => $emit('comment', e)">
 					<template #icon>
@@ -142,6 +166,16 @@
 						<NcIconSvgWrapper :path="icons.sparkle" />
 					</template>
 				</NcButton>
+				<NcButton v-else-if="item === 'mm-role'"
+					variant="tertiary"
+					:aria-label="t('knorke', 'Role')"
+					:title="t('knorke', 'Role')"
+					data-knorke-action="mm-role"
+					@pointerdown.prevent
+					@mousedown.prevent
+					@click="$emit('role')">
+					{{ t('knorke', 'Role') }}
+				</NcButton>
 				<NcButton v-else-if="FORMAT_ITEMS.includes(item)"
 					variant="tertiary"
 					class="knorke-contextbar__format"
@@ -194,6 +228,7 @@
 					:aria-label="t('knorke', 'Tags')"
 					:title="t('knorke', 'Tags')"
 					aria-haspopup="dialog"
+					:aria-expanded="openField === 'tags' ? 'true' : 'false'"
 					data-knorke-action="tags"
 					@click="(e) => $emit('tags', e)">
 					<template #icon>
@@ -477,16 +512,19 @@
 						</NcButton>
 					</div>
 					<div v-else-if="panel === 'timeline'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Project plan')">
-						<input :key="'t' + tlStart"
-							type="text"
-							class="knorke-contextbar__date"
-							data-knorke-tl-start
-							:value="tlShow(tlStart)"
-							:aria-label="t('knorke', 'Starting')"
-							:title="t('knorke', 'Starting')"
-							@keydown.enter.prevent="(e) => e.target.blur()"
-							@input="chClear"
-							@change="tlEnter">
+						<label class="knorke-contextbar__field">
+							<span class="knorke-contextbar__label">{{ t('knorke', 'Starting') }}</span>
+							<input :key="'t' + tlStart"
+								type="text"
+								class="knorke-contextbar__date"
+								data-knorke-tl-start
+								:value="tlShow(tlStart)"
+								:aria-label="t('knorke', 'Starting')"
+								:title="t('knorke', 'Starting')"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="tlEnter">
+						</label>
 						<NcButton v-for="u in sections.timeline.units"
 							:key="u"
 							variant="tertiary"
@@ -540,16 +578,19 @@
 					</div>
 					<div v-else-if="panel === 'chrono'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Chronology')">
 						<template v-if="chScale !== 'log'">
-							<input :key="'s' + chStart"
-								type="text"
-								class="knorke-contextbar__date"
-								data-knorke-ch-start
-								:value="chShow(chStart)"
-								:aria-label="t('knorke', 'From')"
-								:title="t('knorke', 'From')"
-								@keydown.enter.prevent="(e) => e.target.blur()"
-								@input="chClear"
-								@change="(e) => chEnter('start', e)">
+							<label class="knorke-contextbar__field">
+								<span class="knorke-contextbar__label">{{ t('knorke', 'From') }}</span>
+								<input :key="'s' + chStart"
+									type="text"
+									class="knorke-contextbar__date"
+									data-knorke-ch-start
+									:value="chShow(chStart)"
+									:aria-label="t('knorke', 'From')"
+									:title="t('knorke', 'From')"
+									@keydown.enter.prevent="(e) => e.target.blur()"
+									@input="chClear"
+									@change="(e) => chEnter('start', e)">
+							</label>
 							<NcButton v-for="u in sections.chrono.units"
 								:key="u"
 								variant="tertiary"
@@ -562,17 +603,19 @@
 								@click="(e) => $emit('chrono', 'unit', u, e)">
 								{{ tlUnitLabel(u) }}
 							</NcButton>
-							<input v-if="selection.chrono?.end"
-								:key="'t' + selection.chrono.end"
-								type="text"
-								class="knorke-contextbar__date"
-								data-knorke-ch-end
-								:value="chShow(selection.chrono.end)"
-								:aria-label="t('knorke', 'To')"
-								:title="t('knorke', 'To')"
-								@keydown.enter.prevent="(e) => e.target.blur()"
-								@input="chClear"
-								@change="(e) => chEnter('end', e)">
+							<label v-if="chEnd" class="knorke-contextbar__field">
+								<span class="knorke-contextbar__label">{{ t('knorke', 'To') }}</span>
+								<input :key="'t' + chEnd"
+									type="text"
+									class="knorke-contextbar__date"
+									data-knorke-ch-end
+									:value="chShow(chEnd)"
+									:aria-label="t('knorke', 'To')"
+									:title="t('knorke', 'To')"
+									@keydown.enter.prevent="(e) => e.target.blur()"
+									@input="chClear"
+									@change="(e) => chEnter('end', e)">
+							</label>
 							<!-- job 570: a line lengthened by hand ends by its content again -->
 							<NcButton v-if="selection.chrono?.fit"
 								variant="tertiary"
@@ -583,18 +626,20 @@
 								{{ t('knorke', 'Fit to content') }}
 							</NcButton>
 						</template>
-						<input v-else
-							:key="'r' + chRef"
-							type="text"
-							class="knorke-contextbar__date"
-							data-knorke-ch-ref
-							:value="chRef === '' ? '' : chShow(chRef)"
-							:placeholder="t('knorke', 'Today')"
-							:aria-label="t('knorke', 'To (right end)')"
-							:title="t('knorke', 'To (right end)')"
-							@keydown.enter.prevent="(e) => e.target.blur()"
-							@input="chClear"
-							@change="(e) => chEnter('ref', e)">
+						<label v-else class="knorke-contextbar__field">
+							<span class="knorke-contextbar__label">{{ t('knorke', 'To (right end)') }}</span>
+							<input :key="'r' + chRef"
+								type="text"
+								class="knorke-contextbar__date"
+								data-knorke-ch-ref
+								:value="chRef === '' ? '' : chShow(chRef)"
+								:placeholder="t('knorke', 'Today')"
+								:aria-label="t('knorke', 'To (right end)')"
+								:title="t('knorke', 'To (right end)')"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="(e) => chEnter('ref', e)">
+						</label>
 						<!-- job 549: the scale, Even · With magnifier · Logarithmic -->
 						<div class="knorke-contextbar__scale" role="group" :aria-label="t('knorke', 'Scale')" data-knorke-ch-scales>
 							<NcButton v-for="sc in CH_SCALE_CHIPS"
@@ -626,11 +671,11 @@
 						<NcButton v-for="v in ['lanes', 'vertical']"
 							:key="v"
 							variant="tertiary"
-							:aria-label="v === 'lanes' ? t('knorke', 'Lanes') : t('knorke', 'Vertical')"
-							:title="v === 'lanes' ? t('knorke', 'Lanes') : t('knorke', 'Vertical')"
+							:aria-label="v === 'lanes' ? t('knorke', 'By category') : t('knorke', 'Vertical')"
+							:title="v === 'lanes' ? t('knorke', 'By category') : t('knorke', 'Vertical')"
 							:data-knorke-action="'ch-' + v"
 							@click="(e) => $emit('chrono', 'view', v, e)">
-							{{ v === 'lanes' ? t('knorke', 'Lanes') : t('knorke', 'Vertical') }}
+							{{ v === 'lanes' ? t('knorke', 'By category') : t('knorke', 'Vertical') }}
 						</NcButton>
 						<!-- job 590: the chronology's export list, as the plan's (a pen has no right-click menu) -->
 						<NcButton variant="tertiary"
@@ -656,8 +701,8 @@
 							<select class="knorke-contextbar__date"
 								data-knorke-ch-cat-color
 								:value="c.color"
-								:aria-label="t('knorke', 'Category colour')"
-								:title="t('knorke', 'Category colour')"
+								:aria-label="t('knorke', 'Category color')"
+								:title="t('knorke', 'Category color')"
 								@change="(e) => $emit('ch-edit', 'cat-color', c.id, e.target.value, null)">
 								<option v-for="k in sections.chCats.colors" :key="k" :value="k">{{ chColorName(k) }}</option>
 							</select>
@@ -682,6 +727,51 @@
 							@keydown.enter.prevent="(e) => e.target.blur()"
 							@change="(e) => e.target.value.trim() !== '' && $emit('ch-edit', 'cat-add', e.target.value, null, null)">
 					</div>
+					<!-- job 638: the list of the button "Category": none, each category, "New category …" -->
+					<div v-else-if="panel === 'ch-cat'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Category')">
+						<NcButton variant="tertiary"
+							:pressed="sections.chCat.cat === ''"
+							:aria-label="t('knorke', 'No category')"
+							:title="t('knorke', 'No category')"
+							data-knorke-action="ch-cat-pick"
+							data-knorke-value=""
+							@click="(e) => chCatPick('', e)">
+							{{ t('knorke', 'No category') }}
+						</NcButton>
+						<NcButton v-for="c in sections.chCat.cats"
+							:key="c.id"
+							class="knorke-contextbar__catpick"
+							variant="tertiary"
+							:pressed="sections.chCat.cat === c.id"
+							:aria-label="c.name"
+							:title="c.name"
+							data-knorke-action="ch-cat-pick"
+							:data-knorke-value="c.id"
+							@click="(e) => chCatPick(c.id, e)">
+							<span class="knorke-contextbar__catlabel">
+								<span class="knorke-contextbar__catdot" :style="{ background: chCatColor(c.color) }" aria-hidden="true" />
+								<span class="knorke-contextbar__catname">{{ c.name }}</span>
+							</span>
+						</NcButton>
+						<NcButton v-if="sections.chCat.cats.length < 12 && !chNewCat"
+							variant="tertiary"
+							:aria-label="t('knorke', 'New category …')"
+							:title="t('knorke', 'New category …')"
+							data-knorke-action="ch-cat-pick"
+							data-knorke-value="+"
+							@click="(e) => chCatPick('+', e)">
+							{{ t('knorke', 'New category …') }}
+						</NcButton>
+						<input v-if="chNewCat"
+							type="text"
+							class="knorke-contextbar__date"
+							maxlength="60"
+							data-knorke-ch-cat-new
+							:placeholder="t('knorke', 'Category name')"
+							:aria-label="t('knorke', 'Category name')"
+							@keydown.enter.prevent="(e) => e.target.blur()"
+							@change="chCatNew">
+					</div>
 					<div v-else-if="panel === 'ch-event'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Event')">
 						<NcButton v-for="k in sections.chEvent.kinds"
 							:key="k"
@@ -694,32 +784,6 @@
 							@click="(e) => $emit('ch-edit', 'kind', k, null, e)">
 							{{ chKindLabel(k) }}
 						</NcButton>
-						<select :key="'c' + (selection.chItem?.cat ?? '')"
-							class="knorke-contextbar__date"
-							data-knorke-ch-cat
-							:value="selection.chItem?.cat ?? ''"
-							:aria-label="t('knorke', 'Category')"
-							:title="t('knorke', 'Category')"
-							@change="chCatPick">
-							<option value="">
-								{{ t('knorke', 'No category') }}
-							</option>
-							<option v-for="c in sections.chEvent.cats" :key="c.id" :value="c.id">
-								{{ c.name }}
-							</option>
-							<option v-if="sections.chEvent.cats.length < 12" value="+">
-								{{ t('knorke', 'New category…') }}
-							</option>
-						</select>
-						<input v-if="chNewCat"
-							type="text"
-							class="knorke-contextbar__date"
-							maxlength="60"
-							data-knorke-ch-cat-new
-							:placeholder="t('knorke', 'Category name')"
-							:aria-label="t('knorke', 'Category name')"
-							@keydown.enter.prevent="(e) => e.target.blur()"
-							@change="chCatNew">
 						<select :key="'i' + (selection.chItem?.icon ?? '')"
 							class="knorke-contextbar__date"
 							data-knorke-ch-icon
@@ -782,17 +846,18 @@
 						</NcButton>
 					</div>
 					<div v-else-if="panel === 'ch-dates'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Date')">
-						<input v-for="f in sections.chDates.fields"
-							:key="f + (selection.chItem?.[f] ?? '')"
-							type="text"
-							class="knorke-contextbar__date"
-							v-bind="{ ['data-knorke-ch-' + f]: '' }"
-							:value="chShow(selection.chItem?.[f] ?? '')"
-							:aria-label="chFieldLabel(f)"
-							:title="chFieldLabel(f)"
-							@keydown.enter.prevent="(e) => e.target.blur()"
-							@input="chClear"
-							@change="(e) => chEnter(f, e)">
+						<label v-for="f in sections.chDates.fields" :key="f + (chShown.chItem?.[f] ?? '')" class="knorke-contextbar__field">
+							<span class="knorke-contextbar__label">{{ chFieldLabel(f) }}</span>
+							<input type="text"
+								class="knorke-contextbar__date"
+								v-bind="{ ['data-knorke-ch-' + f]: '' }"
+								:value="chShow(chShown.chItem?.[f] ?? '')"
+								:aria-label="chFieldLabel(f)"
+								:title="chFieldLabel(f)"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="(e) => chEnter(f, e)">
+						</label>
 						<NcButton v-if="selection.chItem?.kind === 'chEvent' && !alwaysAbove(selection.chItem.evKind)"
 							variant="tertiary"
 							:aria-label="t('knorke', 'Move card to other side')"
@@ -803,7 +868,8 @@
 						</NcButton>
 					</div>
 					<div v-else-if="panel === 'tl-bar'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Dates')">
-						<span v-for="f in sections.tlBar.fields" :key="f + tlBarValue(f)" class="knorke-contextbar__field">
+						<label v-for="f in sections.tlBar.fields" :key="f + tlBarValue(f)" class="knorke-contextbar__field">
+							<span class="knorke-contextbar__label">{{ planFieldLabel(f) }}</span>
 							<input type="text"
 								:class="f === 'start' || f === 'end' ? 'knorke-contextbar__date' : 'knorke-contextbar__num'"
 								:inputmode="f === 'start' || f === 'end' ? undefined : 'numeric'"
@@ -815,19 +881,22 @@
 								@input="chClear"
 								@change="(e) => tlFieldEnter(f, e)">
 							<span v-if="f === 'duration' || f === 'progress'" class="knorke-contextbar__unit">{{ f === 'progress' ? '%' : planUnitPlural(selection.tlBar?.unit) }}</span>
-						</span>
+						</label>
 					</div>
 					<div v-else-if="panel === 'tl-ms'" class="knorke-contextbar__row" role="group" :aria-label="t('knorke', 'Milestone')">
-						<input :key="'d' + (selection.tlMs?.date ?? '')"
-							type="text"
-							class="knorke-contextbar__date"
-							data-knorke-tl-date
-							:value="tlShow(selection.tlMs?.date ?? '')"
-							:aria-label="t('knorke', 'Date')"
-							:title="t('knorke', 'Date')"
-							@keydown.enter.prevent="(e) => e.target.blur()"
-							@input="chClear"
-							@change="(e) => tlFieldEnter('date', e)">
+						<label class="knorke-contextbar__field">
+							<span class="knorke-contextbar__label">{{ t('knorke', 'Date') }}</span>
+							<input :key="'d' + (selection.tlMs?.date ?? '')"
+								type="text"
+								class="knorke-contextbar__date"
+								data-knorke-tl-date
+								:value="tlShow(selection.tlMs?.date ?? '')"
+								:aria-label="t('knorke', 'Date')"
+								:title="t('knorke', 'Date')"
+								@keydown.enter.prevent="(e) => e.target.blur()"
+								@input="chClear"
+								@change="(e) => tlFieldEnter('date', e)">
+						</label>
 						<NcButton variant="tertiary"
 							:pressed="sections.tlMs.allRows"
 							:aria-label="t('knorke', 'Across all rows')"
@@ -1027,13 +1096,13 @@
  * [data-knorke-action=<name>] per entry, NcActionSeparator between groups,
  * "Delete" last in the error colour; the key shows in the title; a blocked
  * "Group items" / "Ungroup" stays enabled with its reason as description and
- * title (its click shows the toast). "Arrange…" opens the panel 'arrange'
+ * title (its click shows the toast). "Arrange …" opens the panel 'arrange'
  * at "…"; opening "…" closes the open panel. The colour dot opens the panel
  * 'color': tabs [data-knorke-tab=fill|border|text] (contextbar.js
  * colorTabs; it opens on the tab picked last while the selection has it;
  * arrow keys, Home and End move between them), under them one tab's rows:
- * Fill = palette, "On this board", opacity, "Custom color…"; Border or Line =
- * palette, "On this board", width, dash, "Custom color…"; Text = size,
+ * Fill = palette, "On this board", opacity, "Custom color …"; Border or Line =
+ * palette, "On this board", width, dash, "Custom color …"; Text = size,
  * alignment, text colour. The chip's panel 'filter' ("Narrow selection")
  * lists the kinds and, under "By tag", the tags of contextbar.js
  * narrowEntries ([data-knorke-filter-tag=<id>], emit filter-tag(id, event)).
@@ -1224,7 +1293,7 @@
  * where the bar now shows (ENTWICKLUNG trap 46): it is swallowed; keyboard
  * clicks (detail 0) pass.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
@@ -1242,7 +1311,7 @@ import ColorPicker from './ColorPicker.vue'
 import ShapePreview from './ShapePreview.vue'
 import {
 	FORMAT_ITEMS, BOARD_COLORS_MAX, NOTE_SIZES, OPACITIES, SELECTION_FIELDS, barGroups, canNarrow, colorTabs, contextSections, dotOf, filterLabel, flowOf, isCurrent,
-	lockBadgeText, menuBlocked, menuLabel, menuShortcut, menuSub, moreGroups, narrowEntries, parseHex,
+	lockBadgeText, menuBlocked, menuLabel, menuShortcut, menuSub, moreGroups, narrowEntries, parseHex, renameLabel,
 } from './contextbar.js'
 import { icons, OPTION_ICONS } from './icons.js'
 import { chInput, parseChDate } from '../model/chrono.js'
@@ -1256,16 +1325,22 @@ const props = defineProps({
 	selection: { type: Object, required: true },
 	/** job 137: the scene's selection box ({box, keep}, board px; onSelectionBox) or null */
 	at: { type: Object, default: null },
-	/** job 137: the wide layout's room ({W, H, T, U, ox, oy}, board px; the board view) or null (narrow layout) */
+	/** job 137: the wide layout's room ({W, H, T, U, inL, inR, ox, oy}, board px; the board view) or null (narrow layout) */
 	room: { type: Object, default: null },
+	/** job 774: the field of the bar that is open: 'react', 'comment', 'tags' or null (its button is filled) */
+	openField: { type: String, default: null },
 	/** job 141: Apple platform, ⌘ hints in the titles (util/device.js isApplePlatform) */
 	apple: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['style', 'label-side', 'mindmap', 'timeline', 'chrono', 'ch-date', 'ch-flip', 'ch-edit', 'tl-all-rows', 'tl-field', 'kind', 'arrange', 'align', 'distribute', 'tidy', 'sort-colors', 'sort-frame', 'copy', 'cut', 'duplicate', 'reorder', 'delete', 'connect', 'label', 'rename', 'group', 'ungroup', 'frame-around', 'detach', 'lock', 'unlock', 'unlock-frame', 'filter', 'filter-tag', 'swap-direction', 'flow', 'react', 'comment', 'tags', 'select-locked', 'away', 'ai-summarise', 'ai-cluster', 'ai-change', 'check', 'process-text', 'format', 'open-link'])
+const emit = defineEmits(['style', 'label-side', 'mindmap', 'timeline', 'chrono', 'ch-date', 'ch-flip', 'ch-edit', 'ch-cat', 'tl-all-rows', 'tl-field', 'kind', 'arrange', 'align', 'distribute', 'tidy', 'sort-colors', 'sort-frame', 'copy', 'cut', 'duplicate', 'reorder', 'delete', 'connect', 'label', 'role', 'rename', 'group', 'ungroup', 'frame-around', 'detach', 'lock', 'unlock', 'unlock-frame', 'filter', 'filter-tag', 'swap-direction', 'flow', 'react', 'comment', 'tags', 'select-locked', 'away', 'ai-summarise', 'ai-cluster', 'ai-change', 'check', 'process-text', 'format', 'open-link'])
 
 const panel = ref(null)
 const panelId = 'knorke-contextbar-panel'
+// job 774 (F25): one field of the bar at a time
+watch(() => props.openField, (f) => {
+	if (f !== null) panel.value = null
+})
 /** @type {import('vue').Ref<HTMLElement|null>} */
 const bar = ref(null)
 /** @type {import('vue').Ref<HTMLElement|null>} the open panel */
@@ -1280,7 +1355,7 @@ const spot = computed(() => {
 	const r = props.room
 	if (r === null) return null
 	if (size.value === null) return { place: 'hidden', left: null, top: null }
-	return placeBar(props.at, { W: r.W, H: r.H, T: r.T, U: r.U, w: size.value.w, h: size.value.h })
+	return placeBar(props.at, { W: r.W, H: r.H, T: r.T, U: r.U, inL: r.inL, inR: r.inR, w: size.value.w, h: size.value.h })
 })
 /** left/top in the top stack (its offset in the board: room.ox, room.oy) */
 const barStyle = computed(() => {
@@ -1295,7 +1370,7 @@ const panelSpot = computed(() => {
 	if (s === null || panel.value === null) return null
 	if (s.left === null || ps === null) return { side: null }
 	const r = props.room
-	return placePanel({ place: s.place, left: s.left, top: s.top, w: size.value.w, h: size.value.h }, { W: r.W, T: r.T, U: r.U, pw: ps.w, ph: ps.h, keep: props.at?.keep ?? props.at?.box ?? null })
+	return placePanel({ place: s.place, left: s.left, top: s.top, w: size.value.w, h: size.value.h }, { W: r.W, T: r.T, U: r.U, inL: r.inL, inR: r.inR, pw: ps.w, ph: ps.h, keep: props.at?.keep ?? props.at?.box ?? null })
 })
 /** left/top inside the bar (its padding box) */
 const panelStyle = computed(() => {
@@ -1407,16 +1482,23 @@ const mmLayout = computed(() => props.selection.mindmap?.layout ?? 'both')
 const tlStart = computed(() => props.selection.timeline?.start ?? '')
 const tlUnit = computed(() => props.selection.timeline?.unit ?? null)
 /** job 509: the line of the one selected chronology */
-const chStart = computed(() => props.selection.chrono?.start ?? '')
+/**
+ * (Job 631) The selection as it was when someone began to type into a date field of a chronology, until they leave the
+ * field: a date changed by another person meanwhile would replace the field, and the browser would send the half-typed one.
+ */
+const chHeld = shallowRef(null)
+const chShown = computed(() => chHeld.value ?? props.selection)
+const chStart = computed(() => chShown.value.chrono?.start ?? '')
+const chEnd = computed(() => chShown.value.chrono?.end ?? '')
 const chUnit = computed(() => props.selection.chrono?.unit ?? null)
-const chScale = computed(() => props.selection.chrono?.scale ?? 'even')
+const chScale = computed(() => chShown.value.chrono?.scale ?? 'even')
 // (job 549) the scale buttons of a chronology, in their order
 const CH_SCALE_CHIPS = Object.freeze([
 	{ value: 'even', label: t('knorke', 'Even'), title: t('knorke', 'Even spacing') },
 	{ value: 'lens', label: t('knorke', 'With magnifier'), title: t('knorke', 'Spacing with magnifier') },
 	{ value: 'log', label: t('knorke', 'Logarithmic'), title: t('knorke', 'Logarithmic spacing') },
 ])
-const chRef = computed(() => props.selection.chrono?.ref ?? '')
+const chRef = computed(() => chShown.value.chrono?.ref ?? '')
 const chBC = computed(() => chStart.value.startsWith('-'))
 /**
  * (Job 509) A date as it is typed back (design round 6: chrono.js chInput, in German "9.11.1989").
@@ -1511,29 +1593,39 @@ function chEnter(field, e) {
 		el.value = chShow(props.selection.chrono?.end ?? '')
 	} else emit('ch-date', field, v, e)
 }
-/** (Job 530) The field for the name of a new category of the event is open. */
+/** (Job 530; job 638 in the list of the button "Category") The field for the name of a new category is open. */
 const chNewCat = ref(false)
-watch(() => props.selection.chItem?.id ?? null, () => {
+watch(() => (props.selection.ids ?? []).join(','), () => {
 	chNewCat.value = false
 })
+/** (Job 638) The common category of the selected event(s) ({id, name, color}), null for none or when they differ. */
+const chCatNow = computed(() => {
+	const s = sections.value.chCat
+	return s && typeof s.cat === 'string' && s.cat !== '' ? s.cats.find((c) => c.id === s.cat) ?? null : null
+})
+/** @param {string} k a palette key @return {string} its strong tone (the dot of a category) */
+function chCatColor(k) {
+	return PALETTE.find((p) => p.key === k)?.strong ?? 'var(--color-text-maxcontrast)'
+}
 /**
- * (Job 530) The category picked for the event: "New category…" opens the field for its name.
+ * (Job 530, 638) A category picked in the list of the button "Category" for every selected event ('' none);
+ * "New category …" opens the field for its name.
  *
- * @param {Event} e the change
+ * @param {string} v a category's id, '' or '+'
+ * @param {Event} e the click
  */
-function chCatPick(e) {
-	const v = e.target.value
+function chCatPick(v, e) {
 	if (v === '+') {
 		chNewCat.value = true
-		const row = e.target.closest('[role=group]')
+		const row = e?.currentTarget?.closest?.('[role=group]')
 		nextTick(() => row?.querySelector('[data-knorke-ch-cat-new]')?.focus())
 		return
 	}
 	chNewCat.value = false
-	emit('ch-edit', 'cat', v, null, null)
+	emit('ch-cat', sections.value.chCat?.ids ?? [], v, '', e)
 }
 /**
- * (Job 530) The name of a new category typed: it is made and set on the event.
+ * (Job 530, 638) The name of a new category typed: it is made and set on every selected event.
  *
  * @param {Event} e the change
  */
@@ -1541,7 +1633,7 @@ function chCatNew(e) {
 	const v = e.target.value.trim()
 	if (v === '') return
 	chNewCat.value = false
-	emit('ch-edit', 'cat-new', v, null, null)
+	emit('ch-cat', sections.value.chCat?.ids ?? [], '+', v, null)
 }
 /**
  * (Job 530) A file chosen with "Upload": the event's picture.
@@ -1600,7 +1692,38 @@ function chColorName(k) {
  */
 function chClear(e) {
 	if (e.target.getAttribute('aria-invalid') === 'true') e.target.setAttribute('aria-invalid', 'false')
+	chHeld.value ??= props.selection
 }
+/**
+ * (Job 631) A date field was left: it shows the date of now again; one with an invalid date keeps its text until the
+ * selection is told anew.
+ *
+ * @param {FocusEvent} e the focusout
+ */
+function chLeave(e) {
+	if (e.target.getAttribute('aria-invalid') !== 'true') chHeld.value = null
+}
+watch(() => props.selection, () => {
+	if (chHeld.value && !typingIn()) chHeld.value = null
+})
+/**
+ * (Job 631) The bar drawn anew while someone types into one of its text fields (another person moved an event): the
+ * field keeps the text typed so far and the caret.
+ */
+let typing = null
+/** @return {Element|null|undefined} the text field of the bar that has the focus */
+const typingIn = () => document.activeElement?.closest('input.knorke-contextbar__date')
+onBeforeUpdate(() => {
+	const el = typingIn()
+	typing = el && [el, el.value, el.selectionStart, el.selectionEnd]
+})
+onUpdated(() => {
+	const [el, text, a, b] = typing ?? []
+	typing = null
+	if (!el?.isConnected || el.value === text) return
+	el.value = text
+	el.setSelectionRange(a, b)
+})
 const mmColor = computed(() => parseHex(props.selection.mindmap?.node?.color ?? ''))
 const mmShape = computed(() => props.selection.mindmap?.node?.shape ?? null)
 const textColorKey = computed(() => (sections.value.textColor?.path === 'style.color' ? 'color' : 'textColor'))
@@ -1645,7 +1768,7 @@ const TOGGLES = computed(() => ({
  */
 const PANEL_AT = Object.freeze({
 	color: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',
-	timeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates', 'ch-event': 'ch-event', 'ch-cats': 'ch-cats', 'tl-ms': 'tl-ms', 'tl-bar': 'tl-bar',
+	timeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates', 'ch-cat': 'ch-cat', 'ch-event': 'ch-event', 'ch-cats': 'ch-cats', 'tl-ms': 'tl-ms', 'tl-bar': 'tl-bar',
 	align: 'align', filter: 'chip', arrange: 'more',
 })
 /** (Job 230) The icons of the entries of "…". */
@@ -1680,6 +1803,7 @@ const panelLabel = computed(() => {
 	case 'timeline': return t('knorke', 'Project plan')
 	case 'chrono': return t('knorke', 'Chronology')
 	case 'ch-dates': return t('knorke', 'Date')
+	case 'ch-cat': return t('knorke', 'Category')
 	case 'ch-event': return t('knorke', 'Event')
 	case 'ch-cats': return t('knorke', 'Categories')
 	case 'tl-ms': return t('knorke', 'Milestone')
@@ -1696,11 +1820,12 @@ const panelLabel = computed(() => {
 // another selection closes the panel; the same items keep it (arrange and align stay open)
 watch(() => (props.selection.ids ?? []).join(','), () => {
 	panel.value = null
+	chHeld.value = null
 })
 watch(sections, (s) => {
 	const open = panel.value
 	if ((open === 'color' && colorTabs(s).length === 0)
-		|| (open === 'kind' && !s.kind) || (open === 'header' && !s.header) || (open === 'mm-node' && !s.mmNode) || (open === 'mm-layout' && !s.mmLayout) || (open === 'timeline' && !s.timeline) || (open === 'chrono' && !s.chrono) || (open === 'ch-dates' && !s.chDates) || (open === 'ch-event' && !s.chEvent) || (open === 'ch-cats' && !s.chCats) || (open === 'tl-ms' && !s.tlMs) || (open === 'tl-bar' && !s.tlBar)
+		|| (open === 'kind' && !s.kind) || (open === 'header' && !s.header) || (open === 'mm-node' && !s.mmNode) || (open === 'mm-layout' && !s.mmLayout) || (open === 'timeline' && !s.timeline) || (open === 'chrono' && !s.chrono) || (open === 'ch-dates' && !s.chDates) || (open === 'ch-cat' && !s.chCat) || (open === 'ch-event' && !s.chEvent) || (open === 'ch-cats' && !s.chCats) || (open === 'tl-ms' && !s.tlMs) || (open === 'tl-bar' && !s.tlBar)
 		|| (open === 'arrange' && !s.arrange)
 		|| (open === 'route' && !s.route)
 		|| (open === 'caps' && !s.startCap && !s.endCap) || (open === 'align' && !s.itemAlign)) {
@@ -1889,7 +2014,7 @@ function moreTitle(name) {
 
 /**
  * (Job 230) An entry of "…": the same emits as the bar's former buttons;
- * "Arrange…" opens the panel "Arrange" at "…" (by key with the focus in its
+ * "Arrange …" opens the panel "Arrange" at "…" (by key with the focus in its
  * first field). NcActions closes the menu after the entry without giving the
  * focus back; after a key (detail 0) a focus left in the closing menu or on
  * <body> goes back to "…", or to the canvas when the bar went away with the
@@ -1933,7 +2058,7 @@ function refocusMore() {
 let focusArrange = false
 
 /**
- * (Job 230) Opens the panel "Arrange" (the right-click menu's "Arrange…",
+ * (Job 230) Opens the panel "Arrange" (the right-click menu's "Arrange …",
  * through the board view); with focus its first field takes the focus once
  * the panel is placed (a hidden panel cannot take it).
  *

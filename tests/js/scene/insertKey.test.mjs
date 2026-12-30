@@ -24,7 +24,7 @@ const asked = () => h.log.filter((e) => e[0] === 'onInsert')
 
 test('job 532 AK2: Z with the canvas focus calls onInsert("plan") once with preventDefault; no intent, the tool and the selection stay', () => {
 	h = setupScene([note(A)])
-	h.scene.setSelection([A])
+	// (job 648) only without a selection: on a selected note Z writes into it
 	h.scene.setTool('sticky')
 	h.focusCanvas()
 	h.log.length = 0
@@ -33,7 +33,7 @@ test('job 532 AK2: Z with the canvas focus calls onInsert("plan") once with prev
 	assert.deepEqual(asked(), [['onInsert', 'plan']])
 	assert.deepEqual(h.intents(), [])
 	assert.equal(h.scene.getTool(), 'sticky')
-	assert.deepEqual(h.scene.getSelection(), [A])
+	assert.deepEqual(h.scene.getSelection(), [])
 	h.key('Z', { shiftKey: false })
 	assert.equal(asked().length, 2, 'Caps Lock: Z as well')
 })

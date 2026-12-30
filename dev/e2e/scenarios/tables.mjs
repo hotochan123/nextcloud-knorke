@@ -206,7 +206,7 @@ export const E63 = {
 			const held = await until(() => cellEditor(pa), { timeout: 3000 })
 			t.must(held !== null, '[S] (3) alices Editor ist offen', held)
 			const chipSel = `[data-knorke-editing="${T}"][data-knorke-cell="${held.cell}"]`
-			t.check(await until(async () => (await pb.locator(chipSel).count()) > 0, { timeout: 6000 }), '[S] (3) bob sieht „… is editing…“ an dieser Zelle')
+			t.check(await until(async () => (await pb.locator(chipSel).count()) > 0, { timeout: 6000 }), '[S] (3) bob sieht „… is editing …“ an dieser Zelle')
 			const q12 = await cellPoint(pb, T, 0, 1)
 			await pb.mouse.dblclick(q12.x, q12.y)
 			t.check(await until(async () => (await pb.locator(`${chipSel} [data-knorke-action=take-over]`).count()) > 0, { timeout: 2000 }), '[S] (3) der Chip bietet „Take over“')

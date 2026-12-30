@@ -51,7 +51,7 @@
 			</p>
 			<p v-if="working" class="knorke-aidialog__working" role="status" data-knorke-ai="diagram-working">
 				<span class="knorke-aidialog__spinner" aria-hidden="true" />
-				{{ t('knorke', 'AI is working…') }}
+				{{ t('knorke', 'AI is working …') }}
 			</p>
 			<p v-else-if="view && view.error" class="knorke-dialog__error" role="alert" data-knorke-ai="diagram-error">
 				{{ view.error }}

@@ -9,12 +9,16 @@
 		<p v-if="state === 'error'" class="knorke-admin__error" role="alert" data-knorke-error="shapelibs-load">
 			{{ t('knorke', 'The shape libraries could not be loaded.') }}
 		</p>
+		<NcButton v-if="state === 'error'" data-knorke-action="shapelibs-retry" @click="load">
+			{{ t('knorke', 'Try again') }}
+		</NcButton>
 		<p v-if="failure" class="knorke-admin__error" role="alert" data-knorke-error="shapelibs">
 			{{ failure }}
 		</p>
 
 		<template v-for="list in lists" :key="list.key">
-			<h3 :ref="(el) => (headings[list.key] = el)"
+			<h3 v-show="state !== 'error' || list.rows.length > 0"
+				:ref="(el) => (headings[list.key] = el)"
 				class="knorke-admin__heading"
 				tabindex="-1"
 				:data-knorke-admin-heading="'shapelibs-' + list.key">
@@ -116,6 +120,8 @@
  * - "Adopted libraries": "Rename" turns the name into a field (Enter saves,
  *   Esc cancels; route 49), "Remove" asks first
  *   ([data-knorke-dialog=shapelib-delete], then route 50).
+ * A failed load offers "Try again" ([data-knorke-action=shapelibs-retry])
+ * instead of the empty lists (job 774).
  * After a success or a 404 (another admin was faster) route 53 loads again
  * and the focus goes to the heading of the list. Any other error: "The
  * change could not be saved." Names, notes and display names are text only,

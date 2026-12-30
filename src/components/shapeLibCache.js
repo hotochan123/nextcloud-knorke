@@ -19,7 +19,7 @@ const cache = new Map()
 /**
  * @param {number|string} id library id
  * @param {(id: number) => Promise<object[]>} [load] route 48 (tests)
- * @return {Promise<Array<({name: string, uri: string, w: number, h: number}|null)>>} its entries; [] when it cannot be loaded
+ * @return {Promise<Array<({name: string, uri: string, w: number, h: number}|null)>|null>} its entries; (job 774) null when it cannot be loaded
  */
 export function libEntries(id, load = shapeLibEntries) {
 	const key = String(id)
@@ -31,7 +31,7 @@ export function libEntries(id, load = shapeLibEntries) {
 		}), (err) => {
 			console.warn('[knorke] shape library not loaded', err)
 			cache.delete(key)
-			return []
+			return null
 		})
 		cache.set(key, p)
 	}

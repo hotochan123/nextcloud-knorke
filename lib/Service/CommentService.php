@@ -69,8 +69,9 @@ use Psr\Log\LoggerInterface;
  * user; at most COMMENT_MENTIONS uids that may see the board now (the rule
  * of route 39: owner, a share to the account, its groups or teams, a valid
  * link membership; an account that exists, is enabled and may open Knorke)
- * are stored, written as @"<uid>"; everything else stays text. Guests'
- * comments have no mentions.
+ * are stored, written as @"<uid>"; everything else stays text. An edit
+ * keeps the mentions the comment already has. Guests' comments have no
+ * mentions.
  *
  * Deleted accounts (factory job 249, onUserDeleted): every stored mention
  * of the uid becomes @"deleted_users" (DELETED_MENTION, Nextcloud's
@@ -134,6 +135,8 @@ class CommentService {
         private ContainerInterface $container,
         private LoggerInterface $logger,
         private ?CommentMentionStore $mentionStore = null,
+        // queues the automatic board history state after a write (null in tests)
+        private ?HistoryTrigger $history = null,
     ) {
     }
 
@@ -163,6 +166,18 @@ class CommentService {
             }
         }
         throw new HttpError(404, 'not_found');
+    }
+
+    /** The thread of the comment $p already stored with the id $cid on the board, null without one. */
+    private function threadOfSent(Principal $p, int $board, string $cid): ?string {
+        foreach ($this->load($board) as [$root, $replies]) {
+            foreach ([$root, ...$replies] as $c) {
+                if ((self::knorke($c)['cid'] ?? null) === $cid && self::isMine($p, $c)) {
+                    return $root->getId();
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -322,7 +337,17 @@ class CommentService {
                 throw new HttpError(400, 'bad_request', 'node must be a node key or null.');
             }
         }
-        $out = $this->write($board, $nowMs, function (array $row) use ($p, $board, $text, $thread, $x, $y, $item, $node, $nowMs): array {
+        // job 774: the sender's id of this comment; sent again with it (the answer got lost), nothing is written twice
+        $cid = $body['cid'] ?? null;
+        if ($cid !== null && (!is_string($cid) || preg_match(OpValidator::ULID_RE, $cid) !== 1)) {
+            throw new HttpError(400, 'bad_request', 'cid must be a ULID or null.');
+        }
+        $sent = $cid === null ? [] : ['cid' => $cid];
+        $out = $this->write($board, $nowMs, function (array $row) use ($p, $board, $text, $thread, $x, $y, $item, $node, $cid, $sent, $nowMs): array {
+            $there = $cid === null ? null : $this->threadOfSent($p, $board, $cid);
+            if ($there !== null) {
+                return ['thread' => $there, 'changed' => false];
+            }
             $this->checkRoom($board);
             [$message, $mentions] = $this->prepareText($p, $board, $text);
             if ($thread === null) {
@@ -332,7 +357,7 @@ class CommentService {
                 if ($n !== null) {
                     $k['node'] = $n;
                 }
-                $c = $this->newComment($p, $board, $message, '0', $nowMs, $k);
+                $c = $this->newComment($p, $board, $message, '0', $nowMs, $k + $sent);
                 $id = $c->getId();
                 return ['thread' => $id, 'notify' => fn () => $this->notifications->mentioned($id, $mentions, $p->uid)];
             }
@@ -341,7 +366,7 @@ class CommentService {
                 throw new HttpError(409, 'thread_resolved');
             }
             $writers = $this->accountWriters($board, $root);
-            $c = $this->newComment($p, $board, $message, $root->getId(), $nowMs, ['mentions' => $mentions]);
+            $c = $this->newComment($p, $board, $message, $root->getId(), $nowMs, ['mentions' => $mentions] + $sent);
             $id = $c->getId();
             $rootId = $root->getId();
             return ['thread' => $rootId, 'notify' => function () use ($id, $rootId, $mentions, $writers, $p): void {
@@ -383,9 +408,9 @@ class CommentService {
                 if (!self::isMine($p, $c)) {
                     throw new HttpError(403, 'forbidden');
                 }
-                [$message, $mentions] = $this->prepareText($p, $board, $text);
                 $k = self::knorke($c);
                 $old = self::uidList($k['mentions'] ?? null);
+                [$message, $mentions] = $this->prepareText($p, $board, $text, $old);
                 if ($message === $c->getMessage() && $mentions === $old) {
                     return ['thread' => $rootId, 'changed' => false];
                 }
@@ -529,6 +554,25 @@ class CommentService {
         return $n;
     }
 
+    /**
+     * A comment's text and knorke meta data with the stored mention of $uid
+     * as a deleted account's; null when $uid is no stored mention. Also for
+     * the comments of a history state (HistoryStore).
+     *
+     * @return array{0: string, 1: array}|null
+     */
+    public static function withoutMention(string $message, array $k, string $uid): ?array {
+        $mentions = self::uidList($k['mentions'] ?? null);
+        if (!in_array($uid, $mentions, true)) {
+            return null;
+        }
+        $text = preg_replace_callback(self::MENTION_RE, static function (array $hit) use ($uid): string {
+            return trim(substr($hit[0], 1), '"') === $uid ? '@"' . self::DELETED_MENTION . '"' : $hit[0];
+        }, $message) ?? $message;
+        $k['mentions'] = array_values(array_filter($mentions, static fn (string $m): bool => $m !== $uid));
+        return [$text, $k];
+    }
+
     /** @param list<string> $ids */
     private function forgetMentions(int $board, array $ids, string $uid): int {
         $nowMs = $this->nowMs();
@@ -543,18 +587,12 @@ class CommentService {
                 } catch (HttpError) {
                     continue;
                 }
-                $k = self::knorke($c);
-                $mentions = self::uidList($k['mentions'] ?? null);
-                if (!in_array($uid, $mentions, true)) {
+                $new = self::withoutMention($c->getMessage(), self::knorke($c), $uid);
+                if ($new === null) {
                     continue;
                 }
-                $message = $c->getMessage();
-                $text = preg_replace_callback(self::MENTION_RE, static function (array $hit) use ($uid): string {
-                    return trim(substr($hit[0], 1), '"') === $uid ? '@"' . self::DELETED_MENTION . '"' : $hit[0];
-                }, $message) ?? $message;
-                $c->setMessage($text, 0);
-                $k['mentions'] = array_values(array_filter($mentions, static fn (string $m): bool => $m !== $uid));
-                $this->save($c, $k);
+                $c->setMessage($new[0], 0);
+                $this->save($c, $new[1]);
                 $n++;
             }
             if ($n === 0) {
@@ -566,6 +604,7 @@ class CommentService {
         // After COMMIT, never before (as write()).
         if ($out['metaRev'] !== null) {
             $this->cache->bumpRev($board, $out['metaRev']);
+            $this->history?->changed($board);
         }
         return $out['n'];
     }
@@ -588,11 +627,11 @@ class CommentService {
     }
 
     /**
-     * What Notifier shows for the comment $id: board, its title, the thread,
+     * What Notifier shows for the comment $id: board, its title and owner, the thread,
      * the author ({type: user|guest|deleted, id, name}) and the text with
      * @name; null when the comment, its thread or the board is gone.
      *
-     * @return array{board: int, title: string, thread: string, author: array{type: string, id: string, name: string}, text: string, mentions: list<string>}|null
+     * @return array{board: int, title: string, owner: string, thread: string, author: array{type: string, id: string, name: string}, text: string, mentions: list<string>}|null
      */
     public function noteContext(string $id): ?array {
         if (preg_match(self::ID_RE, $id) !== 1) {
@@ -633,6 +672,7 @@ class CommentService {
         return [
             'board' => $board,
             'title' => (string)$row['title'],
+            'owner' => (string)$row['owner'],
             'thread' => $thread,
             'author' => ['type' => $type, 'id' => $c->getActorId(), 'name' => $this->authorName($c)],
             'text' => self::plainText($c->getMessage(), $mentions, fn (string $uid): string => $this->displayName($uid)),
@@ -695,6 +735,7 @@ class CommentService {
         // After COMMIT, never before: a poller would look for a rev it cannot see yet.
         if ($out['metaRev'] !== null) {
             $this->cache->bumpRev($board, $out['metaRev']);
+            $this->history?->changed($board);
         }
         if (isset($out['notify']) && is_callable($out['notify'])) {
             try {
@@ -770,14 +811,15 @@ class CommentService {
     /**
      * The text to store and the stored mentions: an account's verified
      * mentions written as @"uid"; without 4-byte UTF-8 Input::bmp; longer
-     * than COMMENT_MAX → 400 comment_too_long.
+     * than COMMENT_MAX → 400 comment_too_long. $keep: resolveMentions.
      *
+     * @param list<string> $keep
      * @return array{0: string, 1: list<string>}
      */
-    private function prepareText(Principal $p, int $board, string $text): array {
+    private function prepareText(Principal $p, int $board, string $text, array $keep = []): array {
         $mentions = [];
         if (!$p->isGuest) {
-            [$text, $mentions] = $this->resolveMentions($board, $text);
+            [$text, $mentions] = $this->resolveMentions($board, $text, $keep);
         }
         if (!$this->db->supports4ByteText()) {
             $text = Input::bmp($text);
@@ -792,10 +834,14 @@ class CommentService {
      * Nextcloud's getMentions() of type user, checked in the order they
      * appear: at most COMMENT_MENTIONS distinct accounts that may be
      * mentioned (mentionTarget); their tokens become @"<canonical uid>".
+     * $keep: the mentions the comment already stores (an edit). They stay
+     * mentions while the text names them, also when the account lost its
+     * access meanwhile: else its uid would stand in the text for everyone.
      *
+     * @param list<string> $keep
      * @return array{0: string, 1: list<string>}
      */
-    private function resolveMentions(int $board, string $text): array {
+    private function resolveMentions(int $board, string $text, array $keep = []): array {
         $probe = $this->comments->create(self::USER_ACTOR, 'knorke', self::OBJECT_TYPE, (string)$board);
         $probe->setMessage($text, 0);
         $typed = [];
@@ -807,6 +853,7 @@ class CommentService {
         if ($typed === [] || preg_match_all(self::MENTION_RE, $text, $hits, PREG_SET_ORDER) < 1) {
             return [$text, []];
         }
+        $kept = array_values(array_filter($keep, static fn (string $uid): bool => isset($typed[$uid])));
         $canon = [];
         $uids = [];
         foreach ($hits as $hit) {
@@ -814,7 +861,11 @@ class CommentService {
             if (!isset($typed[$id]) || array_key_exists($id, $canon)) {
                 continue;
             }
-            $uid = count($uids) < Limits::COMMENT_MENTIONS ? $this->mentionTarget($board, $id) : null;
+            if (in_array($id, $kept, true)) {
+                $uid = $id;
+            } else {
+                $uid = count(array_unique([...$uids, ...$kept])) < Limits::COMMENT_MENTIONS ? $this->mentionTarget($board, $id) : null;
+            }
             $canon[$id] = $uid;
             if ($uid !== null && !in_array($uid, $uids, true)) {
                 $uids[] = $uid;

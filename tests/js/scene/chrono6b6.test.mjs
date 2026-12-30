@@ -10,7 +10,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-	BOTTOM_PAD, CARD_H, COMPACT_H, COMPACT_W, EDGE, EV_ABOVE, EV_BELOW_ROWS, FLOOR_GAP, TOP_LEGEND, alwaysAbove, cardSize, denseIds, layoutOps, lineYOf, pav,
+	BOTTOM_PAD, BRACKET_STEP, CARD_H, COMPACT_H, COMPACT_W, EDGE, EV_ABOVE, EV_BELOW_ROWS, FLOOR_GAP, TOP_LEGEND, alwaysAbove, cardSize, denseIds, layoutOps, lineYOf, pav,
 } from '../../../src/model/chronoFrame.js'
 import { chronoViews, denseEvents, eventCardOf } from '../../../src/model/chronoView.js'
 import { applyPatch } from '../../../src/model/paths.js'
@@ -89,13 +89,13 @@ function segCross(a, b, c, d) {
 }
 
 describe('job 547 AK1, job 564 AK1: the height', () => {
-	test('(job 564) the line off the middle: "Deutsche Geschichte" 499 high, "Herbst 1989" by the same rule and at most 412; both even', () => {
+	test('(job 564) the line off the middle: "Deutsche Geschichte" 521 high (job 626: three levels of brackets), "Herbst 1989" by the same rule and at most 412; both even', () => {
 		const dg = board(germanHistory)
 		assert.equal(dg.f.data.ch.scale, 'even')
 		const up = TOP_LEGEND + 165 + EV_ABOVE
-		assert.equal(dg.f.h, up + EV_BELOW_ROWS + CARD_H + BOTTOM_PAD)
-		assert.equal(dg.f.h, 499)
-		assert.deepEqual(dg.f.data.chLine, { y: up, h: 499 })
+		assert.equal(dg.f.h, up + EV_BELOW_ROWS + BRACKET_STEP + CARD_H + BOTTOM_PAD)
+		assert.equal(dg.f.h, 521)
+		assert.deepEqual(dg.f.data.chLine, { y: up, h: 521 })
 		assert.equal(lineYOf(dg.f.data, dg.f.h), 285)
 		const hb = board(autumn1989)
 		assert.equal(hb.f.data.ch.scale, 'even')
@@ -116,7 +116,7 @@ describe('job 547 AK2, AK3: one row on each side, stems', () => {
 			for (const below of [false, true]) {
 				const row = cards.filter((c) => c.below === below).sort((p, q) => p.px - q.px || p.x - q.x)
 				for (const c of row) {
-					if (below) assert.equal(c.y, line + EV_BELOW_ROWS, c.text)
+					if (below) assert.equal(c.y, line + EV_BELOW_ROWS + (build === germanHistory ? BRACKET_STEP : 0), c.text)
 					else assert.equal(Math.round((c.y + c.h) * 100) / 100, line - EV_ABOVE, c.text)
 					assert.ok(c.x >= EDGE - 1e-6 && c.x + c.w <= b.f.w - EDGE + 0.01, c.text + ' inside the frame')
 				}

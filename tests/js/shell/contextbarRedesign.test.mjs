@@ -116,11 +116,11 @@ test('AK1: the colour panel opens on the tab picked last while the selection has
 	assert.deepEqual(tabs.map((t) => /tabindex="(-?\d)"/.exec(t)[1]), ['-1', '0', '-1'], 'one tab stop')
 	assert.match(html, /role="tablist" aria-label="Color and text"/)
 	assert.match(html, /role="tabpanel" aria-label="Border"/)
-	assert.match(html, /data-knorke-style="style.strokeWidth"[\s\S]*data-knorke-style="style.dash"[\s\S]*data-knorke-action="custom-color"/, 'Border: palette, width, dash, then "Custom color…"')
+	assert.match(html, /data-knorke-style="style.strokeWidth"[\s\S]*data-knorke-style="style.dash"[\s\S]*data-knorke-action="custom-color"/, 'Border: palette, width, dash, then "Custom color …"')
 	const text = strip(await render({ ...ContextBar, setup(p, c) { const b = ContextBar.setup(p, c); b.toggle('color'); b.pickTab('text'); return b } }, { selection: sel(['shape'], { fontSize: 22 }) }))
 	assert.match(text, /data-knorke-style="style.fontSize"[\s\S]*data-knorke-style="style.align"[\s\S]*data-knorke-style="style.textColor"/, 'Text: size, alignment, colour')
 	const fill = strip(await render({ ...ContextBar, setup(p, c) { const b = ContextBar.setup(p, c); b.toggle('color'); return b } }, { selection: sel(['shape'], { fill: '#ffffff' }) }))
-	assert.match(fill, /data-knorke-style="style.fill"[\s\S]*data-knorke-style="style.fillOpacity"[\s\S]*data-knorke-action="custom-color"/, 'Fill: palette, opacity, then "Custom color…"')
+	assert.match(fill, /data-knorke-style="style.fill"[\s\S]*data-knorke-style="style.fillOpacity"[\s\S]*data-knorke-action="custom-color"/, 'Fill: palette, opacity, then "Custom color …"')
 })
 
 test('AK2: moreGroups – the groups of "…" in their order; locked: copy and unlock only; a blocked group stays; none without a selection', () => {
@@ -136,7 +136,7 @@ test('AK2: moreGroups – the groups of "…" in their order; locked: copy and u
 	assert.deepEqual(moreGroups(sel(['connector'])).find((g) => g.includes('arrange')), undefined, 'connectors never arrange (their box is derived)')
 })
 
-test('AK2: an entry of "…" emits what the bar\'s button did; "Arrange…" opens the panel at "…"; opening "…" closes the open panel; openArrange (the right-click menu) only with arrange', async () => {
+test('AK2: an entry of "…" emits what the bar\'s button did; "Arrange …" opens the panel at "…"; opening "…" closes the open panel; openArrange (the right-click menu) only with arrange', async () => {
 	const props = reactive({ selection: sel(['sticky'], { box: { x: 0, y: 0, w: 100, h: 100, r: 0 } }), at: null, room: null, apple: false })
 	const { bindings, emitted } = setupOf(ContextBar, props)
 	const ev = { type: 'click', detail: 1 }
@@ -188,7 +188,7 @@ test('AK2: "…" renders as NcActions in #knorke-menus, named "More actions", th
 	assert.match(css, /\.knorke-more--danger \.action-button \{\s*color: var\(--color-error-text, #8a0000\) !important;/)
 })
 
-test('AK5: "Custom color…" shows and hides the hex row (aria-expanded, aria-controls); it starts closed; the white and black swatches carry the edge', async () => {
+test('AK5: "Custom color …" shows and hides the hex row (aria-expanded, aria-controls); it starts closed; the white and black swatches carry the edge', async () => {
 	const { bindings } = setupOf(ColorPicker, { path: 'style.fill', palette: PALETTE.map((e) => e.light), color: null, boardColors: [], label: 'Fill' })
 	assert.equal(bindings.custom.value, false)
 	const closed = strip(await render(ColorPicker, { path: 'style.fill', palette: PALETTE.map((e) => e.light), color: null, boardColors: [], label: 'Fill' }))
@@ -260,7 +260,7 @@ test('job 230: Esc inside the panel "Arrange" (opened from "…", no toggle of i
 	assert.equal(esc().stopped, false)
 })
 
-test('job 230 round 1: an entry of "…" by key gives "…" the focus back (or the canvas without the bar); a focus the view moved stays; "Arrange…" by key focuses its first field', async () => {
+test('job 230 round 1: an entry of "…" by key gives "…" the focus back (or the canvas without the bar); a focus the view moved stays; "Arrange …" by key focuses its first field', async () => {
 	const props = reactive({ selection: sel(['sticky'], { box: { x: 0, y: 0, w: 100, h: 100, r: 0 } }), at: null, room: null, apple: false })
 	const { bindings, emitted } = setupOf(ContextBar, props)
 	const focused = []
@@ -300,7 +300,7 @@ test('job 230 round 1: an entry of "…" by key gives "…" the focus back (or t
 	} finally {
 		globalThis.document = saved
 	}
-	// "Arrange…" by key opens the panel and asks for the focus in its first field (narrow layout: at once)
+	// "Arrange …" by key opens the panel and asks for the focus in its first field (narrow layout: at once)
 	const fields = []
 	bindings.runMore('arrange', { type: 'click', detail: 0 })
 	assert.equal(bindings.panel.value, 'arrange')

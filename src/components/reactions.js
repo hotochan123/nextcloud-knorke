@@ -77,9 +77,12 @@ export function popoverPlace(rect, size, board) {
 }
 
 /**
- * @param {{name: string, mine: boolean}} p one person of a reaction
- * @return {string} the name, the own one as "{name} (you)"
+ * @param {{name: string, mine: boolean, gone?: boolean}} p one person of a reaction
+ * @return {string} the name, the own one as "{name} (you)", a deleted account's as "Deleted user"
  */
 export function nameLine(p) {
+	if (p.gone) {
+		return t('knorke', 'Deleted user')
+	}
 	return p.mine ? t('knorke', '{name} (you)', { name: p.name }) : p.name
 }

@@ -129,7 +129,7 @@ test('R16: E31 – canvas selection, counter 0, start with 3 votes, scene state,
 		[/\[data-knorke-action=vote-clear\][\s\S]*\(await sceneVote\(x\.page\)\) === null/, 'Close results → voteState null'],
 		[/apiStart\(board, \{ minutes: 10 \}\)[\s\S]*world\.drop\(a\)[\s\S]*bridge\('vote-expire', board\)[\s\S]*\[data-knorke-toast=vote-closed\][\s\S]*state === 'closed'/, 'vote afterwards: route 22, alice leaves, vote-expire, vote-closed, state closed'],
 	]) assert.match(e, re, what)
-	assert.match(src, /export const TEXT3 = \{\n\tendVoting: 'End voting now\? Votes can\\'t be changed afterwards\.',\n\tvoteClosed: 'Voting has ended\.',\n\tvoteLimit: 'You have no votes left\.'/)
+	assert.match(src, /export const TEXT3 = \{\n\tendVoting: 'Votes can\\'t be changed afterwards\.',\n\tvoteClosed: 'Voting has ended\.',\n\tvoteLimit: 'You have no votes left\.'/)
 	const p = part('function e31Pass(vp) {', '\n}\n')
 	assert.match(p, /narrow = vp\.width <= 600/)
 	assert.match(p, /listVote\(g\.page, N\[0\]\)/, 'one vote through [data-knorke-vote-item] (vote-add)')
@@ -161,7 +161,7 @@ test('R16: E33 – reducedMotion everywhere, notes 200 × 200, ±5 %, 3 s / 5 s,
 	assert.match(e, /follows\(g\.page, alicePid, lead, 5000\)/)
 	assert.match(e, /\[data-knorke-participant="\$\{alicePid\}"\]/)
 	assert.match(e, /\[data-knorke-follow-chip\]/)
-	assert.match(e, /touch\(g, 'touchStart'[\s\S]{0,300}K\.forceTick\(g\.page\)[\s\S]{0,400}touch\(g, 'touchEnd', \[\]\)/, 'touchStart, forceTick, wait, touchEnd')
+	assert.match(e, /touch\(g, 'touchStart'[\s\S]{0,500}debug\.forceTick\(\)[\s\S]{0,600}touch\(g, 'touchCancel', \[\]\)[\s\S]{0,60}touch\(g, 'touchEnd', \[\]\)/, 'touchStart, forceTick, wait, a press that lasts too long cancelled, touchEnd')
 	assert.match(e, /held <= 450/)
 	assert.match(e, /Date\.now\(\) - tRel < 1400/, 'no jump before 1.5 s')
 	const mode = e.indexOf("[data-knorke-action=vote-mode]")

@@ -4,7 +4,7 @@
 -->
 <template>
 	<svg class="knorke-aidialog__preview"
-		:viewBox="`-8 -8 ${preview.w + 16} ${preview.h + 16}`"
+		:viewBox="`-8 -8 ${preview.w + 16} ${preview.h + 16 + below}`"
 		role="img"
 		:aria-label="summary">
 		<!-- the board stays light in the dark theme: so does the preview, its texts stay readable -->
@@ -12,7 +12,7 @@
 			:x="-8"
 			:y="-8"
 			:width="preview.w + 16"
-			:height="preview.h + 16"
+			:height="preview.h + 16 + below"
 			fill="#f5f5f5" />
 		<defs>
 			<marker v-for="(c, s) in COLORS"
@@ -63,13 +63,14 @@
 				:stroke-dasharray="b.status === 'removed' ? '6 4' : null"
 				stroke-width="2" />
 			<text v-if="b.label"
-				:x="b.x + b.w / 2"
-				:y="b.y + b.h / 2"
 				text-anchor="middle"
 				dominant-baseline="central"
 				font-size="15"
 				:text-decoration="b.status === 'removed' ? 'line-through' : null"
-				:fill="COLORS[b.status].text">{{ b.label }}</text>
+				:fill="COLORS[b.status].text"><tspan v-for="(ln, j) in rows(b)"
+					:key="j"
+					:x="b.x + b.w / 2"
+					:y="ln.y">{{ ln.text }}</tspan></text>
 		</g>
 	</svg>
 </template>
@@ -82,7 +83,9 @@
  * changed, removed (dashed, struck through) or same; texts as text.
  */
 import { computed } from 'vue'
+import { hasLabel } from '../model/shapes.js'
 import { t } from '../util/l10n.js'
+import { labelRows } from './aiPreview.js'
 
 /** The look of each status (light SVG like the preview of "Create with AI"). */
 const COLORS = Object.freeze({
@@ -95,6 +98,12 @@ const COLORS = Object.freeze({
 const props = defineProps({
 	preview: { type: Object, required: true },
 })
+
+/** (job 774) the label of an event or gateway stands below it, as on the board; the others wrap in their box */
+const under = (b) => hasLabel(b.kind)
+const rows = (b) => labelRows({ ...b, slim: b.kind === 'diamond', ty: under(b) ? b.y + b.h + 16 : undefined })
+/** room for those labels under the lowest shapes */
+const below = computed(() => (props.preview.boxes.some((b) => b.label && under(b)) ? 36 : 0))
 
 const summary = computed(() => {
 	const c = props.preview?.counts ?? { added: 0, changed: 0, removed: 0 }

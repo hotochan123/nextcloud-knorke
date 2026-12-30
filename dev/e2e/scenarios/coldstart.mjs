@@ -33,6 +33,8 @@ const SYNC_RE = /\/(api|pub)\/v1\/boards\/\d+\/sync$/
 const FIRST_RE = /\/(api\/v1\/boards\/\d+\/snapshot|pub\/v1\/boards\/\d+\/snapshot|pub\/v1\/[A-Za-z0-9]{24}\/join)$/
 /** Requests of the app (served by Nextcloud's front controller or as a custom app file). */
 const APP_RE = /\/(custom_)?apps\/knorke\//
+/** What a signed-in page asks for beside its board, without waiting for it: own templates (job 182), "opened" for the board list (job 219), the AI state. */
+const KNOWN_RE = /\/api\/v1\/(templates|boards\/\d+\/(opened|ai))$/
 /** Factory jobs 172 and 217: the lazy chunks, which a page never loads at the start. */
 export const LAZY_RE = /^js\/(emoji|vector|bpmn|csv|shapelib|admin|share|shortcuts|search|outline|moderate|check|ptext|ai|insert|timeview)-[A-Za-z0-9_-]+\.chunk\.mjs$/
 
@@ -49,7 +51,7 @@ export function classify(reqs, pageUrl) {
 	const t0 = reqs[0]?.t ?? 0
 	const pre = firstSync < 0 ? reqs : reqs.slice(0, firstSync)
 	const beforeSync = pre.filter((r) => FIRST_RE.test(r.path))
-	const extra = pre.filter((r) => APP_RE.test(r.path) && !(r.type === 'document' || ASSET_RE.test(r.path) || ICON_RE.test(r.path) || FIRST_RE.test(r.path)))
+	const extra = pre.filter((r) => APP_RE.test(r.path) && !KNOWN_RE.test(r.path) && !(r.type === 'document' || ASSET_RE.test(r.path) || ICON_RE.test(r.path) || FIRST_RE.test(r.path)))
 	return {
 		total: reqs.length,
 		html: reqs.filter((r) => r.type === 'document').length,
@@ -120,7 +122,7 @@ export const E12 = {
 		for (const [label, m] of rows) {
 			t.check(m.status === 200, `[C] ${label}: Seite 200`, m.status)
 			t.check(m.assets <= 5, `[C] ${label}: Assets unter /custom_apps/knorke/(js|css|l10n)/ ≤ 5`, m.assetList)
-			// factory job 172: the emoji list loads only with "More…" of the reaction picker;
+			// factory job 172: the emoji list loads only with "More …" of the reaction picker;
 			// job 217: the rarely used parts only on their first use
 			t.check(!m.assetList.some((x) => LAZY_RE.test(x.split('?')[0])), `[C] ${label}: keine Anfrage an js/emoji-*.chunk.mjs oder an die selten genutzten Teile (vector, bpmn, csv, shapelib, admin, share)`, m.assetList)
 			t.check(m.sawSync && m.firstBeforeSync === 1, `[C] ${label}: genau ein Snapshot bzw. Beitritt vor dem ersten /sync`, { firstBeforeSync: m.firstBeforeSync, sawSync: m.sawSync })

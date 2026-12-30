@@ -36,7 +36,7 @@
  *   and count 1
  * - AK5 limits.maxItems 10 with 8 items: 2 good and 2 unknown insert 2 and
  *   count 2
- * Factory job 205 (AK6): "Save as BPMN" and "Insert BPMN file…".
+ * Factory job 205 (AK6): "Save as BPMN" and "Insert BPMN file …".
  * - exportBpmn('board') for the owner, a viewer, a guest, in mode vote and
  *   on a frozen board: one Blob "<title> <date>.bpmn" of type
  *   application/octet-stream, no op, no undo step; 'selection' only the

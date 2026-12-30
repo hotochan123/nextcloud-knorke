@@ -35,6 +35,8 @@
  *                                            account and guest of this browser; components/shapeLibs.js readPrefs)
  *   localStorage   knorke.pdfPage           'a4', 'a3' or 'content' = the page size of "Save as PDF…" (job 207; every board,
  *                                            account and guest of this browser; missing or any other value: content)
+ *   localStorage   knorke.exportUncut       'seen' or 'uncut' = the last choice for cut texts of a PNG, SVG or PDF (job 635;
+ *                                            every board, account and guest of this browser; missing or other: seen)
  *   localStorage   knorke.boardSort         'opened', 'updated' or 'name' = the sort order of the board list (job 219;
  *                                            every account of this browser; missing or any other value: updated)
  */
@@ -147,6 +149,7 @@ export const keys = Object.freeze({
 	wheel: () => 'knorke.wheel',
 	bubbles: () => 'knorke.bubbles',
 	pdfPage: () => 'knorke.pdfPage',
+	exportUncut: () => 'knorke.exportUncut',
 })
 
 /**

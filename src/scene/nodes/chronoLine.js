@@ -11,8 +11,8 @@
  * sets the zoom step on them. Never imports frame.js, which builds on this.
  */
 import { chLabel, chronoTexts, lineEnd, localToday, padOf, refX, ticks, xOf, yearsText } from '../../model/chrono.js'
-import { catsOf, chronoMetrics, legendShown, lineOfData, lineYOf } from '../../model/chronoFrame.js'
-import { halfBand, lineAt, rowsBelow, zoomAxis, zoomStep } from '../../model/chronoZoom.js'
+import { YEAR_Y, catsOf, legendShown, lineOfData, lineYOf } from '../../model/chronoFrame.js'
+import { halfBand, lineAt, yearsRow, zoomAxis, zoomStep } from '../../model/chronoZoom.js'
 import { lineWidth } from '../../model/planView.js'
 import { boldLineWidth } from '../../model/text.js'
 import { dateLanguage, shownAt } from '../../model/timeFormat.js'
@@ -30,7 +30,7 @@ export const CH_MUTED = '#5c5f63'
 export const CH_FUTURE_FILL = '#e0e0dd'
 export const CH_FUTURE_ALPHA = 0.7
 export const CH_FUTURE_DASH = Object.freeze([8, 6])
-/** (Job 549, round 6b "Lupe: Fläche, Grenzen") A magnifier: its area, name, borders (with the gap around the band) and break sign. */
+/** (Job 549, round 6b "Lupe: Fläche, Grenzen") A magnifier: its area, name, borders (with the gap around the line) and break sign. */
 export const LENS_FILL = '#e0e0dd'
 export const LENS_ALPHA = 0.42
 export const LENS_NAME_SIZE = 12
@@ -74,7 +74,7 @@ export const ZOOM_LENS_Y = 14
  * margin to its margin (dashed CH_FUTURE_DASH in the future area, which is
  * tinted CH_FUTURE_FILL at CH_FUTURE_ALPHA); at each label a mark of 1 screen
  * px from TICK_Y to TICK_Y + TICK_LEN under the line in CH_MUTED; the labels
- * with their middle at the years' y (chronoFrame.js chronoMetrics: lower for
+ * with their middle at the years' y (chronoFrame.js YEAR_Y: lower for
  * more than one level of brackets), a major one (a decade, a January, a
  * month's first) TICK_MAJOR_SIZE bold in CH_INK, the others TICK_SIZE in
  * CH_MUTED; logarithmic each power of ten as its number (yearsText) bold.
@@ -148,7 +148,7 @@ export function buildChrono(ctx, item, w, H, today = localToday(), small = [], v
 	}
 	const lensEdges = (v.lenses ?? []).flatMap((l) => [l.x0, l.x1]).filter((x) => Number.isFinite(x) && x >= 0 && x <= w)
 	if (lensEdges.length > 0) {
-		// the borders: 1 screen px, dashed, with a gap around the line and its band (nothing lies on the band)
+		// the borders: 1 screen px, dashed, with a gap around the line
 		const borders = new ctx.Shape({
 			...SHAPE_BASE,
 			stroke: LENS_BORDER,
@@ -310,7 +310,7 @@ export function buildChrono(ctx, item, w, H, today = localToday(), small = [], v
 		},
 	})
 	group.add(out.ticks)
-	const ly = y + v.metrics.yearY
+	const ly = y + YEAR_Y
 	// (job 545, round 6b) the labels of the years on a white ground in the frame's label group (entry.labels, drawn
 	// above every item): the stems of the events run under them
 	out.labels = makeGroup(ctx)
@@ -442,7 +442,7 @@ function tx0Lens(k) {
 function bareChronoView(item, H) {
 	const ch = item.data.ch
 	const cats = catsOf(ch).map((c) => ({ ...c, ...(PALETTE.find((p) => p.key === c.color) ?? { light: '#e0e0dd', strong: '#6f6f6d' }) }))
-	return { kind: 'chrono', lineY: lineYOf(item.data, H), pad: padOf(ch), metrics: chronoMetrics(0), cats, legend: legendShown(ch), points: [], labels: () => new Map(), overview: null }
+	return { kind: 'chrono', lineY: lineYOf(item.data, H), pad: padOf(ch), cats, legend: legendShown(ch), points: [], labels: () => new Map(), overview: null }
 }
 
 /**
@@ -461,7 +461,7 @@ function axisAt(o, s) {
 
 /**
  * (Job 551, round 6b step 9) Paints a chronology's own parts below CARD_STEP, all in screen size (k world units per
- * screen px): each magnifier's borders (dashed 4/4, 1 px, with the gap of half the band + 8 around the line) and its
+ * screen px): each magnifier's borders (dashed 4/4, 1 px, with a gap around the line) and its
  * break sign, at the label step its name at the top; the axis (chronoZoom.js zoomAxis: a mark and the label on a white
  * ground in the row of the years); below LABEL_STEP the overview (chronoZoom.js overviewLayout): the strip of density,
  * the stems and the row of names and signs, each magnifier's short name in the row of the years. The borders, break
@@ -479,11 +479,11 @@ function paintZoom(c, o, back) {
 	const k = 1 / s
 	const v = o.view
 	const y = Number.isFinite(v?.lineY) ? v.lineY : o.H / 2
-	const hb = halfBand(s, step)
-	const R = rowsBelow(step, s)
+	const hb = halfBand(s)
+	const yr = yearsRow(step, s)
 	const taken = []
 	// (round 1) the row of the years only while it lies inside the frame
-	const yearsIn = y + R.yr + (ZOOM_AXIS_SIZE * 0.62 + 2) * k <= o.H
+	const yearsIn = y + yr + (ZOOM_AXIS_SIZE * 0.62 + 2) * k <= o.H
 	const ov = step === 'over' && typeof v.overview === 'function' ? v.overview(s) : null
 	for (const l of v.lenses ?? []) {
 		const x0 = Math.max(0, Math.min(o.w, l.x0))
@@ -493,7 +493,7 @@ function paintZoom(c, o, back) {
 			const t = chronoTexts().lensShort.replace('{k}', String(l.k))
 			const tw = (boldLineWidth(t, ZOOM_LENS_SIZE)) * k
 			taken.push({ l: x0 + 6 * k, r: x0 + 6 * k + tw })
-			if (!back) plateText(c, t, x0 + 6 * k, y + R.yr, ZOOM_LENS_SIZE, k, { bold: true, colour: CH_INK })
+			if (!back) plateText(c, t, x0 + 6 * k, y + yr, ZOOM_LENS_SIZE, k, { bold: true, colour: CH_INK })
 		}
 		if (!back) continue
 		if (step === 'label') {
@@ -527,7 +527,7 @@ function paintZoom(c, o, back) {
 		}
 	}
 	// (job 620) the squeezed gaps: their borders under the items, the break sign on the line and, at the label step
-	// while it has room (the gap and what stays true to scale beside it), the label over the band
+	// while it has room (the gap and what stays true to scale beside it), the label over the line
 	for (const g of v.gaps ?? []) {
 		if (!(Number.isFinite(g.x0) && g.x1 > g.x0 && g.x0 >= 0 && g.x1 <= o.w)) continue
 		const mx = (g.x0 + g.x1) / 2
@@ -564,16 +564,16 @@ function paintZoom(c, o, back) {
 		}
 	}
 	if (back) return
-	// the axis: a mark under the band, the label in the row of the years
+	// the axis: a mark under the line, the label in the row of the years
 	for (const t of yearsIn ? axisAt(o, s) : []) {
 		const tw = (t.major ? boldLineWidth(t.text, ZOOM_AXIS_SIZE) : lineWidth(t.text, ZOOM_AXIS_SIZE)) * k
 		if (taken.some((q) => t.x - tw / 2 < q.r + 8 * k && t.x + tw / 2 > q.l - 8 * k)) continue
 		c.setAttr('fillStyle', CH_MUTED)
 		c.fillRect(t.x - 0.5 * k, y + hb + 2 * k, k, (t.major ? 7 : 5) * k)
-		plateText(c, t.text, t.x, y + R.yr, ZOOM_AXIS_SIZE, k, { bold: t.major, colour: t.major ? CH_INK : CH_MUTED, align: 'center' })
+		plateText(c, t.text, t.x, y + yr, ZOOM_AXIS_SIZE, k, { bold: t.major, colour: t.major ? CH_INK : CH_MUTED, align: 'center' })
 	}
 	if (!ov) return
-	// the strip: a stack of boxes per class, from STRIP_GAP over the band upwards
+	// the strip: a stack of boxes per class, from STRIP_GAP over the line upwards
 	for (const b of ov.bins) {
 		let yy = y - hb - ov.gap * k
 		const bw = Math.max(k, b.x1 - b.x0 - k)

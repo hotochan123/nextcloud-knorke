@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 /*
- * (job 143) The hint "Add title…" above the one selected frame without a
+ * (job 143) The hint "Add title …" above the one selected frame without a
  * title, in the renderer's uiGroup (the scene decides when it shows). A
  * fixed translated text through Konva, never markup; it is no control.
  *
@@ -38,7 +38,7 @@ export function titleHintBox(abs, textW) {
 
 /** @return {string} the hint's text (job 158: the scene measures it for the second click) */
 export function titleHintText() {
-	return t('knorke', 'Add title…')
+	return t('knorke', 'Add title …')
 }
 
 /**

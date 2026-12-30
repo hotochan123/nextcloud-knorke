@@ -3,17 +3,22 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 /*
- * Factory job 623 (a dropped picture file never opens a new tab), the scene
+ * Factory job 623 (a dropped picture file never opens a new tab) and job 645
+ * (the picture field only while a file is dragged, on the card), the scene
  * (SceneManager, ChronoController; the renderer is a stub):
- * - AK1 the picture field of the selected event takes a file over its whole
- *   area, also where it sticks out of the chronology's frame (above it, or
- *   below it for a card under the line); beside it outside the frame nothing
- * - AK2 dragover there is allowed with the effect "copy", the drop asks for
- *   the event's picture (intent chDrop with event); inside the frame as before
+ * - 645 AK1 a selected event without a picture shows no field without a drag
+ * - 645 AK2 while a file is dragged over the board its card is the field,
+ *   wherever the pointer is; on the card the file goes to the event (no "+"),
+ *   also where the card sticks out of the frame (job 623)
+ * - 645 AK3 the field goes on drop, dragleave, Esc and FILE_DRAG_IDLE_MS
+ *   after the last dragover
+ * - 645 AK4 the line beside the card as before; no field, no drop for an
+ *   event with a picture, locked, a locked chronology, mode view, no selection
  */
-import { test, afterEach } from 'node:test'
+import { test, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { setupScene } from './sceneHarness.mjs'
+import { FILE_DRAG_IDLE_MS } from '../../../src/scene/ChronoController.js'
 
 const F = '01JA00000000000000000000F1'
 const A = '01JA00000000000000000000E1'
@@ -30,86 +35,168 @@ let h = null
 afterEach(() => {
 	h?.restore()
 	h = null
+	mock.timers.reset()
 })
 
+const field = () => h.scene.stats().chronoUi?.field ?? null
+const over = (x, y, d = dt()) => h.pointer('dragover', x, y, { dataTransfer: d })
+const drop = (x, y, d = dt()) => h.pointer('drop', x, y, { dataTransfer: d })
+/** The empty canvas far right of the chronology. */
+const EMPTY = { x: 1200, y: 700 }
+
+/** @return {object|null} the field while a file is dragged over the empty canvas */
 function setup(items, sel = [A]) {
 	h = setupScene(items)
 	h.frame()
 	h.scene.setSelection(sel)
 	h.frame()
-	return h.scene.stats().chronoUi?.field ?? null
+	assert.equal(field(), null, 'no field without a drag')
+	over(EMPTY.x, EMPTY.y)
+	h.frame()
+	return field()
 }
-const over = (x, y, d = dt()) => h.pointer('dragover', x, y, { dataTransfer: d })
-const drop = (x, y, d = dt()) => h.pointer('drop', x, y, { dataTransfer: d })
 
-test('AK1/AK2: the part of the picture field above the frame takes the file as the event\'s picture; beside it nothing', () => {
+test('645 AK1: no field on a selected event without a drag, for a card, a key event without a picture, a compact card', () => {
+	for (const evKind of ['card', 'key', 'compact']) {
+		h = setupScene([chrono(), event({}, { evKind })])
+		h.frame()
+		h.scene.setSelection([A])
+		h.frame()
+		assert.equal(field(), null, evKind)
+		h.restore()
+		h = null
+	}
+})
+
+test('645 AK2: while a file is dragged the card is the field, wherever the pointer is; on it the file goes to the event', () => {
 	const f = setup([chrono(), event()])
-	assert.ok(f && f.y < TOP, 'the field sticks out above the frame: ' + JSON.stringify(f))
+	assert.ok(f, 'the field shows while the pointer is on the empty canvas')
+	// the card as drawn: as wide as the event, inside the frame, no box above or below it
+	assert.deepEqual([f.x, f.w], [100 + 240, 160], JSON.stringify(f))
+	assert.ok(f.y >= TOP && f.y + f.h <= TOP + 360 && f.h < 120, JSON.stringify(f))
 	const x = f.x + f.w / 2
-	const y = f.y + 4
+	const y = f.y + f.h / 2
 	assert.deepEqual(h.scene.chronoDragOver({ x, y }), { id: F, at: null, event: A })
 	const e = over(x, y)
 	assert.equal(e.defaultPrevented, true, 'the drop is allowed')
 	assert.equal(e.dataTransfer.dropEffect, 'copy')
+	h.frame()
 	assert.equal(h.scene.stats().chronoUi?.plus ?? null, null, 'no "+" on the line: the picture goes to the event')
-	const d = drop(x, y)
-	assert.equal(d.defaultPrevented, true)
+	assert.equal(drop(x, y).defaultPrevented, true)
 	assert.deepEqual(h.intents('chDrop'), [{ type: 'chDrop', id: F, event: A, file: PNG }])
-	// beside the field, still outside the frame: the scene takes nothing (the session's guard refuses it)
-	h.log.length = 0
-	for (const [px, py] of [[f.x - 6, y], [f.x + f.w + 6, y], [x, f.y - 6]]) {
-		assert.equal(h.scene.chronoDragOver({ x: px, y: py }), null)
+})
+
+test('645 AK2 (job 623): beside the card outside the frame nothing; nothing covers the frame above the card', () => {
+	const f = setup([chrono(), event()])
+	const x = f.x + f.w / 2
+	for (const [px, py] of [[x, TOP - 6], [x, TOP - 60], [f.x - 30, TOP - 6]]) {
+		assert.equal(h.scene.chronoDragOver({ x: px, y: py }), null, JSON.stringify([px, py]))
 		assert.equal(over(px, py).defaultPrevented, false)
 		assert.equal(drop(px, py).defaultPrevented, false)
 	}
 	assert.deepEqual(h.intents('chDrop'), [])
 })
 
-test('AK1: inside the frame as before: the line a picture card at the date, the field and the box of the selected event its picture', () => {
-	const f = setup([chrono(), event({ y: 100 })])
-	assert.ok(f && f.y >= TOP, 'the whole field lies in the frame')
-	assert.deepEqual(h.scene.chronoDragOver({ x: 100 + 6 * 80 + 10, y: 300 }), { id: F, at: '2022' })
-	drop(100 + 6 * 80 + 10, 300)
+test('645 AK3: the field goes on drop, dragleave, Esc and after the idle time', () => {
+	mock.timers.enable({ apis: ['setTimeout'] })
+	setup([chrono(), event()])
+	drop(EMPTY.x, EMPTY.y)
+	h.frame()
+	assert.equal(field(), null, 'drop')
+	over(EMPTY.x, EMPTY.y)
+	h.frame()
+	assert.ok(field())
+	h.pointer('dragleave', EMPTY.x, EMPTY.y, { dataTransfer: dt() })
+	h.frame()
+	assert.equal(field(), null, 'dragleave')
+	over(EMPTY.x, EMPTY.y)
+	h.frame()
+	assert.ok(field())
+	h.key('Escape')
+	h.frame()
+	assert.equal(field(), null, 'Esc')
+	h.scene.setSelection([A])
+	h.frame()
+	over(EMPTY.x, EMPTY.y)
+	mock.timers.tick(FILE_DRAG_IDLE_MS - 100)
+	over(EMPTY.x, EMPTY.y)
+	mock.timers.tick(FILE_DRAG_IDLE_MS - 100)
+	h.frame()
+	assert.ok(field(), 'a dragover keeps it')
+	mock.timers.tick(200)
+	h.frame()
+	assert.equal(field(), null, 'idle: gone')
+})
+
+test('645 AK4: the line beside the card as before: a picture card at the date', () => {
+	const f = setup([chrono({ h: 600 }), event({ y: 180 })])
+	assert.ok(f)
+	assert.deepEqual(h.scene.chronoDragOver({ x: 100 + 6 * 80 + 10, y: 400 }), { id: F, at: '2022' })
+	drop(100 + 6 * 80 + 10, 400)
+	over(EMPTY.x, EMPTY.y)
 	drop(f.x + f.w / 2, f.y + f.h / 2)
 	assert.deepEqual(h.intents('chDrop'), [{ type: 'chDrop', id: F, at: '2022', file: PNG }, { type: 'chDrop', id: F, event: A, file: PNG }])
 })
 
-test('AK1: a card under the line at the frame\'s bottom: its field sticks out below and takes the file too', () => {
+test('645 AK4 (round 1): the stem between the card and the line shows "+" and a drop there makes a picture card at the date', () => {
+	const f = setup([chrono(), event()])
+	const x = f.x + 20
+	const y = f.y + f.h + 12
+	const ab = h.model.abs(A)
+	assert.ok(y > f.y + f.h && y < ab.y + ab.h, 'inside the event box, below its card: ' + JSON.stringify({ ab, f }))
+	const o = h.scene.chronoDragOver({ x, y })
+	assert.ok(o && typeof o.at === 'string' && o.event === undefined, JSON.stringify(o))
+	h.frame()
+	assert.ok(h.scene.stats().chronoUi?.plus, 'the "+" shows')
+	drop(x, y)
+	assert.deepEqual(h.intents('chDrop'), [{ type: 'chDrop', id: F, at: o.at, file: PNG }])
+})
+
+test('645 AK4: a card under the line: the field is the card below the line and takes the file', () => {
 	const f = setup([chrono(), event({ y: 240 }, { side: 'below' })])
 	assert.ok(f, 'the field shows')
 	const x = f.x + f.w / 2
 	const y = f.y + f.h - 2
-	assert.ok(y > TOP + 360)
 	assert.equal(over(x, y).defaultPrevented, true)
 	drop(x, y)
 	assert.deepEqual(h.intents('chDrop'), [{ type: 'chDrop', id: F, event: A, file: PNG }])
 })
 
-test('risks: no field, no drop outside the frame: an event with a picture, a locked event, a locked chronology, mode view, no selection', () => {
+test('645 AK4 risks: no field, the card does not take the file, the drop never gives the event a picture: a picture, a locked event, a locked chronology, mode view, no selection', () => {
 	const f = setup([chrono(), event()])
 	const at = { x: f.x + f.w / 2, y: f.y + 4 }
 	const none = (items, sel, why, prep = () => {}) => {
 		h.restore()
-		setup(items, sel)
+		h = setupScene(items)
+		h.frame()
+		h.scene.setSelection(sel)
 		prep()
-		assert.equal(h.scene.chronoDragOver(at), null, why)
-		assert.equal(over(at.x, at.y).defaultPrevented, false, why)
+		h.frame()
+		over(EMPTY.x, EMPTY.y)
+		h.frame()
+		assert.equal(field(), null, why)
+		const o = h.scene.chronoDragOver(at)
+		assert.equal(o?.event, undefined, why)
+		assert.equal(h.scene.stats().chronoUi?.field ?? null, null, why)
+		// (round 1) the drop does what the drag showed: never the event's picture (a picture stays, a locked event too)
 		drop(at.x, at.y)
-		assert.deepEqual(h.intents('chDrop'), [], why)
+		assert.deepEqual(h.intents('chDrop').filter((i) => 'event' in i), [], why)
 	}
 	none([chrono(), event({}, { evKind: 'image', img: ['data:image/png;base64,AAAA'] })], [A], 'it has a picture')
 	none([chrono(), event({ lock: { by: 'u1', at: 1 } })], [A], 'a locked event')
 	none([chrono({ lock: { by: 'u1', at: 1 } }), event()], [A], 'a locked chronology')
 	none([chrono(), event()], [], 'nothing selected')
-	none([chrono(), event()], [A], 'mode view', () => {
-		h.scene.setMode('view')
-		h.frame()
-	})
+	none([chrono(), event()], [A], 'mode view', () => h.scene.setMode('view'))
 })
 
-test('a drag without files is not the scene\'s', () => {
-	const f = setup([chrono(), event()])
-	const e = h.pointer('dragover', f.x + f.w / 2, f.y + 4, { dataTransfer: { types: ['text/plain'], dropEffect: 'move' } })
+test('a drag without files is not the scene\'s and shows no field', () => {
+	h = setupScene([chrono(), event()])
+	h.frame()
+	h.scene.setSelection([A])
+	h.frame()
+	const e = h.pointer('dragover', 340, 110, { dataTransfer: { types: ['text/plain'], dropEffect: 'move' } })
+	h.frame()
 	assert.equal(e.defaultPrevented, false)
 	assert.equal(e.dataTransfer.dropEffect, 'move')
+	assert.equal(field(), null)
 })

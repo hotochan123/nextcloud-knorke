@@ -41,6 +41,9 @@
 					:maxlength="TAG_NAME_MAX"
 					data-knorke-tag-name
 					@keydown.esc.stop.prevent="cancelEdit">
+				<p v-if="full(name)" class="knorke-tags__empty" role="status" data-knorke-tag-full>
+					{{ t('knorke', 'At most {max} characters.', { max: TAG_NAME_MAX }) }}
+				</p>
 				<div class="knorke-tags__colors" role="radiogroup" :aria-label="t('knorke', 'Color')">
 					<button v-for="c in TAG_COLORS"
 						:key="c"
@@ -79,6 +82,9 @@
 					:aria-label="t('knorke', 'Search or create a tag')"
 					data-knorke-tag-search
 					@keydown.enter.prevent="enter">
+				<p v-if="full(query)" class="knorke-tags__empty" role="status" data-knorke-tag-full>
+					{{ t('knorke', 'At most {max} characters.', { max: TAG_NAME_MAX }) }}
+				</p>
 				<ul class="knorke-tags__list">
 					<li v-for="tg in shown"
 						:key="tg.id"
@@ -270,6 +276,11 @@ function focusFirst() {
 /** @param {boolean} focus the canvas gets the focus (Esc, the close button) */
 function close(focus) {
 	emit('action', 'close', focus)
+}
+
+/** @param {string} v a field's text; true: it takes no more characters (maxlength), the hint says so */
+function full(v) {
+	return v.length >= TAG_NAME_MAX
 }
 
 function enter() {

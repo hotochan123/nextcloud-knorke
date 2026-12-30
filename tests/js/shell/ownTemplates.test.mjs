@@ -6,7 +6,7 @@
  * Factory job 182 (template suggestions) in the shell, run in Node with
  * ./sfc.mjs (@nextcloud/vue as stubs that render their default slots):
  * - AK10 the board menu: save-template right after download-board with a
- *   template right ('suggest': "Suggest as template…", 'save': "Save as
+ *   template right ('suggest': "Suggest as template …", 'save': "Save as
  *   template…") in every role and mode, frozen too, none without one; the
  *   context menu on items: save-template after export-csv with
  *   env.templateRight, never on the empty canvas
@@ -76,7 +76,7 @@ beforeEach(() => {
 // ---- AK10: the board menu ---------------------------------------------------------
 
 const ITEM = (label) => Object.freeze({ kind: 'action', key: 'save-template', label, icon: icons.board, group: 'root' })
-const LABELS = Object.freeze({ suggest: 'Suggest as template…', save: 'Save as template…' })
+const LABELS = Object.freeze({ suggest: 'Suggest as template …', save: 'Save as template …' })
 
 test('AK10 boardMenuItems: save-template right after download-board with templateRight suggest or save (its label), with and without canEdit and edit (every role, mode, frozen); null and anything else: none', () => {
 	assert.deepEqual(TEMPLATE_RIGHTS, ['suggest', 'save'])
@@ -133,10 +133,10 @@ test('AK10 TopBar: templateRight brings save-template on the root of "More" with
 
 const note = { ids: ['id0'], count: 1, types: new Set(['sticky']), fields: [], mixed: [], canConnect: false, box: null }
 
-test('AK10 menuEntries on items: save-template after export-csv with env.templateRight suggest or save, else missing; never on the empty canvas; the label follows the right, no shortcut', () => {
+test('AK10 menuEntries on items: save-template after export-csv (job 639: after "Export ▸") with env.templateRight suggest or save, else missing; never on the empty canvas; the label follows the right, no shortcut', () => {
 	for (const right of ['suggest', 'save']) {
 		const on = menuEntries(note, 'id0', { templateRight: right })
-		assert.equal(on.indexOf('save-template'), on.indexOf('export-csv') + 1, right)
+		assert.equal(on.indexOf('save-template'), on.indexOf('export') + 1, right)
 		const locked = { ...note, unlockable: 0, lockable: 0, locked: 1 }
 		assert.ok(menuEntries(locked, 'id0', { templateRight: right }).includes('save-template'), 'locked items too')
 		assert.ok(!menuEntries(null, null, { templateRight: right, items: 3 }).includes('save-template'), 'never on the empty canvas')
@@ -146,7 +146,7 @@ test('AK10 menuEntries on items: save-template after export-csv with env.templat
 		assert.ok(!menuEntries(note, 'id0', { templateRight: none }).includes('save-template'), String(none))
 	}
 	assert.equal(MENU_ITEMS.indexOf('save-template'), MENU_ITEMS.indexOf('export-csv') + 1)
-	assert.equal(menuLabel('save-template'), 'Suggest as template…')
+	assert.equal(menuLabel('save-template'), 'Suggest as template …')
 	assert.equal(menuShortcut('save-template', false), null)
 	assert.equal(menuShortcut('save-template', true), null)
 })
@@ -156,7 +156,7 @@ test('AK10 ContextMenu.vue: with templateRight the menu on items renders save-te
 	const items = (html) => [...html.matchAll(/data-knorke-menu-item="([a-z-]+)"/g)].map((m) => m[1])
 	for (const right of ['suggest', 'save']) {
 		const html = await render(ContextMenu, { menu, selection: note, host: null, canPaste: false, apple: false, templateRight: right })
-		assert.deepEqual(items(html).slice(-3), ['export-csv', 'save-template', 'delete'], 'job 230: before Delete, the last entry')
+		assert.deepEqual(items(html).slice(-3), ['export', 'save-template', 'delete'], 'job 230: before Delete, the last entry; job 639: right below "Export ▸"')
 		assert.match(html, new RegExp(`data-knorke-menu-item="save-template"[\\s\\S]*?${LABELS[right]}`))
 	}
 	assert.ok(!items(await render(ContextMenu, { menu, selection: note, host: null, canPaste: false, apple: false })).includes('save-template'))
@@ -342,8 +342,8 @@ test('AK11 admin section (job 281 AK7): the suggestions (sketch, name, note, "su
 	const html = await render(adminWith(REVIEW), {})
 	// job 281: title and intro moved into the head of the collapsible section (AdminSettings.vue)
 	assert.match(html, /^<div class="knorke-admin-templates" data-knorke-admin="templates" data-knorke-admin-templates-state="ready"><h3 /)
-	assert.match(html, /<h3 class="knorke-admin__heading" tabindex="-1" data-knorke-admin-heading="suggestions">\s*Suggestions\s*<\/h3>/)
-	assert.match(html, /<h3 class="knorke-admin__heading" tabindex="-1" data-knorke-admin-heading="adopted">\s*Adopted templates\s*<\/h3>/)
+	assert.match(html, /<h3 class="knorke-admin__heading" tabindex="-1" data-knorke-admin-heading="suggestions"[^>]*>\s*Suggestions\s*<\/h3>/)
+	assert.match(html, /<h3 class="knorke-admin__heading" tabindex="-1" data-knorke-admin-heading="adopted"[^>]*>\s*Adopted templates\s*<\/h3>/)
 	const row = (attr, id) => new RegExp(`<li class="knorke-admin-templates__row" ${attr}="${id}">([\\s\\S]*?)</li>`).exec(html)?.[1] ?? ''
 	const r1 = row('data-knorke-suggestion', 31)
 	assert.match(r1, /^<svg class="knorke-templates__sketch knorke-admin-templates__sketch" viewBox="0 0 120 80" aria-hidden="true" focusable="false"><rect class="knorke-templates__frame" x="4" y="4" width="40" height="40"><\/rect><\/svg>/i, 'the same sketch as the insert dialog')
@@ -427,7 +427,7 @@ test('audit: "Check content" loads a suggestion through route 30 and shows what 
 	const r1 = /data-knorke-suggestion="31">([\s\S]*?)<\/li>/.exec(html)[1]
 	assert.match(r1, /data-knorke-template-inspect="ready">\s*2 items ·\s*links: https:\/\/evil\.example\/login, www\.x\.example, mailto:it@x\.example\s*</)
 	assert.doesNotMatch(r1, /<a /, 'links are text, never anchors')
-	assert.doesNotMatch(r1, /template-inspect"/, 'no button once checked')
+	assert.match(r1, /data-knorke-action="template-inspect"[\s\S]*data-knorke-action="template-adopt"/, 'F92: the button keeps its place once checked, "Adopt" never moves there')
 	assert.match(r1, /<rect[^>]*x="4" y="12" width="56" height="56"/i)
 	const r2 = /data-knorke-suggestion="32">([\s\S]*?)<\/li>/.exec(html)[1]
 	assert.match(r2, /data-knorke-template-inspect="error">\s*The content could not be loaded\.\s*</)
@@ -544,8 +544,8 @@ test('the board view: route 28 on opening (accounts), its right to the top bar a
 test('the texts of Verhalten 10 and the other new ones have their German entries in l10n/de.json', () => {
 	const de = JSON.parse(read('l10n/de.json')).translations
 	const want = {
-		'Suggest as template…': 'Als Vorlage vorschlagen …',
-		'Save as template…': 'Als Vorlage speichern …',
+		'Suggest as template …': 'Als Vorlage vorschlagen …',
+		'Save as template …': 'Als Vorlage speichern …',
 		'Note for the admins (optional)': 'Hinweis an die Admins (optional)',
 		'Template suggested. An admin decides whether to adopt it.': 'Vorlage vorgeschlagen. Ein Admin entscheidet, ob sie übernommen wird.',
 		'Template saved. Everyone can now insert it.': 'Vorlage gespeichert. Alle können sie jetzt einfügen.',

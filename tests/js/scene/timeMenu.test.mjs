@@ -183,7 +183,7 @@ describe('job 588: mode edit, a finger held in a row of a locked plan', () => {
 		assert.deepEqual(h.intents('contextMenu'), [{ type: 'contextMenu', id: F, at: [400, 300], cell: L2 }])
 		assert.deepEqual(h.scene.getSelection(), [F])
 		h.restore()
-		setup('edit', [plan()])
+		setup('edit', [plan(), bar()])
 		touch('pointerdown', 400, 300)
 		mock.timers.tick(LONG_PRESS_MS)
 		touch('pointerup', 400, 300)

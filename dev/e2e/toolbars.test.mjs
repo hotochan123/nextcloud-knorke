@@ -40,7 +40,7 @@ test('index: E94, E94@820x1180 and E94@360x780 once each, directly after E93, be
 })
 
 test('E94: real input and the hooks of AK7', () => {
-	assert.match(src, /const ORDER = \['select', 'hand', 'sticky', 'shape', 'text', 'connector', 'frame', 'more'\]/)
+	assert.match(src, /const ORDER = \['select', 'hand', 'sticky', 'shape', 'text', 'pen', 'connector', 'frame', 'more', 'insert'\]/)
 	assert.match(src, /\[data-knorke-tool=frame\]`\)\.first\(\)\.click\(\{ button: 'right' \}\)/, 'a right-click')
 	assert.match(src, /\[data-knorke-tool-variants=sticky\] \[data-knorke-tool-option=pad\]/)
 	assert.match(src, /\[data-knorke-tool-variants=connector\] \.knorke-toolpop__group/)

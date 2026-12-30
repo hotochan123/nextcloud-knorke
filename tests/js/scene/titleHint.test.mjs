@@ -7,7 +7,7 @@
  * SceneManager, InputController, GestureController and TextEditor
  * (sceneHarness.mjs, renderer stubbed) and, for the node, with a fake
  * builder context like nodes.test.mjs:
- * - AK1 when the hint "Add title…" shows: stats().titleHint is the one
+ * - AK1 when the hint "Add title …" shows: stats().titleHint is the one
  *   selected, unlocked frame without a title (blanks count as none) in mode
  *   edit at LOD 0/1; null without a selection, with a note beside the
  *   frame, with a title, locked, in modes vote and view, at LOD 2, while its
@@ -225,7 +225,7 @@ describe('AK2 how the hint looks', () => {
 		return { c, ops }
 	}
 
-	test('job 243 the node: a dashed tab on F\'s top left edge with "Add title…" (the title size, regular, one line cut with an ellipsis), not listening', () => {
+	test('job 243 the node: a dashed tab on F\'s top left edge with "Add title …" (the title size, regular, one line cut with an ellipsis), not listening', () => {
 		const abs = { x: 120, y: 340, w: 360, h: 200, r: 0 }
 		const hint = buildTitleHint(ctx)
 		assert.equal(hint.node.attrs.name, 'knorke-title-hint')
@@ -235,8 +235,8 @@ describe('AK2 how the hint looks', () => {
 		assert.deepEqual([hint.node.attrs.x, hint.node.attrs.y, hint.node.attrs.opacity], [120, 340, 1], 'on the frame\'s top left corner')
 		assert.deepEqual(titleHintBox(abs, 110), { x: 120, y: 340, tabW: 110 + 2 * FRAME_TAB_PAD, textW: 110 })
 		const a = hint.text.attrs
-		assert.equal(a.text, t('knorke', 'Add title…'))
-		assert.equal(a.text, 'Add title…')
+		assert.equal(a.text, t('knorke', 'Add title …'))
+		assert.equal(a.text, 'Add title …')
 		assert.deepEqual([a.x, a.y, a.width, a.height], [FRAME_TAB_PAD, -FRAME_TITLE_BAND, 110, FRAME_TITLE_BAND])
 		assert.equal(a.fontSize, FRAME_TITLE_SIZE)
 		assert.equal(a.fontStyle, 'normal', 'regular, not the title\'s semibold')
@@ -291,7 +291,7 @@ describe('AK2 how the hint looks', () => {
 
 	test('the German text', () => {
 		const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8'))
-		assert.equal(de.translations['Add title…'], 'Titel hinzufügen …')
+		assert.equal(de.translations['Add title …'], 'Titel hinzufügen …')
 	})
 })
 
@@ -547,7 +547,7 @@ describe('job 158: the second click opens the title only on its text', () => {
 		assert.ok(hits.includes(50) && hits.includes(63) && hits.at(-1) <= 67, `left edge, the tab's right edge and the tolerance, no more: ${hits}`)
 	})
 
-	test('AK3 the hint "Add title…" (tw 120): x 220 opens, x 260 does not; the same with a title of blanks', () => {
+	test('AK3 the hint "Add title …" (tw 120): x 220 opens, x 260 does not; the same with a title of blanks', () => {
 		for (const title of ['', '   ']) {
 			selected(titled(title))
 			assert.equal(hint(), F, 'the hint is drawn')

@@ -208,3 +208,33 @@ export function childOf(node, name) {
 export function childrenOf(node, name) {
 	return node ? node.children.filter((c) => c.name === name) : []
 }
+
+/**
+ * (Job 774) The text of an XML file: by its byte order mark, else by the
+ * encoding its first line names (<?xml … encoding="ISO-8859-1"?>), else UTF-8.
+ *
+ * @param {Uint8Array} bytes the file
+ * @return {string} its text (an unknown encoding is read as UTF-8)
+ */
+export function decodeFile(bytes) {
+	const b = bytes
+	// a decoder skips its own mark
+	if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b)
+	if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b)
+	// UTF-16 without a mark: "<" and a zero byte
+	if (b[0] === 0x3c && b[1] === 0) return new TextDecoder('utf-16le').decode(b)
+	if (b[0] === 0 && b[1] === 0x3c) return new TextDecoder('utf-16be').decode(b)
+	if (!(b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf)) {
+		const head = String.fromCharCode(...b.subarray(0, 200))
+		const name = /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w.:-]+)["']/.exec(head)?.[1]
+		// a file read as single bytes cannot be UTF-16 whatever it says
+		if (name && !/^utf-?16/i.test(name)) {
+			try {
+				return new TextDecoder(name).decode(b)
+			} catch (e) {
+				console.warn('[knorke] unknown encoding ' + name)
+			}
+		}
+	}
+	return new TextDecoder('utf-8').decode(b)
+}

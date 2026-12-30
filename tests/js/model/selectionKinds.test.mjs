@@ -14,6 +14,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { ITEM_KINDS, filterKinds, selectionKinds } from '../../../src/model/groups.js'
 import { FakeModel } from '../board/fakes.mjs'
@@ -106,9 +107,6 @@ test('job 144: linear – selectionKinds asks membersOf at most once per group; 
 	}
 	const m = model(list)
 	const all = list.map((it) => it.id)
-	const t0 = performance.now()
-	const kinds = filterKinds(m, all)
-	const ms = performance.now() - t0
-	assert.ok(ms < 500, 'filterKinds took ' + Math.round(ms) + ' ms')
+	const kinds = assertFast(500, () => filterKinds(m, all), { label: 'filterKinds' }).result
 	assert.deepEqual(kinds, [{ kind: 'sticky', count: n }, { kind: 'shape', count: 1 }, { kind: 'group', count: 1 }])
 })

@@ -44,11 +44,12 @@
  *   loads exactly once more afterwards; without the key nothing loads (the
  *   empty list counts as loaded). The
  *   answer of an own write counts at once (take, drop); a load that started
- *   before such an answer is dropped and repeated.
+ *   before such an answer is dropped and repeated. A load that failed for
+ *   the network, the server or a throttle is repeated after a growing wait.
  */
 import { rotatedBBox } from '../model/geometry.js'
 import { t } from '../util/l10n.js'
-import { isSlowDown, slowDownDelay } from '../sync/http.js'
+import { isPassing, isSlowDown, slowDownDelay } from '../sync/http.js'
 
 /** Items a thread can hang on (CommentService::ITEM_TYPES). */
 export const COMMENT_TYPES = Object.freeze(['sticky', 'shape', 'text', 'frame', 'table', 'mindmap'])
@@ -166,29 +167,99 @@ export const THREAD_MAX_H = 560
 /**
  * Where the thread popover goes (board px): beside its bubble, on the right
  * when it fits, else on the left; its top at the bubble, moved up so at
- * least THREAD_ROOM (or the whole board) stays below it; its height bound
+ * least THREAD_ROOM (or the whole board) stays below it; (job 781) always
+ * inside the board, also when the bubble is not; its height bound
  * to the room below its top (the list scrolls), so the field and "Send"
  * always lie inside the board.
  *
+ * (Job 784) Where it would lie over an open panel (covers) it takes the best of
+ * the places beside, below and above the panels and its bubble: over no panel
+ * first, then with its bubble in sight, then clear of the bars at the edges.
+ *
  * @param {{x: number, y: number}} anchor the bubble's centre
  * @param {{w: number, h: number}|null} bounds the board's size (null: unknown)
- * @return {{left: number, top: number, maxHeight: (number|null)}}
+ * @param {Array<{left: number, top: number, right: number, bottom: number, bar?: boolean}>} [covers] the open panels and
+ *   (bar) the bars at the edges, board px
+ * @return {{left: number, top: number, maxHeight: (number|null), bottom?: number}} bottom: it stands above its bubble,
+ *   its lower edge this far from the board's lower edge (top is then the highest it reaches)
  */
-export function threadPlace(anchor, bounds) {
+export function threadPlace(anchor, bounds, covers = []) {
 	const w = bounds?.w > 0 ? bounds.w : 0
 	const h = bounds?.h > 0 ? bounds.h : 0
-	let left = anchor.x + THREAD_GAP
-	if (w > 0 && left + THREAD_W > w - THREAD_EDGE) {
-		left = Math.max(THREAD_EDGE, anchor.x - THREAD_GAP - THREAD_W)
+	let place = placeWithin(anchor, w, h, 0)
+	if (w > 0 && h > 0 && covers.some((c) => !c.bar && rectsOverlap(boxOf(place), c))) {
+		const r = BUBBLE_PX / 2
+		const own = { left: anchor.x - r, top: anchor.y - r, right: anchor.x + r, bottom: anchor.y + r }
+		const cost = (p) => {
+			const box = boxOf(p)
+			return covers.reduce((n, c) => n + (rectsOverlap(box, c) ? (c.bar ? 3 : 100) : 0), rectsOverlap(box, own) ? 10 : 0) + (p.maxHeight < THREAD_ROOM ? 1 : 0)
+		}
+		let best = cost(place)
+		const ends = (key, first, ok) => [first, ...covers.map((c) => c[key]).filter(ok)]
+		for (const right of ends('left', w, (x) => x >= THREAD_W + 2 * THREAD_EDGE)) {
+			// below or above the bubble there is no side to choose: as near the panel as it may
+			const left = Math.max(THREAD_EDGE, Math.min(anchor.x + THREAD_GAP, right - THREAD_EDGE - THREAD_W))
+			for (const from of ends('bottom', 0, (y) => y < h)) {
+				for (const till of ends('top', h, (y) => y > from)) {
+					const under = Math.max(from + THREAD_EDGE, anchor.y + THREAD_GAP)
+					const over = Math.min(till - THREAD_EDGE, anchor.y - THREAD_GAP)
+					const high = Math.min(THREAD_MAX_H, over - from - THREAD_EDGE)
+					// of equal places beside the bubble goes before below it, below before above
+					const spots = [
+						placeWithin(anchor, right, till, from),
+						{ left, top: under, maxHeight: Math.min(THREAD_MAX_H, till - THREAD_EDGE - under) },
+						{ left, top: over - high, maxHeight: high, bottom: Math.round(h - over) },
+					]
+					spots.forEach((p, i) => {
+						const c = cost(p) + i / 10
+						if (p.maxHeight >= THREAD_LEAST && c < best) {
+							best = c
+							place = p
+						}
+					})
+				}
+			}
+		}
 	}
-	let top = Math.max(THREAD_EDGE, anchor.y - THREAD_GAP)
+	return {
+		...place,
+		left: Math.round(place.left),
+		top: Math.round(place.top),
+		maxHeight: place.maxHeight === null ? null : Math.floor(place.maxHeight),
+	}
+}
+
+/** (Job 784) Giving way to a panel, the popover keeps at least this height (px). */
+const THREAD_LEAST = 220
+
+/** @param {object} p a place with its height @return {object} its largest rectangle */
+const boxOf = (p) => ({ left: p.left, top: p.top, right: p.left + THREAD_W, bottom: p.top + p.maxHeight })
+
+/**
+ * The popover's place in the part of the board left of `w` and below `from`.
+ *
+ * @param {{x: number, y: number}} anchor the bubble's centre
+ * @param {number} w right end of the part (0: unknown)
+ * @param {number} h lower end of the part (0: unknown)
+ * @param {number} from top of the part
+ * @return {{left: number, top: number, maxHeight: (number|null)}}
+ */
+function placeWithin(anchor, w, h, from) {
+	const first = from + THREAD_EDGE
+	let left = anchor.x + THREAD_GAP
+	if (w > 0) {
+		if (left + THREAD_W > w - THREAD_EDGE) left = anchor.x - THREAD_GAP - THREAD_W
+		// (job 781) an anchor outside the view (a long period's corner): the popover stays at the edge it lies beyond
+		left = Math.max(THREAD_EDGE, Math.min(left, w - THREAD_EDGE - THREAD_W))
+	}
+	let top = Math.max(first, anchor.y - THREAD_GAP)
 	let maxHeight = null
 	if (h > 0) {
-		const room = Math.max(0, Math.min(THREAD_ROOM, h - 2 * THREAD_EDGE))
-		top = Math.max(THREAD_EDGE, Math.min(top, h - THREAD_EDGE - room))
+		const room = Math.max(0, Math.min(THREAD_ROOM, h - first - THREAD_EDGE))
+		top = Math.max(first, Math.min(top, h - THREAD_EDGE - room))
 		maxHeight = Math.max(0, Math.min(THREAD_MAX_H, h - top - THREAD_EDGE))
 	}
-	return { left: Math.round(left), top: Math.round(top), maxHeight: maxHeight === null ? null : Math.floor(maxHeight) }
+	return { left, top, maxHeight }
 }
 
 /**
@@ -510,8 +581,8 @@ export class CommentFeed {
 		this.setTimer = setTimer
 		this.clearTimer = clearTimer
 		this.rand = rand
-		/** job 251: slow_down answers in a row (the guest's list throttle, route 40) and the waiting repeat */
-		this.slowStreak = 0
+		/** loads in a row that ended in a slow_down (job 251: the guest's list throttle, route 40) or a passing failure, and the waiting repeat */
+		this.failStreak = 0
 		this.retryTimer = null
 		/** @type {object[]} the threads, ascending */
 		this.threads = []
@@ -579,7 +650,7 @@ export class CommentFeed {
 				this.again = true
 				return
 			}
-			this.slowStreak = 0
+			this.failStreak = 0
 			this.threads = normalizeThreads(res?.threads)
 			this.loaded = true
 			this.onChange()
@@ -587,17 +658,18 @@ export class CommentFeed {
 			if (this.closed) {
 				return
 			}
-			if (isSlowDown(e)) {
-				// job 251: the guest's list throttle; load again after the wait (a change meanwhile loads at once)
-				this.slowStreak++
+			if (!isSlowDown(e)) {
+				this.onError(e)
+			}
+			if (isPassing(e)) {
+				// load again after the wait (a change meanwhile loads at once)
+				this.failStreak++
 				this.again = false
 				this.retryTimer = this.setTimer(() => {
 					this.retryTimer = null
 					this.refresh()
-				}, slowDownDelay(e, this.slowStreak, this.rand))
-				return
+				}, slowDownDelay(e, this.failStreak, this.rand))
 			}
-			this.onError(e)
 		}).finally(() => {
 			this.running = false
 			if (this.again && !this.closed) {
@@ -652,7 +724,7 @@ export class CommentFeed {
 		this.cancelRetry()
 	}
 
-	/** Drops a waiting repeat after a slow_down (job 251). */
+	/** Drops a waiting repeat. */
 	cancelRetry() {
 		if (this.retryTimer !== null) {
 			this.clearTimer(this.retryTimer)

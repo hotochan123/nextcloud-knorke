@@ -147,7 +147,8 @@ export function planControls(model, ids, scale) {
 			const e = model.abs(x)
 			return !!e && !e.r && e.x <= b.x && e.y <= b.y && e.x + e.w >= b.x + b.w && e.y + e.h >= b.y + b.h
 		}
-		const free = (b) => b !== null && !(model.queryRect?.(b, 'intersect') ?? []).some((x) => x !== id && !up.has(x) && !encloses(x, b))
+		// (job 658) nor drawn on a newer frame that covers it
+		const free = (b) => b !== null && !model.hiddenAt?.(id, b.x + b.w / 2, b.y + b.h / 2) && !(model.queryRect?.(b, 'intersect') ?? []).some((x) => x !== id && !up.has(x) && !encloses(x, b))
 		const f = free(foot) ? foot : null
 		const c = free(chip) ? chip : null
 		if (f !== null || c !== null) out.push({ id, foot: f, chip: c })

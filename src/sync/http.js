@@ -53,6 +53,18 @@ export class HttpError extends Error {
 	}
 }
 
+/**
+ * (Job 774) No answer of the app: a network error, a timeout or a gateway's
+ * 5xx. The server may have done what was asked, so the caller looks before
+ * it says that it failed.
+ *
+ * @param {unknown} e error
+ * @return {boolean}
+ */
+export function isUnanswered(e) {
+	return e instanceof HttpError && !e.fromApp && (e.status === 0 || e.status >= 500)
+}
+
 /** App error code of the non-final throttle (SPEC-M1 §4.2). */
 export const SLOW_DOWN = 'slow_down'
 /** slow_down: shortest wait and cap of the doubling (SPEC-M1 §4.2, §6.4). */
@@ -65,6 +77,14 @@ export const SLOW_DOWN_MAX_MS = 60000
  */
 export function isSlowDown(e) {
 	return e instanceof HttpError && e.status === 429 && e.fromApp && e.code === SLOW_DOWN
+}
+
+/**
+ * @param {unknown} e error of a call
+ * @return {boolean} the network, a server error or a throttle: the same call may go through later
+ */
+export function isPassing(e) {
+	return e instanceof HttpError && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500)
 }
 
 /** `reason` of the link password lock-out (SPEC-M1 §4.2, §4.11.4 step 4, R13). */

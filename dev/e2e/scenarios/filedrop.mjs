@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 /*
- * A dropped picture file never opens a new tab (factory job 623).
+ * A dropped picture file never opens a new tab (factory job 623); the
+ * picture field shows only while a file is dragged, on the card (job 645).
  *
  * E121 alice on a board of her own with a seeded chronology and one event
  * whose card sits at the frame's top, so the picture field of the selected
@@ -14,9 +15,10 @@
  *       (allowed with the effect "copy": with "none" Chrome sends no drop
  *       and opens the file itself); a drop on the empty canvas changes
  *       nothing and says where pictures go;
- *   (2) the event selected: over the part of its picture field above the
- *       frame the scene allows the drop, beside it the guard; the drop there
- *       gives the event its picture, at the server too.
+ *   (2) the event selected: no picture field (nothing over the frame's
+ *       tab); a file dragged over the empty canvas shows it on the card; over
+ *       the card the scene allows the drop, above the frame the guard; the
+ *       drop on the card gives the event its picture, at the server too.
  * Own board, no instance setting: before E09, directly after E120. Flake
  * gate: --only E121 --repeat 3.
  *
@@ -50,7 +52,7 @@ function fileDrag(page, type, x, y) {
 
 export const E121 = {
 	id: 'E121',
-	title: 'Bilddatei vom Desktop (Job 623): leere Fläche und Leiste fangen sie ab und sagen, wohin Bilder gehören; das Bildfeld nimmt sie auch über dem Rahmen des Zeitstrahls',
+	title: 'Bilddatei vom Desktop (Job 623): leere Fläche und Leiste fangen sie ab und sagen, wohin Bilder gehören; (Job 645) das Bildfeld nur beim Ziehen, auf der Karte',
 	async run(t, world) {
 		const board = await world.board('E121 Bilddatei ablegen')
 		const [F, EV] = [ulid(), ulid()]
@@ -82,20 +84,25 @@ export const E121 = {
 			await settle([pa])
 			t.check((await itemMap(pa)).size === n0 && pa.url() === url, '[C] (1) nichts entsteht, die Seite bleibt', (await itemMap(pa)).size)
 
-			t.step('(2) das Ereignis gewählt: der Feldteil über dem Rahmen nimmt das Bild')
+			t.step('(2) das Ereignis gewählt: kein Bildfeld; beim Ziehen liegt es auf der Karte und nimmt das Bild')
 			const c = await centerOf(pa, EV)
 			await pa.mouse.click(c.x, c.y)
 			t.must(await until(async () => JSON.stringify(await K.selection(pa)) === JSON.stringify([EV]), { timeout: 3000 }), '[S] (2) das Ereignis ist gewählt', await K.selection(pa))
+			await settle([pa])
+			t.check(((await K.scene(pa))?.chronoUi?.field ?? null) === null, '[S] (2) ohne Ziehen kein Bildfeld, nichts über dem Rahmenreiter (Job 645)', (await K.scene(pa))?.chronoUi)
+			await fileDrag(pa, 'dragover', empty.x, empty.y)
 			const field = await until(async () => (await K.scene(pa))?.chronoUi?.field ?? null, { timeout: 3000 })
-			t.must(field, '[S] (2) sein Bildfeld zeigt sich')
-			const top = (await itemMap(pa)).get(F).y
-			t.must(field.y + 12 < top, '[D] (2) das Feld ragt über den Rahmen hinaus', { field, top })
-			const fp = await K.w2s(pa, field.x + field.w / 2, field.y + 6)
+			t.must(field, '[S] (2) beim Ziehen zeigt sich das Bildfeld')
+			const ev = (await itemMap(pa)).get(EV)
+			const fr = (await itemMap(pa)).get(F)
+			t.check(field.x >= fr.x + ev.x - 1 && field.x + field.w <= fr.x + ev.x + ev.w + 1 && field.y >= fr.y && field.h < ev.h, '[S] (2) das Feld ist die Karte, im Rahmen', { field, ev, fr: { x: fr.x, y: fr.y } })
+			const fp = await K.w2s(pa, field.x + field.w / 2, field.y + field.h / 2)
 			const o3 = await fileDrag(pa, 'dragover', fp.x, fp.y)
-			t.check(o3.prevented && o3.effect === 'copy', '[S] (2) über dem Feldteil oberhalb des Rahmens: Ablegen erlaubt', o3)
-			const beside = await K.w2s(pa, field.x - 40, field.y + 6)
+			t.check(o3.prevented && o3.effect === 'copy', '[S] (2) über der Karte: Ablegen erlaubt', o3)
+			t.check(((await K.scene(pa))?.chronoUi?.plus ?? null) === null, '[S] (2) kein „+“ auf der Linie: das Bild geht ans Ereignis')
+			const beside = await K.w2s(pa, field.x + field.w / 2, fr.y - 30)
 			const o4 = await fileDrag(pa, 'dragover', beside.x, beside.y)
-			t.check(o4.prevented && o4.effect === 'copy', '[C] (2) daneben über dem Rahmen: der Wächter nimmt sie', o4)
+			t.check(o4.prevented && o4.effect === 'copy', '[C] (2) über dem Rahmen: der Wächter nimmt sie', o4)
 			const d2 = await fileDrag(pa, 'drop', fp.x, fp.y)
 			t.check(d2.prevented, '[S] (2) die Szene nimmt die Datei', d2)
 			t.check(await until(async () => {

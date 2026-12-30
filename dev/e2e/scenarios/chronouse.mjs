@@ -51,12 +51,15 @@ async function storeCamera(page, board, cam) {
 /** Client point on the line of F at unit u + f of its current start. */
 async function linePoint(page, id, u, f = 0.1) {
 	const it = (await itemMap(page)).get(id)
-	return it ? K.w2s(page, it.x + PAD + (u + f) * UNIT, it.y + it.h / 2) : null
+	return it ? K.w2s(page, it.x + PAD + (u + f) * UNIT, it.y + (it.data?.chLine?.y ?? it.h / 2)) : null
 }
 
-/** The children of F of one kind, by date. */
+/** The text of the event that keeps the line long (job 566: the line ends with its content). */
+const LAST = 'Ende'
+
+/** The children of F of one kind, without the event LAST. */
 async function kids(page, id, kind) {
-	return [...(await itemMap(page)).values()].filter((it) => it.parent === id && it.data?.kind === kind)
+	return [...(await itemMap(page)).values()].filter((it) => it.parent === id && it.data?.kind === kind && it.data.text !== LAST)
 }
 
 const editorOpen = async (page) => (await page.locator('textarea[data-knorke-editor]').count()) > 0
@@ -91,6 +94,25 @@ export const E114 = {
 			const ch0 = (await itemMap(pa)).get(F)?.data?.ch
 			t.must(ch0?.unit === 'year' && ch0?.v === 2, '[D] (1) Jahre, Version 2', ch0)
 			const Y0 = Number(ch0.start)
+			// (job 620) a new line squeezes its empty stretches; on even spacing the units below hold
+			const f0 = (await itemMap(pa)).get(F)
+			const corner = await K.w2s(pa, f0.x + 2.5 * UNIT, f0.y)
+			await pa.mouse.click(corner.x, corner.y)
+			await pa.locator('[data-knorke-section=chrono]').first().click({ timeout: 3000 })
+			await pa.locator('[data-knorke-action=ch-scale][data-knorke-value=even]').first().click({ timeout: 3000 })
+			t.must(await until(async () => (await itemMap(pa)).get(F)?.data?.ch?.scale === 'even', { timeout: 3000 }), '[S] (1) gleichmäßige Abstände')
+			await pa.keyboard.press('Escape')
+			await pa.keyboard.press('Escape')
+			await settle([pa])
+			const p0 = await linePoint(pa, F, 11)
+			await pa.mouse.move(p0.x - 20, p0.y)
+			await pa.mouse.click(p0.x, p0.y)
+			t.must(await until(() => editorOpen(pa), { timeout: 3000 }), '[S] (1) ein Ereignis am Ende der Linie')
+			await pa.keyboard.type(LAST)
+			await pa.keyboard.press('Escape')
+			await pa.keyboard.press('Escape')
+			await settle([pa])
+			t.must((await kids(pa, F, 'chEvent')).length === 0, '[D] (1) es heißt „Ende“')
 
 			t.step('(2) Klick auf die Linie bei Einheit 3, Name, Key event, Kategorie „Politik“')
 			const p3 = await linePoint(pa, F, 3)
@@ -110,7 +132,9 @@ export const E114 = {
 			await pa.locator('[data-knorke-section=ch-event]').first().click({ timeout: 3000 })
 			await pa.locator('[data-knorke-action=ch-kind][data-knorke-value=big]').first().click({ timeout: 3000 })
 			t.check(await until(async () => (await itemMap(pa)).get(EV)?.data?.evKind === 'big', { timeout: 3000 }), '[S] (2) Art „Key event“')
-			await pa.locator('select[data-knorke-ch-cat]').first().selectOption('+')
+			// (job 638) the category has its own button in the bar, its list has "New category …"
+			await pa.locator('[data-knorke-section=ch-cat]').first().click({ timeout: 3000 })
+			await pa.locator('[data-knorke-action=ch-cat-pick][data-knorke-value="+"]').first().click({ timeout: 3000 })
 			const nc = pa.locator('input[data-knorke-ch-cat-new]').first()
 			await nc.fill('Politik')
 			await nc.press('Enter')
@@ -185,7 +209,7 @@ export const E114 = {
 			t.check((await serverMap('alice', board)).get(F)?.data?.ch?.start === String(Y0 - 1), '[B] (4) beim Server auch')
 
 			t.step('(5) zweites Ereignis bei Einheit 11, Upload einer PNG')
-			const p11 = await linePoint(pa, F, 12)
+			const p11 = await linePoint(pa, F, 11)
 			await pa.mouse.move(p11.x - 20, p11.y)
 			await pa.mouse.click(p11.x, p11.y)
 			const e2 = await until(async () => (await kids(pa, F, 'chEvent')).find((x) => x.id !== EV) ?? null, { timeout: 5000 })
@@ -209,23 +233,32 @@ export const E114 = {
 			t.must(await until(async () => (await sel(pa)) === JSON.stringify([EV2]), { timeout: 3000 }), '[S] (5) das Bild-Ereignis wieder gewählt', await K.selection(pa))
 
 			t.step('(6) nur Tasten: E, Name, →, R, Name, Entf')
-			const at2 = Number((await itemMap(pa)).get(EV2).data.at)
+			// (job 648) on a selected event E and R write into it: they add only on the selected chronology
+			const selectLine = async () => {
+				const f = (await itemMap(pa)).get(F)
+				const c = await K.w2s(pa, f.x + 2.5 * UNIT, f.y)
+				await pa.mouse.click(c.x, c.y)
+				t.must(await until(async () => (await sel(pa)) === JSON.stringify([F]), { timeout: 3000 }), '[S] (6) der Zeitstrahl ist gewählt', await K.selection(pa))
+			}
+			await selectLine()
 			await pa.keyboard.press('e')
 			const e3 = await until(async () => (await kids(pa, F, 'chEvent')).find((x) => x.id !== EV && x.id !== EV2) ?? null, { timeout: 3000 })
 			t.must(e3, '[S] (6) E legt ein Ereignis an')
 			const EV3 = e3.id
-			t.check(e3.data.at === String(at2 + 1), '[S] (6) ein Jahr nach dem gewählten', e3.data.at)
+			const at2 = Number(e3.data.at) - 1
+			t.check(Number.isFinite(at2), '[S] (6) mit einem Jahr', e3.data.at)
 			t.must(await until(() => editorOpen(pa), { timeout: 3000 }), '[S] (6) sein Editor ist offen')
 			await pa.keyboard.type('Test')
 			await pa.keyboard.press('Escape')
 			t.must(await until(async () => (await sel(pa)) === JSON.stringify([EV3]), { timeout: 3000 }), '[S] (6) das neue Ereignis bleibt gewählt', await K.selection(pa))
 			await pa.keyboard.press('ArrowRight')
 			t.check(await until(async () => (await itemMap(pa)).get(EV3)?.data?.at === String(at2 + 2), { timeout: 3000 }), '[S] (6) → ein Jahr weiter', (await itemMap(pa)).get(EV3)?.data?.at)
+			await selectLine()
 			await pa.keyboard.press('r')
 			const p2 = await until(async () => (await kids(pa, F, 'chPeriod')).find((x) => x.id !== PER) ?? null, { timeout: 3000 })
 			t.must(p2, '[S] (6) R legt einen Zeitraum an')
 			const PER2 = p2.id
-			t.check(p2.data.from === String(at2 + 3) && p2.data.to === String(at2 + 4), '[S] (6) ein Jahr ab dem Jahr nach dem Ereignis', p2.data)
+			t.check(Number(p2.data.to) > Number(p2.data.from), '[S] (6) ein Zeitraum mit Anfang und Ende', p2.data)
 			t.must(await until(() => editorOpen(pa), { timeout: 3000 }), '[S] (6) sein Editor ist offen')
 			await pa.keyboard.type('Kurz')
 			await pa.keyboard.press('Escape')

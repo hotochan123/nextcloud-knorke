@@ -177,6 +177,24 @@ function add(b, x, y) {
 }
 
 /**
+ * (Job 635) The union of rectangles (an export with uncut texts: the bounds as seen, those of its own model and the
+ * texts drawn uncut).
+ *
+ * @param {...({x:number, y:number, w:number, h:number}|null)} rects world rectangles (null: none)
+ * @return {{x:number, y:number, w:number, h:number}|null} null without any
+ */
+export function unionBounds(...rects) {
+	const b = [Infinity, Infinity, -Infinity, -Infinity]
+	for (const r of rects) {
+		if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite)) continue
+		add(b, r.x, r.y)
+		add(b, r.x + r.w, r.y + r.h)
+	}
+	if (b[0] === Infinity) return null
+	return { x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1] }
+}
+
+/**
  * The content bounds of an image (see the file comment): the items' bboxOf,
  * the reaction rows and the vote badges.
  *

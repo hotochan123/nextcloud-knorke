@@ -16,6 +16,7 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { websiteRelaunch } from '../../../dev/e2e/fixtures/boards6b.mjs'
 import { ELBOW_STUB, LABEL_DETOUR, LABEL_STUB, routeConnector } from '../../../src/model/connectors.js'
@@ -341,11 +342,8 @@ describe('job 619 AK7, AK8: the model routes a dependency around every label of 
 			bars.push(a, b)
 		}
 		for (let i = 0; i < 50; i++) deps.push(dep(bars[(i * 2) % 60].id, bars[(i * 2 + 7) % 60].id))
-		const t0 = performance.now()
-		const m = load([...items, ...bars, ...deps])
-		const ms0 = performance.now() - t0
+		const m = assertFast(2000, () => load([...items, ...bars, ...deps]), { label: 'loading' }).result
 		assert.equal(planViews(m, F).labels.length, 60)
-		assert.ok(ms0 < 2000, 'loading took ' + ms0.toFixed(0) + ' ms')
 		let clean = 0
 		for (const d of deps) {
 			assert.equal(orthogonal(pointsOf(m, d.id)), true)
@@ -355,12 +353,13 @@ describe('job 619 AK7, AK8: the model routes a dependency around every label of 
 		const other = load([...items, ...deps.slice().reverse(), ...bars.slice().reverse()])
 		for (const d of deps) assert.deepEqual(pointsOf(other, d.id), pointsOf(m, d.id))
 		// a bar dragged through the plan: every route still equals a fresh model's
-		const t1 = performance.now()
-		for (let i = 1; i <= 40; i++) m.moveLocal([bars[0].id], 8, 4)
-		const ms1 = performance.now() - t1
-		assert.ok(ms1 < 2000, '40 drag steps took ' + ms1.toFixed(0) + ' ms')
-		m.clearLocal()
-		for (const d of deps) assert.deepEqual(pointsOf(m, d.id), fresh(m, d.id))
+		// each try drags in a freshly loaded plan
+		const dm = assertFast(2000, (dm) => {
+			for (let i = 1; i <= 40; i++) dm.moveLocal([bars[0].id], 8, 4)
+			return dm
+		}, { setup: () => load([...items, ...bars, ...deps]), label: '40 drag steps' }).result
+		dm.clearLocal()
+		for (const d of deps) assert.deepEqual(pointsOf(dm, d.id), fresh(dm, d.id))
 	})
 })
 

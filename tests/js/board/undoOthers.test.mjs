@@ -890,3 +890,32 @@ test('job 176 planHistory: redo of a delete – the revive put of the visible st
 		assert.deepEqual([p.send, p.step, p.changed], [[], null, []], dir)
 	}
 })
+
+test('job 626: a chronology made longer, somebody else\'s change made it higher – undo and redo give its length, its height stays, notice 1; any other frame keeps its size whole', () => {
+	const step = { ops: [{ o: 'patch', id: 'f', p: { w: 1280, h: 360 } }], inverse: [{ o: 'patch', id: 'f', p: { w: 960, h: 372 } }] }
+	const now = (w, data) => ({ id: 'f', t: 'frame', x: 0, y: 0, w, h: 394, parent: null, data, style: {} })
+	const ch = { ch: { start: '2016', unit: 'year', scale: 'even' } }
+	const back = planHistory(step, 'undo', { visible: () => now(1280, ch) })
+	assert.deepEqual([back.send, back.changed], [[{ o: 'patch', id: 'f', p: { w: 960 } }], ['f']])
+	assert.deepEqual(planHistory(back.step, 'redo', { visible: () => now(960, ch) }).send, [{ o: 'patch', id: 'f', p: { w: 1280 } }])
+	const frame = planHistory(step, 'undo', { visible: () => now(1280, {}) })
+	assert.deepEqual([frame.send, frame.changed], [[], ['f']])
+})
+
+test('job 626: a period moved along its line, somebody else\'s change gave it another level – undo moves it back along the line, no notice; a level alone is nobody\'s change', () => {
+	const step = {
+		ops: [{ o: 'patch', id: 'p', p: { x: 1016, y: 166, parent: 'f', w: 48, h: 20, 'data.from': '2005' } }],
+		inverse: [{ o: 'patch', id: 'p', p: { x: 896, y: 166, parent: 'f', w: 60, h: 28, 'data.from': '2003' } }],
+	}
+	const now = (o = {}) => ({ id: 'p', t: 'shape', x: 1016, y: 230, w: 48, h: 20, parent: 'f', data: { kind: 'chPeriod', from: '2005', to: '2008' }, style: {}, ...o })
+	const back = planHistory(step, 'undo', { visible: () => now() })
+	assert.deepEqual([back.send, back.changed], [step.inverse, []])
+	const level = { ops: [{ o: 'patch', id: 'p', p: { x: 1016, y: 208, parent: 'f' } }], inverse: [{ o: 'patch', id: 'p', p: { x: 1016, y: 230, parent: 'f' } }] }
+	const none = planHistory(level, 'undo', { visible: () => now({ y: 252 }) })
+	assert.deepEqual([none.send, none.changed], [[], []])
+	// moved along the line by somebody else: theirs stays
+	const theirs = planHistory(step, 'undo', { visible: () => now({ x: 500 }) })
+	assert.deepEqual([theirs.send.map((op) => 'x' in op.p), theirs.changed], [[false], ['p']])
+	// any other shape: as before
+	assert.deepEqual(planHistory(step, 'undo', { visible: () => now({ data: { kind: 'rect', from: '2005' } }) }).changed, ['p'])
+})

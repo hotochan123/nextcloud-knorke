@@ -14,8 +14,8 @@ namespace OCA\Knorke\Service;
  * through SyncService::applyOps, with the same checks as every sync.
  *
  * Items are rows of ItemStore::loadItems turned into item() maps; positions
- * of a frame's children are relative to the frame (frames do not nest), so
- * abs() adds the frame's corner.
+ * of a frame's children are relative to the frame, so abs() adds the
+ * frame's corner.
  *
  * Input (summaryInput, clusterInput): only the texts, data.text of notes,
  * text items and shapes and data.title of frames. Never names, votes,
@@ -72,7 +72,7 @@ final class AiLayout {
     public const DIAGRAM_DEPTH = 3;
     public const NODE_MAX = 200;
 
-    /** Items one summary may read (the selected ones and the children of selected frames). */
+    /** Items one summary may read (the selected ones and everything inside selected frames). */
     public const MAX_ITEMS = 200;
     /** Code points of all texts of one task. */
     public const MAX_CHARS = 30000;
@@ -170,19 +170,35 @@ final class AiLayout {
 
     /**
      * The text of a summary: one line per item ("- text", continuation lines
-     * indented), a selected frame as "Frame: title" followed by its children.
+     * indented), a selected frame as "Frame: title" followed by its children,
+     * frames among them the same way, one step further in. An item that comes
+     * with a selected frame is not named a second time for itself.
      *
      * @param list<array> $selected the live selected items, in the client's order
-     * @param array<string, list<array>> $kids live direct children per selected frame id
+     * @param array<string, list<array>> $kids live direct children per frame id, of the selected frames and the frames inside them
      * @return array{text: string, items: int, chars: int}
      */
     public static function summaryInput(array $selected, array $kids): array {
         $lines = [];
         $items = 0;
         $chars = 0;
-        $add = static function (array $it, string $indent) use (&$lines, &$items, &$chars): void {
+        $within = [];
+        foreach ($kids as $list) {
+            foreach ($list as $k) {
+                $within[$k['id']] = true;
+            }
+        }
+        $add = static function (array $it, string $indent) use (&$add, &$lines, &$items, &$chars, $kids): void {
             $items++;
             $t = self::textOf($it);
+            if ($it['t'] === 'frame') {
+                $chars += mb_strlen($t, 'UTF-8');
+                $lines[] = $indent . 'Frame: ' . ($t === '' ? '(untitled)' : str_replace("\n", ' ', $t));
+                foreach ($kids[$it['id']] ?? [] as $k) {
+                    $add($k, $indent . '  ');
+                }
+                return;
+            }
             if ($t === '') {
                 return;
             }
@@ -190,17 +206,9 @@ final class AiLayout {
             $lines[] = $indent . '- ' . str_replace("\n", "\n" . $indent . '  ', $t);
         };
         foreach ($selected as $it) {
-            if ($it['t'] === 'frame') {
-                $items++;
-                $title = self::textOf($it);
-                $chars += mb_strlen($title, 'UTF-8');
-                $lines[] = 'Frame: ' . ($title === '' ? '(untitled)' : str_replace("\n", ' ', $title));
-                foreach ($kids[$it['id']] ?? [] as $k) {
-                    $add($k, '  ');
-                }
-                continue;
+            if (!isset($within[$it['id']])) {
+                $add($it, '');
             }
-            $add($it, '');
         }
         return ['text' => implode("\n", $lines), 'items' => $items, 'chars' => $chars];
     }

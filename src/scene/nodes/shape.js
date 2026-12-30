@@ -62,8 +62,8 @@ import { shownText } from '../../model/richText.js'
 import { CH_DATE_H, CH_STEM, chLabel } from '../../model/chrono.js'
 import { readable, shownAt, zoomLevel } from '../../model/timeFormat.js'
 import { applyPlanLevel, buildPlanParts, planBodyAttrs } from './planParts.js'
-import { applyChronoLevel, buildChronoParts, setChronoSelected } from './chronoParts.js'
-import { eventSize } from '../../model/chronoFrame.js'
+import { CARD_RADIUS, applyChronoLevel, buildChronoParts, setChronoSelected } from './chronoParts.js'
+import { cardPictureH, eventSize } from '../../model/chronoFrame.js'
 
 /**
  * @param {string} hex #rrggbb (fieldValue guarantees it)
@@ -397,6 +397,9 @@ export function bodyAttrs(item, abs) {
 	}
 }
 
+/** (Job 640) The font size of the editor covering an event's card with a picture: the size of a card's title. */
+export const COVER_FONT = 15
+
 /**
  * Text box and type of a shape in item coordinates (also the editor layout,
  * SceneManager): SHAPES[kind].text scaled by the box, minus the padding.
@@ -407,21 +410,27 @@ export function bodyAttrs(item, abs) {
  * @param {{x: number, y: number, w: number, h: number}|null} [evCard] (job 547) an event's card as drawn
  *   (chronoView.js eventCardOf): its text lies on it, not on the whole box
  * @return {{x:number, y:number, w:number, h:number, pad:number, fontSize:number,
- *           align:string, valign:string, color:string}} box incl. padding
+ *           align:string, valign:string, color:string, cover?:boolean, radius?:number}} box incl. padding (cover: (job 640) the
+ *   whole card of an event with a picture, which its editor covers on the card's ground; radius: its corners)
  */
 export function shapeTextBox(item, abs, text = fieldValue(item, 'data.text'), evCard = null) {
 	const kind = fieldValue(item, 'data.kind')
 	if (kind === 'chEvent' && evCard) {
 		const pad = textPad(kind)
 		const stored = fieldValue(item, 'style.fontSize')
-		const h = Math.max(0, evCard.h - CH_DATE_H)
+		// (job 640) a card with a picture: its editor covers the whole card, picture included (SceneManager);
+		// without one the text lies below the date line, as the card draws it
+		const cover = cardPictureH(eventSize(item.data), evCard) > 0
+		const h = Math.max(0, cover ? evCard.h : evCard.h - CH_DATE_H)
 		return {
 			x: evCard.x,
-			y: evCard.y + CH_DATE_H,
+			y: cover ? evCard.y : evCard.y + CH_DATE_H,
 			w: evCard.w,
 			h,
+			...(cover ? { cover: true, radius: CARD_RADIUS } : {}),
 			pad,
-			fontSize: typeof stored === 'number' ? stored : autoFontSize(shownText(str(text)), evCard.w, h, pad),
+			// (job 640) the covering editor keeps the size of a card's title (chronoParts) and grows instead of shrinking it
+			fontSize: typeof stored === 'number' ? stored : cover ? COVER_FONT : autoFontSize(shownText(str(text)), evCard.w, h, pad),
 			align: fieldValue(item, 'style.align'),
 			valign: fieldValue(item, 'style.valign'),
 			color: shownColor(fieldValue(item, 'style.textColor')),
@@ -580,6 +589,8 @@ function addText(ctx, entry, item, abs) {
 		...shapeTextAttrs(item, abs),
 		...SHAPE_TEXT_LAYOUT,
 		visible: !entry.textHidden,
+		// (job 635) in scope of an export with uncut texts (the export's own model gives the shape the height it needs)
+		uncut: true,
 	})
 	// job 363: a label below the box goes into the label group
 	const parent = entry.labels ?? entry.root

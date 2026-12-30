@@ -39,6 +39,7 @@
  * the toast of a live role change (mode.js roleToastFor).
  */
 import { LINKS_DISABLED, LINK_EXPIRED, PASSWORD_REQUIRED, RATE_LIMITED } from '../sync/SyncClient.js'
+import { UNSENT } from '../board/signedOut.js'
 import { t } from '../util/l10n.js'
 
 const rateLimitedText = () => t('knorke', 'Too many requests from your network. Please wait a few minutes, then reload the page.')
@@ -67,7 +68,7 @@ const ACTIONS = {
 /**
  * @param {string} status sync status
  * @param {string|null} [reason] detail of a final status
- * @return {{kind: (string|null), text: string, action: (null|'signin'|'reload')}}
+ * @return {{kind: (string|null), text: string, action: (null|'signin'|'signin-tab'|'reload')}}
  *   kind null: no banner
  */
 export function bannerFor(status, reason = null) {
@@ -77,6 +78,10 @@ export function bannerFor(status, reason = null) {
 	}
 	if (kind === 'revoked' && reason === RATE_LIMITED) {
 		return { kind, text: rateLimitedText(), action: 'reload' }
+	}
+	if (kind === 'logged_out' && reason === UNSENT) {
+		// job 774: the board goes on after a sign-in in another tab (board/signedOut.js)
+		return { kind, text: t('knorke', 'Your session has ended. Sign in again in a new tab and come back here: your unsent changes are kept and then sent.'), action: 'signin-tab' }
 	}
 	if (kind === 'gone' && reason === GONE_VIA_LINK) {
 		return { kind, text: t('knorke', 'Your access through the link ended. Open the link again.'), action: null }

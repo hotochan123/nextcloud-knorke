@@ -152,7 +152,7 @@ const connectorsOf = (m) => [...m.values()].filter((it) => it.t === 'connector')
 function joins(m, from, to, [[sx, sy], [ex, ey]]) {
 	return connectorsOf(m).some((c) => c.data?.start?.item === from && c.data.start.ax === sx && c.data.start.ay === sy &&
 		c.data?.end?.item === to && c.data.end.ax === ex && c.data.end.ay === ey && c.data.route === 'elbow' &&
-		(c.style?.endCap ?? 'arrow') === 'arrow')
+		c.style?.endCap === 'triangle')
 }
 
 /** The ends of every connector of `m`, for a failure. */
@@ -275,7 +275,7 @@ async function mouseRow(t, p, pb, board, A, T) {
 function fromT(c, T, to, [ax, ay] = [1, 0.5]) {
 	return !!c && c.t === 'connector' && c.data?.start?.item === T && c.data.start.ax === ax && c.data.start.ay === ay &&
 		(to === null ? typeof c.data?.end?.x === 'number' && !('item' in c.data.end) : c.data?.end?.item === to) &&
-		c.data.route === 'elbow' && (c.style?.endCap ?? 'arrow') === 'arrow'
+		c.data.route === 'elbow' && c.style?.endCap === 'triangle'
 }
 
 /** (job 159) T selected alone by a click, then its "+" handle `name` on the bare canvas. */

@@ -15,7 +15,7 @@
  *   (2) Gina clicks the 👍 pill (👍 2, mine for her), then over the button
  *       at the end of the row ❤️: 👍 1, ❤️ 1; alice points at 👍 and sees
  *       "Alice Adler (you)" in [data-knorke-reactions=names];
- *   (3) carol points at A, its button → "More…" (the emoji chunk loads) →
+ *   (3) carol points at A, its button → "More …" (the emoji chunk loads) →
  *       the search "rocket" → 🚀: 🚀 1 from "Carol Clausen"; bob sees no
  *       button and his click on a pill changes nothing;
  *   (4) alice: Ctrl+Z undoes the nudge and no reaction; a duplicate of A
@@ -117,7 +117,7 @@ const appears = (page, sel, timeout = 3000) => until(() => page.locator(sel).fir
 
 export const E62 = {
 	id: 'E62',
-	title: 'Emoji-Reaktionen an Notizen (Job 172): alice reagiert über die Leiste mit 👍, alle sehen 👍 1 in ≤ 3 s; Gina tippt 👍 (2) und ersetzt über den Knopf durch ❤️; alice sieht beim Zeigen „Alice Adler (you)“; carol (Abstimmen ohne Sitzung) wählt über „More…“ mit der Suche 🚀; bob (Ansehen) hat keinen Knopf und sein Klick ändert nichts; Strg+Z ändert keine Reaktion, ein Duplikat hat keine Zeile, Löschen + Strg+Z bringt A mit denselben Reaktionen zurück; (Job 183) Tina (Tablet, Abstimm-Link) hat an B ohne Reaktion den Knopf, ihr Tipp darauf öffnet die Auswahl und ist keine Stimme, ein Tipp auf B stimmt ab, unter 30 % kein Knopf',
+	title: 'Emoji-Reaktionen an Notizen (Job 172): alice reagiert über die Leiste mit 👍, alle sehen 👍 1 in ≤ 3 s; Gina tippt 👍 (2) und ersetzt über den Knopf durch ❤️; alice sieht beim Zeigen „Alice Adler (you)“; carol (Abstimmen ohne Sitzung) wählt über „More …“ mit der Suche 🚀; bob (Ansehen) hat keinen Knopf und sein Klick ändert nichts; Strg+Z ändert keine Reaktion, ein Duplikat hat keine Zeile, Löschen + Strg+Z bringt A mit denselben Reaktionen zurück; (Job 183) Tina (Tablet, Abstimm-Link) hat an B ohne Reaktion den Knopf, ihr Tipp darauf öffnet die Auswahl und ist keine Stimme, ein Tipp auf B stimmt ab, unter 30 % kein Knopf',
 	async run(t, world) {
 		const board = await world.board('E62 Reaktionen')
 		await shareWith(board, [{ kind: 'user', id: 'carol', role: 'vote' }, { kind: 'user', id: 'bob', role: 'view' }])
@@ -157,7 +157,7 @@ export const E62 = {
 			await bar.click()
 			t.must(await appears(pa, PICK), '[C] (1) die Schnellreihe [data-knorke-reactions=pick] ist offen')
 			const quick = await pa.locator(`${PICK} [data-knorke-react]`).evaluateAll((els) => els.map((el) => el.getAttribute('data-knorke-react')))
-			t.check(same(quick, ['1f44d', '2764-fe0f', '1f602', '1f389', '1f914', '1f440', 'more']), '[C] (1) 👍 ❤️ 😂 🎉 🤔 👀 und „More…“ in dieser Reihenfolge', quick)
+			t.check(same(quick, ['1f44d', '2764-fe0f', '1f602', '1f389', '1f914', '1f440', 'more']), '[C] (1) 👍 ❤️ 😂 🎉 🤔 👀 und „More …“ in dieser Reihenfolge', quick)
 			await pa.locator(`${PICK} [data-knorke-react="${THUMBS}"]`).first().click()
 			t.check(await until(async () => (await pa.locator(PICK).count()) === 0, { timeout: 2000 }), '[C] (1) die Wahl schließt die Schnellreihe')
 			t.check(await everyoneSees(pages, A, [[THUMBS, 1]]), '[S] (1) alle (alice, Gina, carol, bob) sehen 👍 1 an A in ≤ 3 s', await Promise.all(pages.map((p) => rowOf(p, A))))
@@ -190,7 +190,7 @@ export const E62 = {
 			await pa.mouse.move(away.x, away.y, { steps: 3 })
 			t.check(await until(async () => (await pa.locator(NAMES).count()) === 0, { timeout: 2000 }), '[C] (2) alice: weg von der Pille verschwinden die Namen')
 
-			t.step('(3) carol: Knopf → „More…“ → Suche „rocket“ → 🚀; bob hat keinen Knopf, sein Klick ändert nichts')
+			t.step('(3) carol: Knopf → „More …“ → Suche „rocket“ → 🚀; bob hat keinen Knopf, sein Klick ändert nichts')
 			const emojiChunk = []
 			pc.on('request', (r) => {
 				if (/\/js\/emoji-[A-Za-z0-9_-]+\.chunk\.mjs/.test(r.url())) emojiChunk.push(r.url())
@@ -202,11 +202,11 @@ export const E62 = {
 			t.check((await rowOf(pc, A))?.add === true, '[S] (3) carol (Abstimmen ohne Sitzung): der Knopf ist da', await rowOf(pc, A))
 			await pc.mouse.click(cbtn.x, cbtn.y)
 			t.must(await appears(pc, PICK), '[C] (3) carol: die Schnellreihe ist offen')
-			t.check(emojiChunk.length === 0, '[C] (3) vor „More…“ kein Abruf des Emoji-Chunks', emojiChunk)
+			t.check(emojiChunk.length === 0, '[C] (3) vor „More …“ kein Abruf des Emoji-Chunks', emojiChunk)
 			await pc.locator(`${PICK} [data-knorke-react=more]`).first().click()
 			const search = pc.locator(`${PICK} input`).first()
 			t.must(await search.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false), '[C] (3) carol: NcEmojiPicker mit Suchfeld öffnet an derselben Stelle')
-			t.check(emojiChunk.length === 1, '[C] (3) „More…“ lädt den Emoji-Chunk einmal nach', emojiChunk)
+			t.check(emojiChunk.length === 1, '[C] (3) „More …“ lädt den Emoji-Chunk einmal nach', emojiChunk)
 			await search.fill('rocket')
 			const rocket = pc.locator(`${PICK} .emoji-mart-emoji`, { hasText: '🚀' }).first()
 			t.must(await rocket.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false), '[C] (3) carol: die Suche „rocket“ zeigt 🚀')

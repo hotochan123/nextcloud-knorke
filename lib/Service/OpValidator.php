@@ -26,7 +26,7 @@ namespace OCA\Knorke\Service;
  *   ['o' => 'patch', 'id' => ulid, 'p' => [path => cleaned value], 'keep' => bool]
  *   ['o' => 'lock', 'id' => ulid, 'on' => bool]
  *   ['o' => 'lock', 'id' => ulid, 'on' => true, 'restore' => true, 'by' => ?string]
- *   ['o' => 'remove', 'id' => ulid]
+ *   ['o' => 'remove', 'id' => ulid] | ['o' => 'remove', 'id' => ulid, 'with' => ulid]
  *   ['o' => 'react', 'id' => ulid, 'key' => 'p<pid>', 'e' => ?string, 'n' => string]
  *
  * Reactions (job 172, Reactions): a patch whose only path is data.react.<key>
@@ -63,6 +63,10 @@ namespace OCA\Knorke\Service;
  * nothing: the op stays a plain lock or unlock. SyncService decides under
  * the lock whether the remembered lock comes back.
  *
+ * with (job 625) on a remove names the chronology or project plan the item
+ * goes with; anything but a ULID is `bad`. SyncService::authorize() decides
+ * under the lock what it allows.
+ *
  * keep (SPEC-M1 §4.6, §4.7 rule 15) is true only for the literal true; it
  * acts on containers only and is ignored everywhere else (like every other
  * unknown op key, M0 leniency).
@@ -96,7 +100,11 @@ final class OpValidator {
             return self::DENIED;
         }
         if ($o === 'remove') {
-            return ['o' => 'remove', 'id' => $id];
+            $with = $op['with'] ?? null;
+            if ($with === null) {
+                return ['o' => 'remove', 'id' => $id];
+            }
+            return is_string($with) && preg_match(self::ULID_RE, $with) === 1 ? ['o' => 'remove', 'id' => $id, 'with' => $with] : self::BAD;
         }
         if ($o === 'put') {
             $t = $op['t'] ?? null;

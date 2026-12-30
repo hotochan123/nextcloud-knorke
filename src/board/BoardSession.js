@@ -483,7 +483,7 @@
  * write or a skipped add (tag-exists) leaves the step where it is.
  */
 import { pictureSize, placeablePicture, splitImage } from '../model/shapeImage.js'
-import { REDESIGN_KINDS, hasLabel, shownBorder, squareOn } from '../model/shapes.js'
+import { REDESIGN_KINDS, hasLabel, squareOn } from '../model/shapes.js'
 import { GONE_VIA_LINK, roleToastText } from '../components/banner.js'
 import { READ_SPOTS, SELECTION_FIELDS, WHEEL_STAGES, boardColors, frameHintText, groupHintText } from '../components/contextbar.js'
 import { filterKinds, frameAroundPlan, groupSummary, movableIds, selectionKinds } from '../model/groups.js'
@@ -497,7 +497,7 @@ import { MAX_SCALE, shownColor, shownLine } from '../model/tokens.js'
 import {
 	COLS_MAX, COL_KEY_RE, LANES_MAX, LANE_FRAME_H, LANE_FRAME_W, LANE_KEY_RE, addCol, addLane, colBands, deleteCol as deleteLaneCol, deleteLane,
 	hasCols, hasLanes, laneBands, isTimeline, moveCol, moveColTo, moveLane, moveLaneTo, renameCol, renameLane, setColWidth as setLaneColWidth, setLaneHeight,
-	CGROUP_KEY_RE, LGROUP_KEY_RE, colRuns, groupCol, groupLane, laneRuns, moveGroupTo, renameGroup, spanGroup, ungroup,
+	CGROUP_KEY_RE, LGROUP_KEY_RE, groupCol, groupLane, moveGroupTo, renameGroup, spanGroup, ungroup,
 } from '../model/lanes.js'
 import { isTlShape, localMonday } from '../model/timeline.js'
 import { setPlanEditTexts, besideBar, planGeo, planNudge } from '../model/planEdit.js'
@@ -509,15 +509,15 @@ import { chronoPasteOps } from '../model/chronoPaste.js'
 import { eventPointDx, isChrono, layoutOps, unitWOf } from '../model/chronoFrame.js'
 import { noteTagIds, selectionTags, tagMap } from '../model/tags.js'
 import {
-	TABLE_MAX_BYTES, applyTablePatch, cellKey, cellOfPath, cellPath, deleteCol, deleteRow, estimateCellHeight, hasCell, hasHtmlTable, insertCol,
+	TABLE_MAX_BYTES, applyTablePatch, cellKey, deleteCol, deleteRow, estimateCellHeight, hasHtmlTable, insertCol,
 	insertRow, moveTableCol, moveTableRow, orderedCols, orderedRows, parseCell, pasteCells, setCellText, setColWidth, tableBytes, withSize,
 } from '../model/table.js'
 import { itemLinks } from '../model/itemLinks.js'
 import { isReactionPatch } from '../model/reactions.js'
 import {
-	MM_LAYOUTS, NODE_KEY_RE, addChild, addSibling, applyMindmapPatch, deleteBranch, drawnShape, estimateNodeSize, focusAfterDelete, hasPlaced, mindTree,
-	mindmapBytes, moveNode, nodeOfTextPath, nodesOf, outlineText, parseOutline, placeNode, rearrange, setNodeField, setNodeText, defaultShape,
-	textPath as nodeTextPath, toggleFold, withBox,
+	MM_LAYOUTS, addChild, addSibling, applyMindmapPatch, deleteBranch, drawnShape, estimateNodeSize, focusAfterDelete, hasPlaced, mindTree,
+	mindmapBytes, moveNode, outlineText, parseOutline, placeNode, rearrange, setNodeField, setNodeText, defaultShape,
+	toggleFold, withBox,
 } from '../model/mindmap.js'
 import { copyText } from '../components/copyText.js'
 import { q } from '../model/geometry.js'
@@ -544,84 +544,30 @@ import { downloadBlob, downloadText } from '../util/download.js'
 import { wellFormed } from '../util/unicode.js'
 import * as boardsApi from '../api/boards.js'
 import * as actions from './actions.js'
+import { pasteSpot, placeIntent } from './placeNew.js'
 import { attachPasteCatcher, clipAttrOf, clipboardItemsData, clipboardReader, decodeClipAttr, encodeClip, hasDomSelection, inputFocused, isInputElement, readStoredClip, storeClip, validatePayload, writeClipboard } from './clipboard.js'
 import { Clock } from './clock.js'
 import { attachFileDropGuard } from './fileDropGuard.js'
 import { CommentFeed, commentableIds } from './comments.js'
 import { FRAME_PAD_PX, FollowController, summonOf } from './follow.js'
 import { ChronoListControl } from './chronoList.js'
+import { WholeTextControl } from './wholeTextControl.js'
 import { SlideShow } from './slides.js'
 import { ROLES, accessOf, canEdit, canVote, modeFor, roleToastFor } from './mode.js'
 import { COMMENTS_CALLS, COMMENTS_SETS, COMMENTS_STATE, SessionComments } from './sessionComments.js'
 import { metaMapOf, modelItems, pick, r1 } from './sessionConsts.js'
+import { barKey, hasSub, leaseKey, leaseParts, sameAbs, shownField, subOfPath, subPath } from './sessionKeys.js'
+import { UNSENT, comeBack } from './signedOut.js'
 import { FILES_CALLS, FILES_STATE, SessionFiles } from './sessionFiles.js'
 import { TAGS_CALLS, TAGS_SETS, TAGS_STATE, SessionTags, tagRect } from './sessionTags.js'
 import { AI_CALLS, AI_STATE, SessionAi } from './sessionAi.js'
 import { CHRONO_CALLS, CHRONO_SETS, CHRONO_STATE, SessionChrono } from './sessionChrono.js'
 import { PLAN_CALLS, PLAN_SETS, PLAN_STATE, SessionPlan } from './sessionPlan.js'
 import { changeHint } from './aiChangeBase.js'
-import { boardCheckable, checkable } from './checkOffer.js'
+import { boardCheckable, bpmnIn, checkable } from './checkOffer.js'
 import { UndoStack, planHistory, planTagHistory } from './undo.js'
-import { VoteState, rebaseVotes } from './votes.js'
+import { VoteState, inVoteArea, rebaseVotes } from './votes.js'
 import { isPinned, labelCandidates, labelSideFixes, sideOf } from '../model/labelSide.js'
-
-/**
- * (Job 173) The lease key of an item's text, or of one cell of a table.
- *
- * @param {string} id item id
- * @param {string|null} [cell] "<col>.<row>" of a table
- * @return {string} '<id>' or '<id>#<col>.<row>'
- */
-export function leaseKey(id, cell = null) {
-	return typeof cell === 'string' && cell !== '' ? id + '#' + cell : id
-}
-
-/**
- * @param {string} key lease key (leaseKey)
- * @return {[string, (string|null)]} item id and cell (null for an item's text)
- */
-export function leaseParts(key) {
-	const i = typeof key === 'string' ? key.indexOf('#') : -1
-	return i < 0 ? [key, null] : [key.slice(0, i), key.slice(i + 1)]
-}
-
-/**
- * (Job 195) The text path of a sub-key: a table's cell "<col>.<row>" or a
- * mind map's node "n<8>" (its text data.texts.<pot>.<key>); (job 199) a
- * frame's lane "l<8>" (its name data.lanes.<key>.t); (job 208) its column
- * "c<8>" (data.cols.<key>.t).
- *
- * @param {string} cell sub-key
- * @return {string} its patch path
- */
-function subPath(cell) {
-	if (COL_KEY_RE.test(cell)) return 'data.cols.' + cell + '.t'
-	// job 225: the name of a lane group or a column group
-	if (LGROUP_KEY_RE.test(cell)) return 'data.lgroups.' + cell
-	if (CGROUP_KEY_RE.test(cell)) return 'data.cgroups.' + cell
-	return NODE_KEY_RE.test(cell) ? nodeTextPath(cell) : LANE_KEY_RE.test(cell) ? 'data.lanes.' + cell + '.t' : cellPath(cell)
-}
-
-/**
- * @param {unknown} path patch path
- * @return {string|null} (job 195) its sub-key: the cell of data.cells.<col>.<row>, the node of
- *   data.texts.<pot>.<key>, else null
- */
-function subOfPath(path) {
-	return cellOfPath(path) ?? nodeOfTextPath(path)
-}
-
-/**
- * @param {object|null} item table, mind map or (job 199) frame with lanes
- * @param {string} cell sub-key
- * @return {boolean} (job 195) the table has the cell, the mind map the node; (job 199) the frame the lane (job 208:
- *   or the column)
- */
-function hasSub(item, cell) {
-	// job 225: or a group of its lanes or columns
-	if (item?.t === 'frame') return hasLanes(item) && [...laneBands(item), ...colBands(item), ...laneRuns(item), ...colRuns(item)].some((b) => b.key === cell)
-	return item?.t === 'mindmap' ? nodesOf(item.data).has(cell) : hasCell(item, cell)
-}
 
 /** (job 195) The box fields withBox may add to a mind map's patch. */
 const BOX_PATHS = Object.freeze(['x', 'y', 'parent', 'w', 'h'])
@@ -634,6 +580,8 @@ const CLIENT_RE = /^[A-Za-z][A-Za-z0-9]{0,15}$/
  * session (and never while text is at stake), so the page can stay.
  * The shell (BoardView, ConnectionBanner) uses this one list.
  */
+/** (Job 774) Final statuses after which the unsent changes can never be sent. */
+const ACCESS_ENDED = ['gone', 'revoked', LINKS_DISABLED, LINK_EXPIRED]
 export const FROZEN_STATUSES = Object.freeze(['gone', 'revoked', 'logged_out', RATE_LIMITED, 'reload', LINKS_DISABLED, LINK_EXPIRED, PASSWORD_REQUIRED])
 /** How often open() repeats after a proxy 429/503. */
 const OPEN_ATTEMPTS = 20
@@ -749,38 +697,6 @@ export function moderationError(e) {
 }
 
 /**
- * @param {{x: number, y: number, w: number, h: number, r?: number}|null} a absolute box (SceneModel.abs)
- * @param {{x: number, y: number, w: number, h: number, r?: number}|null} b absolute box
- * @return {boolean} the same x, y, w, h and r (job 146)
- */
-function sameAbs(a, b) {
-	if (!a || !b) {
-		return a === b
-	}
-	return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && (a.r ?? 0) === (b.r ?? 0)
-}
-
-/**
- * (Job 227) The display value of a field for selection v2: a colour field
- * (rule 'color') as it is drawn (tokens.shownColor; a connector's line
- * through shownLine, job 260: a shape's border through shownBorder), anything else as fieldValue gives it.
- *
- * @param {object} it WireItem
- * @param {string} path field path
- * @return {unknown} the value, null when there is none
- */
-function shownField(it, path) {
-	const v = fieldValue(it, path) ?? null
-	if (fieldRule(it.t, path)?.[0] !== 'color') {
-		return v
-	}
-	if (path === 'style.stroke' && it.t === 'connector') return shownLine(v)
-	// job 260: a shape's old default border as it is drawn (shapes.js shownBorder)
-	if (path === 'style.stroke' && it.t === 'shape') return shownBorder(fieldValue(it, 'data.kind'), v)
-	return shownColor(v)
-}
-
-/**
  * (Job 189) Did a meta change touch meta.comments and nothing else?
  *
  * @param {object} a meta before
@@ -863,7 +779,7 @@ export class BoardSession {
 	 * @param {number|null} [o.boardId] board id
 	 * @param {string|null} [o.linkToken] link token (guests)
 	 * @param {boolean} [o.viewOnly] view-only DEVICE (no fine pointer); the mode also follows me.role (stage 2)
-	 * @param {boolean} [o.touch] (job 183) the device has a touch screen (util/device.js hasTouchScreen); only true counts
+	 * @param {boolean} [o.touch] (job 183) the device has a touch screen (util/device.js hasTouchScreen); only true counts; o.coarse (job 653) the same for no fine pointer (!hasFinePointer)
 	 * @param {boolean} [o.debug] install window.__knorke
 	 * @param {object|null} [o.limits] initial-state limits (maxText, maxTitle, …) for the text editor;
 	 *   maxItems/maxLabel fall back to 5000/200 (SPEC-M1 §4.8)
@@ -876,7 +792,7 @@ export class BoardSession {
 	 *   clipboardIo ({doc, clipboard, ClipboardItem, Blob} for writeClipboard) in tests;
 	 *   api (stage 3: the moderation calls of api/boards.js, startVote/updateVote/timer/summon/endSummon)
 	 */
-	constructor({ container, mode = 'user', boardId = null, linkToken = null, viewOnly = false, touch = false, debug = false, limits = null, pasteCatcher = null, ui = {}, deps = {} }) {
+	constructor({ container, mode = 'user', boardId = null, linkToken = null, viewOnly = false, touch = false, coarse = false, debug = false, limits = null, pasteCatcher = null, ui = {}, deps = {} }) {
 		this.container = container
 		this.mode = mode === 'guest' ? 'guest' : 'user'
 		this.boardId = boardId
@@ -885,6 +801,7 @@ export class BoardSession {
 		this.deviceViewOnly = !!viewOnly
 		/** (job 183) The device has a touch screen (util/device.js); fixed for the session. */
 		this.deviceTouch = touch === true
+		this.deviceCoarse = coarse === true // (job 653) no fine pointer: a phone, or a tablet that edits with the finger
 		/** Client mode (SPEC-M1 §6.5.4): 'edit' | 'vote' | 'view'; from me.role and the device. */
 		this.clientMode = this.deviceViewOnly ? 'view' : 'edit'
 		/** No editing in the current mode (role or device). */
@@ -1113,6 +1030,14 @@ export class BoardSession {
 		this.reactPicker = null
 		/** Job 172: the open names or list of a note's reactions {kind, id, e, rect, cam, hold} or null. */
 		this.reactPopup = null
+		/** Job 636: the hint of an item's whole text (ui.onWholeText). */
+		this.wholeText = new WholeTextControl({
+			scene: () => (this.destroyed ? null : this.scene),
+			ui: () => this.ui,
+			camera: () => this.cameraNow(),
+			mode: () => this.clientMode,
+			moved: cameraMoved,
+		})
 		/** Job 552: the list of a dense spot in a chronology's overview (the target shown: ui.onChronoList). */
 		this.chronoList = new ChronoListControl({
 			show: (spot) => {
@@ -1211,7 +1136,8 @@ export class BoardSession {
 			callbacks: this.sceneCallbacks(),
 			limits: this.limits,
 			// job 198: the editor of an org chart card: the name, then the role on the next line
-			cardPlaceholder: t('knorke', 'Name ({key}: role)', { key: shortcut('mm-break', isApplePlatform(this.win?.navigator ?? null)).hint }),
+			// (job 774) without a keyboard no key to name: the bar has "Role"
+			cardPlaceholder: this.deviceCoarse ? t('knorke', 'Name') : t('knorke', 'Name ({key}: role)', { key: shortcut('mm-break', isApplePlatform(this.win?.navigator ?? null)).hint }),
 		})
 		this.scene.mount()
 		this.focusCanvasOnOpen()
@@ -1219,7 +1145,9 @@ export class BoardSession {
 		if (cam && Number.isFinite(cam.x) && Number.isFinite(cam.y) && Number.isFinite(cam.scale) && cam.scale > 0) {
 			this.scene.setCamera({ x: cam.x, y: cam.y, scale: cam.scale })
 		} else {
-			this.scene.fit()
+			this.zoomFit()
+			// job 774: the bars come with the open board: the view fits once more when it has drawn them (fitOnOpen)
+			this.openCam = this.scene.getCamera?.() ?? null
 		}
 		// job 147: other people's cursors, '0' = hidden, anything else shown
 		this.cursors = this.storage.getItem('local', keys.cursors()) !== '0'
@@ -1249,7 +1177,7 @@ export class BoardSession {
 			presenting: () => this.isPresenting(),
 			api: {
 				start: (f) => this.moderate(() => this.api.summon(this.boardId, this.client, f)),
-				move: (f) => this.moderate(() => this.api.moveSummon(this.boardId, f)),
+				move: (f, again) => this.moderate(() => this.api.moveSummon(this.boardId, f), again),
 				save: (o) => this.moderate(() => this.api.saveSlides(this.boardId, o)),
 				end: () => this.endSummon(),
 			},
@@ -1584,6 +1512,8 @@ export class BoardSession {
 			this.loseLease(editKey, this.noticeFor(editKey, 'denied'))
 		}
 		this.pushVoteState()
+		// job 636: the hint of a whole text closes with the mode
+		this.wholeText?.check([])
 		this.ui.onMode?.(next)
 		this.emitVotes()
 		// job 191: the tag panel works in mode edit only
@@ -1674,10 +1604,10 @@ export class BoardSession {
 	 */
 	afterVoteMeta(r, { initial }) {
 		const meta = this.board?.meta && typeof this.board.meta === 'object' ? this.board.meta : {}
-		this.follower?.onSummon(meta.summon)
+		this.follower?.onSummon(meta.summon, { initial })
 		this.slideShow?.sync()
 		this.emitSlides()
-		if (r.opened && this.deviceViewOnly && this.clientMode === 'vote' && !this.follower?.target) {
+		if (r.opened && (this.deviceViewOnly || this.deviceCoarse) && this.clientMode === 'vote' && !this.follower?.target) {
 			this.cameraToVoteArea()
 		}
 		this.pushVoteState()
@@ -1770,7 +1700,7 @@ export class BoardSession {
 		}
 		return {
 			// the scene asks with an id; a real boolean (S-13)
-			votable: (id) => v.votable(typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null),
+			votable: (id) => v.votable(typeof id === 'string' && this.model?.has(id) ? this.model.get(id) : null, this.model),
 			scope: v.scope,
 			badges,
 			markVotable: v.open && this.clientMode === 'vote',
@@ -1983,7 +1913,7 @@ export class BoardSession {
 		if (typeof i.id !== 'string' || !this.model?.has(i.id)) {
 			return
 		}
-		const reason = this.voteState.missReason(this.model.get(i.id))
+		const reason = this.voteState.missReason(this.model.get(i.id), this.model)
 		const now = this.now()
 		if (reason === null || now - this.missAt < MISS_HINT_MS) {
 			return
@@ -2032,7 +1962,7 @@ export class BoardSession {
 			return
 		}
 		const item = this.model?.has(st.id) ? this.model.get(st.id) : null
-		if (this.frozen || this.destroyed || this.clientMode !== 'vote' || !this.mayVote() || !this.voteState.open || !item || !this.voteState.votable(item)) {
+		if (this.frozen || this.destroyed || this.clientMode !== 'vote' || !this.mayVote() || !this.voteState.open || !item || !this.voteState.votable(item, this.model)) {
 			this.closeStepper()
 		}
 	}
@@ -2084,7 +2014,7 @@ export class BoardSession {
 		let n = 0
 		for (const id of this.model.ids()) {
 			const it = this.model.get(id)
-			if (it && types.includes(it.t) && (scope === null || (it.parent ?? null) === scope)) {
+			if (it && types.includes(it.t) && inVoteArea(it, scope, this.model)) {
 				n++
 			}
 		}
@@ -2105,7 +2035,7 @@ export class BoardSession {
 		const out = []
 		for (const id of this.model.ids()) {
 			const it = this.model.get(id)
-			if (this.voteState.votable(it)) {
+			if (this.voteState.votable(it, this.model)) {
 				const a = this.model.abs?.(id) ?? it
 				out.push({ id, text: this.itemText(it), mine: mine[id] ?? 0, y: a.y, x: a.x })
 			}
@@ -2159,10 +2089,11 @@ export class BoardSession {
 	 *
 	 * @param {string} id item id
 	 * @param {{left?: number, right?: number}} [reserve] covered px at the left/right edge
+	 * @param {object|null} [part] (job 647) a world box inside the item to show instead (a mind map's node)
 	 * @return {boolean} the camera moved
 	 */
-	zoomToItem(id, { left = 0, right = 0 } = {}) {
-		const box = this.model?.has(id) ? this.model.abs?.(id) : null
+	zoomToItem(id, { left = 0, right = 0 } = {}, part = null) {
+		const box = part ?? (this.model?.has(id) ? this.model.abs?.(id) : null)
 		if (!box) {
 			return false
 		}
@@ -2260,7 +2191,7 @@ export class BoardSession {
 			this.zoomToItem(scope)
 			return
 		}
-		const ids = [...(this.model?.ids() ?? [])].filter((id) => this.voteState.votable(this.model.get(id)))
+		const ids = [...(this.model?.ids() ?? [])].filter((id) => this.voteState.votable(this.model.get(id), this.model))
 		if (ids.length > 0) {
 			this.zoomToRect(this.boundsOf(ids))
 		}
@@ -2347,12 +2278,12 @@ export class BoardSession {
 
 	/**
 	 * Runs one moderation call (routes 22–26): the answer takes the meta path,
-	 * an error is toasted; never repeated automatically (R16 SRV-07).
+	 * an error is toasted unless `quiet` (a repeat); never repeated here (R16 SRV-07).
 	 *
 	 * @param {() => Promise<object>} fn the call
 	 * @return {Promise<{ok: boolean, code: (string|null)}>} code: the §4.2 error code
 	 */
-	async moderate(fn) {
+	async moderate(fn, quiet = false) {
 		if (this.destroyed || this.boardId === null || this.mode !== 'user') {
 			return { ok: false, code: 'forbidden' }
 		}
@@ -2362,7 +2293,7 @@ export class BoardSession {
 		} catch (e) {
 			const code = e instanceof HttpError ? (e.code ?? null) : 'network'
 			const text = moderationError(e)
-			if (text !== null && code !== 'vote_config') {
+			if (text !== null && code !== 'vote_config' && !quiet) {
 				this.toast(text)
 			}
 			this.refreshMetaAfter(e)
@@ -2885,10 +2816,10 @@ export class BoardSession {
 				this.sync?.poke()
 			},
 			onEditing: (id, takeover, cell) => this.onEditing(id, takeover, cell),
-			onTool: (tool) => {
-				// job 139: a tool change ends the name fields
+			onTool: (tool, byKey) => {
+				// job 139: a tool change ends the name fields; (job 648) byKey: a tool letter switched it
 				this.endSortLabels()
-				this.ui.onTool?.(tool)
+				this.ui.onTool?.(tool, byKey === true)
 				// job 188: the scene changed the tool (a key, back to select after creating): the note tool says "Note"
 				if (this.noteBack()) {
 					this.emitToolOptions()
@@ -3095,8 +3026,10 @@ export class BoardSession {
 			const a = this.threadAnchor(hit.id)
 			return a ? this.centerOn(a, reserve) : false
 		}
-		this.setSearchHit(hit.id)
-		return this.zoomToItem(hit.id, reserve)
+		// job 647: a node of a mind map: the frame on the mind map, its node into view (a folded one: the whole map)
+		const id = hit.kind === 'mmnode' ? hit.item : hit.id
+		this.setSearchHit(id)
+		return this.zoomToItem(id, reserve, hit.kind === 'mmnode' ? this.scene?.nodeBox?.(hit.item, hit.node) ?? null : null)
 	}
 
 	openReactionPicker(id, rect) {
@@ -3396,6 +3329,12 @@ export class BoardSession {
 			}
 			return
 		}
+		if (i && i.type === 'wholeText') {
+			// job 636: the hint of an item's whole text, every mode; never ends following; (round 2) a resting mouse's
+			// not while a menu is open
+			if (this.model && !this.destroyed && !(this.menu && i.hold !== true && typeof i.id === 'string')) this.wholeText.intent(i)
+			return
+		}
 		if (i && REACT_INTENTS.includes(i.type)) {
 			// job 172: every mode; never ends following
 			if (this.model && !this.destroyed) {
@@ -3577,6 +3516,10 @@ export class BoardSession {
 			// job 530: the ends "earlier" and "later" of a chronology
 			this.chronoExtend(i.id, i.side, i.k)
 			break
+		case 'chFit':
+			// job 631: "shorten" at one end of a chronology
+			this.chronoFit(i.id, i.side)
+			break
 		case 'chStep':
 			// job 530: ← → (with Shift) on an event or period of a chronology
 			this.chronoStep(i.id, i.dir, i.shift === true)
@@ -3718,13 +3661,20 @@ export class BoardSession {
 		const given = typeof i.data?.title === 'string' && i.data.title.trim() !== ''
 		const named = name === null || given ? i : { ...i, data: { ...(i.data ?? {}), title: name } }
 		// (job 524) a new timeline is a project plan of the Z1 grid (v 2)
-		const r = actions.createItem(this.model, lanes ? { ...named, lanes, ...(timed ? { tl: { start: localMonday(), unit: 'week', v: 2 } } : {}) } : { ...named, ...chrono }, undefined, this.rand)
+		const full = lanes ? { ...named, lanes, ...(timed ? { tl: { start: localMonday(), unit: 'week', v: 2 } } : {}) } : { ...named, ...chrono }
+		// (job 646) a large new item lands wholly in the free part of the view; the camera may zoom out
+		const placed = this.placeInView(full)
+		const r = actions.createItem(this.model, placed.intent, undefined, this.rand)
 		if (r.ops.length === 0) {
 			return null
 		}
 		const id = r.selectIds[0]
 		this.measurePut(r.ops[0])
 		const key = 'new:' + id
+		if (placed.camera) {
+			this.follower?.stop('user')
+			this.scene.setCamera(placed.camera)
+		}
 		this.commit(r, { urgent: true, mergeKey: key })
 		this.select(r.selectIds)
 		if (start !== null) {
@@ -3760,8 +3710,9 @@ export class BoardSession {
 	 */
 	insertDiagram(key) {
 		if (this.clientMode !== 'edit' || this.viewOnly || this.frozen || !this.model) return null
+		// (job 646) the middle of the free part of the view (beside the bars), not of the whole canvas
 		const c = this.viewportCenter()
-		const base = { type: 'create', at: { x: c.x, y: c.y }, rect: null }
+		const base = { type: 'create', at: { x: c.x, y: c.y }, rect: null, place: 'centre' }
 		const intent = {
 			table: { t: 'table' },
 			mindmap: { t: 'mindmap' },
@@ -3878,6 +3829,35 @@ export class BoardSession {
 	}
 
 	/**
+	 * (Job 646, placeNew.js placeIntent) A large new item into the free part of the view: the bars (viewInsets),
+	 * at least viewTop above (the new selection's context bar) and viewBottom below.
+	 *
+	 * @param {object} i create intent
+	 * @return {{intent: object, camera: ({x: number, y: number, scale: number}|null)}}
+	 */
+	placeInView(i) {
+		const view = this.placeView()
+		return view ? placeIntent(this.model, i, { ...view, pad: ZOOM_PAD_PX }) : { intent: i, camera: null }
+	}
+
+	/** @param {object[]} items a payload's items @return {{x: number, y: number}} (job 774, placeNew.js) their middle where they cover nothing */
+	pasteSpot(items) {
+		return pasteSpot(this.model, items, this.viewportCenter(), this.placeView())
+	}
+
+	/** @return {{vw: number, vh: number, cam: object, insets: object}|null} the canvas now, for placeNew.js; null before the scene */
+	placeView() {
+		const v = this.viewportWorld()
+		const cam = this.scene?.getCamera?.()
+		if (!v || !cam) return null
+		// (job 646, round 1) an open start card of the last new plan or chronology is no bar
+		const ins = this.viewInsets({ placing: true }) ?? {}
+		const n = (k) => (Number.isFinite(ins[k]) ? ins[k] : 0)
+		const insets = { left: n('left'), right: n('right'), top: Math.max(n('top'), this.viewTop()), bottom: Math.max(n('bottom'), this.viewBottom()) }
+		return { vw: v.w * cam.scale, vh: v.h * cam.scale, cam, insets }
+	}
+
+	/**
 	 * (job 143) How far the board's top chrome reaches down, with room for
 	 * the context bar of a new selection (ui.viewTop, the view measures it).
 	 *
@@ -3897,14 +3877,15 @@ export class BoardSession {
 	 * (job 223) The container px the bars and an open side panel cover at
 	 * each edge of the canvas (ui.viewInsets, the view measures them):
 	 * "Show everything", "Zoom to selection", the frame list and Shift+1/2
-	 * place the content in the rest.
+	 * place the content in the rest. (Job 646) o.placing: without the start card (placeInView).
 	 *
+	 * @param {{placing?: boolean}} [o] passed to the view
 	 * @return {{top?: number, right?: number, bottom?: number, left?: number}|null} as the view answers (Camera.js
 	 *   freePart counts what is no positive number as 0); null without an answer or when the view fails to measure
 	 */
-	viewInsets() {
+	viewInsets(o = undefined) {
 		try {
-			return this.ui?.viewInsets?.() ?? null
+			return this.ui?.viewInsets?.(o) ?? null
 		} catch (e) {
 			console.error('[knorke] viewInsets failed', e)
 			return null
@@ -4201,7 +4182,7 @@ export class BoardSession {
 		this.newEdit = { id, key }
 		queueMicrotask(() => {
 			if (!this.destroyed && this.scene && !this.frozen) {
-				this.scene.openTextEditor(id)
+				this.scene.openTextEditor(id, { follow: true })
 			}
 		})
 	}
@@ -5001,12 +4982,15 @@ export class BoardSession {
 		return this.files.exportBoardCsv(scope)
 	}
 
-	/** @param {'board'|'selection'} scope @return {Promise<boolean>} (sessionFiles.js) "Save as image (PNG)" */
-	exportPng(scope) {
-		return this.files.exportPng(scope)
+	/**
+	 * @param {'board'|'selection'} scope @param {{texts?: string}} [opts] (job 635) the dialog's choice for cut texts
+	 * @return {Promise<boolean>} (sessionFiles.js) "Save as image (PNG)"
+	 */
+	exportPng(scope, opts) {
+		return this.files.exportPng(scope, opts)
 	}
 
-	/** @param {'board'|'selection'} scope @param {'svg'|'pdf'} format @param {{page?: string}} [opts] @return {Promise<boolean>} (sessionFiles.js) "Save as SVG" / "Save as PDF" */
+	/** @param {'board'|'selection'} scope @param {'svg'|'pdf'} format @param {{page?: string, texts?: string}} [opts] @return {Promise<boolean>} (sessionFiles.js) "Save as SVG" / "Save as PDF" */
 	exportVector(scope, format, opts) {
 		return this.files.exportVector(scope, format, opts)
 	}
@@ -5036,7 +5020,7 @@ export class BoardSession {
 		return this.files.exportBoardFile()
 	}
 
-	/** @param {'board'|'selection'} scope @return {object|null} (sessionFiles.js) the draft of "Suggest as template…" */
+	/** @param {'board'|'selection'} scope @return {object|null} (sessionFiles.js) the draft of "Suggest as template …" */
 	templateDraft(scope) {
 		return this.files.templateDraft(scope)
 	}
@@ -5309,9 +5293,13 @@ export class BoardSession {
 
 	/**
 	 * @param {object} op op about to be sent
-	 * @return {boolean} the op touches an item that is locked in the model and is no lock patch (M2, R20)
+	 * @return {boolean} the op touches an item that is locked in the model and is no lock patch (M2, R20);
+	 *   (job 625) the remove of an item that goes with its chronology or plan: that one is locked
 	 */
 	heldByLock(op) {
+		if (op?.o === 'remove' && typeof op.with === 'string' && this.model?.has(op.with)) {
+			return isLocked(this.model.get(op.with))
+		}
 		return !!op && typeof op.id === 'string' && op.o !== 'vote' && !isLockPatch(op)
 			&& !!this.model?.has(op.id) && isLocked(this.model.get(op.id))
 	}
@@ -5341,35 +5329,40 @@ export class BoardSession {
 	 * delete. (Job 617) An even chronology with units wider than normal too:
 	 * its line gets narrower again when the dense spot goes, and the date in
 	 * the middle of the view stays where it is on the screen (chronoFollow).
+	 * (Job 625) A chronology or project plan takes its content along, locked
+	 * items too (actions.deleteItems).
 	 *
 	 * @param {string[]} ids items to delete
 	 */
 	deleteNow(ids) {
-		const free = this.unlockedOf(ids)
-		const held = (ids ?? []).filter((id) => this.model.has(id)).length - free.length
+		const all = (ids ?? []).filter((id) => this.model.has(id))
+		const free = this.unlockedOf(all)
+		const gone = new Set(free)
 		if (free.length > 0) {
 			const r = actions.deleteItems(this.model, free)
-			const drop = new Set(free)
+			for (const op of r.ops) if (op.o === 'remove') gone.add(op.id)
 			const fids = new Set()
 			for (const id of free) {
 				const c = this.model.get(id)
-				const f = c?.parent != null && !drop.has(c.parent) && this.model.has(c.parent) ? this.model.get(c.parent) : null
-				if (isChShape(c) && isChrono(f) && ((f.data.ch.scale === 'log' && f.data.ch.fw !== undefined) || f.data.ch.scale === 'lens' || (f.data.ch.scale === 'even' && unitWOf(f.data) > CH_UNIT_W)) && !isLocked(f)) fids.add(c.parent)
+				const f = c?.parent != null && !gone.has(c.parent) && this.model.has(c.parent) ? this.model.get(c.parent) : null
+				if (isChShape(c) && isChrono(f) && ((f.data.ch.scale === 'log' && f.data.ch.fw !== undefined) || f.data.ch.scale === 'lens' || (f.data.ch.scale === 'even' && unitWOf(f.data) > CH_UNIT_W)
+					// (job 643) a line with an end set by hand goes back to it when the event beyond it goes
+					|| (f.data.ch.scale !== 'log' && f.data.chEnd != null)) && !isLocked(f)) fids.add(c.parent)
 			}
 			let ops = r.ops
 			let inverse = r.inverse
 			for (const fid of fids) {
-				const lay = layoutOps(this.model, fid, { today: chToday(), drop })
+				const lay = layoutOps(this.model, fid, { today: chToday(), drop: gone })
 				if (lay.error || lay.ops.length === 0) continue
 				ops = [...ops, ...lay.ops]
 				inverse = [...lay.inverse, ...inverse]
 			}
 			this.chronoFollow([...fids][0] ?? null, null, () => this.commit({ ...r, ops, inverse }, { urgent: true }))
 		}
+		const held = all.filter((id) => !gone.has(id)).length
 		if (held > 0) {
 			this.info(n('knorke', '%n locked item was not deleted.', '%n locked items were not deleted.', held), { hook: 'lock-delete' })
 		}
-		const gone = new Set(free)
 		const rest = this.selection.filter((id) => !gone.has(id))
 		if (rest.length !== this.selection.length) {
 			this.selection = rest
@@ -5795,6 +5788,11 @@ export class BoardSession {
 		return this.editOneText('data.label')
 	}
 
+	/** @return {boolean} (job 774) "Role" of the bar: the focused card's editor, the caret in its second line */
+	editCardRole() {
+		return this.clientMode === 'edit' && !this.frozen && this.scene?.editCardRole?.() === true
+	}
+
 	/**
 	 * (job 143) Context bar "Rename" (the one selected, unlocked frame; like
 	 * Enter on the canvas): opens the scene's title editor, which takes the
@@ -5804,6 +5802,21 @@ export class BoardSession {
 	 */
 	renameFrame() {
 		return this.editOneText('data.title')
+	}
+
+	/**
+	 * (job 644) Context bar pencil ("Rename", for an event "Edit text"): the
+	 * one selected frame as renameFrame, or the one selected event or period
+	 * of a chronology (neither locked): its editor opens like after Enter.
+	 *
+	 * @return {boolean} the editor opens
+	 */
+	renameSelected() {
+		const it = this.selection.length === 1 && this.model?.has(this.selection[0]) ? this.model.get(this.selection[0]) : null
+		if (it?.t === 'frame') return this.renameFrame()
+		const p = it && typeof it.parent === 'string' && this.model.has(it.parent) ? this.model.get(it.parent) : null
+		if (!isChShape(it) || !isChrono(p) || isLocked(p)) return false
+		return this.editOneText(textPathOf(it.t))
 	}
 
 	/**
@@ -6637,7 +6650,7 @@ export class BoardSession {
 		return this.ai.run('cluster')
 	}
 
-	/** Factory job 267: "Cancel" of the chip "AI is working…". */
+	/** Factory job 267: "Cancel" of the chip "AI is working …". */
 	aiCancel() {
 		return this.ai.cancel()
 	}
@@ -6730,7 +6743,7 @@ export class BoardSession {
 	/**
 	 * Factory job 361: the window "Process text" (board/processText.js, a
 	 * lazy part): the bar's button (fresh false) with the text of the
-	 * selected diagram, "⋯ → Insert → Process text…" (fresh true) empty for a
+	 * selected diagram, "⋯ → Insert → Process text …" (fresh true) empty for a
 	 * new one, only in mode edit; (job 366) "⋯ → Process text" with the ids
 	 * of the whole board in every mode (edit false there: "Copy" and, with
 	 * an account, "Save in Files" only). ui.onProcessText(view) gets {open,
@@ -6845,7 +6858,12 @@ export class BoardSession {
 		if (!m || this.destroyed) {
 			return false
 		}
+		// (job 774) the button waits: a second click would make a second file
+		if (this.ptext.saving) return false
+		const saving = (on) => this.ptext && this.ui.onProcessText?.({ ...(this.ptext = { ...this.ptext, saving: on }) })
+		saving(true)
 		const r = await m.saveInFiles(text, { title: this.board?.title ?? '' })
+		saving(false)
 		if (r.ok) {
 			this.info(t('knorke', 'Saved in Files: {path}', { path: r.path }), { hook: 'process-text-saved' })
 		} else {
@@ -7093,17 +7111,29 @@ export class BoardSession {
 		if (!payload) {
 			return false
 		}
-		const r = actions.pasteItems(this.model, payload, { at: this.viewportCenter(), limits: this.limits, board: null })
+		const r = actions.pasteItems(this.model, payload, { at: this.pasteSpot(payload.items), limits: this.limits, board: null })
 		this.finishPaste(r, 0)
 		if (r.full || r.ops.length === 0) {
 			return false
 		}
-		const hull = selectionFrame(this.model, r.selectIds)
-		const v = this.viewportWorld()
-		if (hull && v && !(hull.x >= v.x && hull.y >= v.y && hull.x + hull.w <= v.x + v.w && hull.y + hull.h <= v.y + v.h)) {
-			this.zoomToRect(this.reserveTop({ x: hull.x, y: hull.y, w: hull.w, h: hull.h }, this.viewTop()))
-		}
+		this.showPasted(r.selectIds)
 		return true
+	}
+
+	/** @param {string[]} ids items just inserted: (job 774) the camera moves when they are not wholly in view or lie under a bar */
+	showPasted(ids) {
+		const hull = selectionFrame(this.model, ids)
+		const v = this.viewportWorld()
+		if (!hull || !v) return
+		const inside = (l, t, r, b) => hull.x >= v.x + l && hull.y >= v.y + t && hull.x + hull.w <= v.x + v.w - r && hull.y + hull.h <= v.y + v.h - b
+		const p = this.placeView()
+		const s = p?.cam.scale ?? 1
+		if (!inside(0, 0, 0, 0)) {
+			// below the top chrome and the context bar of the new selection, like a template
+			this.zoomToRect(this.reserveTop({ x: hull.x, y: hull.y, w: hull.w, h: hull.h }, this.viewTop()))
+		} else if (p && !inside(p.insets.left / s, p.insets.top / s, p.insets.right / s, p.insets.bottom / s)) {
+			this.zoomToRect({ x: hull.x, y: hull.y, w: hull.w, h: hull.h }, p.insets, s)
+		}
 	}
 
 	/**
@@ -7288,6 +7318,19 @@ export class BoardSession {
 		this.scene?.fit(undefined, 48, this.viewInsets())
 	}
 
+	/**
+	 * (Job 774) The view has drawn its bars: the first look at a board without a stored view fits into the part
+	 * they leave free. Nothing when something moved the view meanwhile (a presentation, the vote area, the person).
+	 */
+	fitOnOpen() {
+		const was = this.openCam
+		this.openCam = null
+		const now = this.scene?.getCamera?.() ?? null
+		if (was && now && was.x === now.x && was.y === now.y && was.scale === now.scale) {
+			this.zoomFit()
+		}
+	}
+
 	// ---- M2: background grid (SPEC-M1 §1.2 (R12)) ----
 
 	/**
@@ -7395,7 +7438,7 @@ export class BoardSession {
 		const shortcutHint = shortcut('cursors', isApplePlatform(this.win?.navigator ?? null)).hint
 		this.cursorsToast = this.info(this.cursors
 			? t('knorke', 'Other people\'s cursors shown')
-			: t('knorke', 'Other people\'s cursors hidden – {shortcut} shows them again', { shortcut: shortcutHint }), { hook: 'cursors' })
+			: t('knorke', 'Other people\'s cursors hidden – {shortcut} shows them again', { shortcut: shortcutHint }), { hook: 'cursors', action: { label: t('knorke', 'Undo'), onClick: () => this.toggleCursors() } })
 		return true
 	}
 
@@ -7759,6 +7802,8 @@ export class BoardSession {
 			...this.menuChrono(m),
 			// job 520: the menu of a spot's "⋮" (contextbar.js SPOT_KINDS)
 			...(typeof m.spot === 'string' ? { spot: m.spot } : {}),
+			// job 636: the menu's item shows a cut text (the entry whole-text)
+			...(m.id !== null && typeof m.spot !== 'string' && this.scene?.cutTextOf?.(m.id) === true ? { wholeText: true } : {}),
 		} : null)
 	}
 
@@ -7928,12 +7973,16 @@ export class BoardSession {
 		return this.chrono.chronoEdit(id, op, a, b)
 	}
 
+	chronoCatSet(ids, cat, name = '') {
+		return this.chrono.chronoCatSet(ids, cat, name)
+	}
+
 	chronoLineEdit(it, op, a, b) {
 		return this.chrono.chronoLineEdit(it, op, a, b)
 	}
 
-	chronoFit(id) {
-		return this.chrono.chronoFit(id)
+	chronoFit(id, side = null) {
+		return this.chrono.chronoFit(id, side)
 	}
 
 	setChronoTo(id, text) {
@@ -8026,6 +8075,7 @@ export class BoardSession {
 	 * decides), insert-template (job 180: ui.onTemplates, the dialog takes
 	 * it), save-template with a draft (job 182: ui.onSaveTemplate, the
 	 * dialog takes it) and export-pdf with a dialog (job 207: ui.onExportPdf)
+	 * and (job 635) export-png and export-svg that opened the dialog for cut texts (ui.onExportCut)
 	 * gives the canvas the focus back. paste-here
 	 * stays synchronous up to navigator.clipboard.read() (user activation).
 	 *
@@ -8070,6 +8120,10 @@ export class BoardSession {
 			break
 		case 'edit-text':
 			this.editTextOf(m.id)
+			return true
+		case 'whole-text':
+			// job 636: the hint of the item's whole text, a popover that takes the focus
+			if (m.id !== null) this.wholeText.open(m.id, true)
 			return true
 		case 'react':
 			// job 172: the picker at the menu's point takes the focus
@@ -8135,10 +8189,13 @@ export class BoardSession {
 		case 'export-png':
 			// job 178: the selection the scene set before the intent (a frame: selected by the right click)
 			this.exportPng('selection')
+			// (job 635) the dialog for cut texts takes the focus
+			if (this.files.asked) return true
 			break
 		case 'export-svg':
 			// job 200: the same set as the PNG's, as vectors
 			this.exportVector('selection', 'svg')
+			if (this.files.asked) return true
 			break
 		case 'export-pdf':
 			// job 207: the shell's dialog asks for the page size (it takes the focus)
@@ -8408,7 +8465,8 @@ export class BoardSession {
 		let id = null
 		this.guard(() => {
 			const rect = { x: at.x - LANE_FRAME_W / 2, y: at.y - LANE_FRAME_H / 2, w: LANE_FRAME_W, h: LANE_FRAME_H }
-			id = this.createNow({ type: 'create', t: 'frame', at: { x: at.x, y: at.y }, rect, lanes: true })
+			// (job 646) the click size, moved wholly into view before it takes in what lies inside it
+			id = this.createNow({ type: 'create', t: 'frame', at: { x: at.x, y: at.y }, rect, lanes: true, place: ok ? 'at' : 'centre' })
 		})
 		return id
 	}
@@ -8611,17 +8669,20 @@ export class BoardSession {
 			}
 			this.deferred.delete(id)
 			const v = this.replica.visible(id)
+			const cur = this.model.get(id)
 			if (v) {
-				if (!this.model.has(id) || itemKey(this.model.get(id)) !== itemKey(v)) {
+				const key = itemKey(v)
+				// (job 626) also against what the model keeps as stored: an item saved the way it shows must still reach it
+				if (!cur || itemKey(cur) !== key || itemKey(this.model.stored?.(id) ?? cur) !== key) {
 					upserts.push(v)
 					// a selected item's lock changed (M2, R20): the bar must follow
-					lockMoved = lockMoved || (this.model.has(id) && this.selection.includes(id)
-						&& JSON.stringify(this.model.get(id).lock ?? null) !== JSON.stringify(v.lock ?? null))
-					groupMoved = groupMoved || (this.model.get(id)?.group ?? null) !== (v.group ?? null)
+					lockMoved ||= (cur && this.selection.includes(id)
+						&& JSON.stringify(cur.lock ?? null) !== JSON.stringify(v.lock ?? null))
+					groupMoved ||= (cur?.group ?? null) !== (v.group ?? null)
 				}
-			} else if (this.model.has(id)) {
+			} else if (cur) {
 				removes.push(id)
-				groupMoved = groupMoved || typeof this.model.get(id).group === 'string'
+				groupMoved ||= typeof cur.group === 'string'
 			}
 		}
 		if (upserts.length === 0 && removes.length === 0) {
@@ -8636,10 +8697,16 @@ export class BoardSession {
 				boxes.set(id, this.model.abs(id))
 			}
 		}
-		// job 240: the tick "1:1" of the selected shapes, also when only it changed (another person)
-		const squares = new Map(this.selection.filter((id) => all.has(id) && this.model.has(id)).map((id) => [id, squareOn(this.model.get(id))]))
-		// job 291: the axis of a selected timeline (start date, unit), also from undo and from others
-		const axes = new Map(this.selection.filter((id) => all.has(id) && this.model.has(id)).map((id) => [id, JSON.stringify(this.model.get(id).data?.tl ?? null)]))
+		// job 774: whatever else the bar shows of a selected item (colour, kind, route, header row, progress …; also
+		// job 240: "1:1", job 291: a timeline's axis), from undo and from others
+		const shown = new Map(this.selection.filter((id) => all.has(id) && this.model.has(id)).map((id) => [id, barKey(this.model.get(id))]))
+		// job 631: "To" and "Fit to content" of the one selected chronology follow its children's dates, also from others
+		const lineEnds = () => {
+			const it = this.selection.length === 1 && this.model.has(this.selection[0]) ? this.model.get(this.selection[0]) : null
+			const c = it !== null ? this.chrono.chronoInfo([it]).chrono : null
+			return c !== null ? c.end + '|' + c.fit : null
+		}
+		const ends = lineEnds()
 		// job 190: the number of offered locked items follows (unlocked or deleted by others)
 		const offered = this.lockedOfferIds().length
 		const summary = this.model.apply({ upserts, removes })
@@ -8656,9 +8723,8 @@ export class BoardSession {
 		}
 		const boxMoved = [...boxes].some(([id, b]) => this.model.has(id) && !sameAbs(b, this.model.abs(id)))
 		const offerMoved = this.lockedOfferIds().length !== offered
-		const squareMoved = [...squares].some(([id, sq]) => this.model.has(id) && squareOn(this.model.get(id)) !== sq)
-		const axisMoved = [...axes].some(([id, a]) => this.model.has(id) && JSON.stringify(this.model.get(id).data?.tl ?? null) !== a)
-		if ((lockMoved || boxMoved || offerMoved || squareMoved || axisMoved || (groupMoved && this.selection.length > 0)) && !reported) {
+		const shownMoved = [...shown].some(([id, k]) => this.model.has(id) && barKey(this.model.get(id)) !== k)
+		if (!reported && (lockMoved || boxMoved || offerMoved || shownMoved || (groupMoved && this.selection.length > 0) || lineEnds() !== ends)) {
 			this.emitSelection()
 		}
 		// R17 K4: the vote list follows the model (one ui.onVotes per tick)
@@ -8666,6 +8732,8 @@ export class BoardSession {
 		this.checkMenu()
 		// job 172: the picker, the names and the list follow their note
 		this.checkReactions(all)
+		// job 636: the hint of a whole text follows its item
+		this.wholeText?.check(all)
 		// job 552: the list and "Back to overview" go with their chronology and event
 		this.checkChronoList()
 		// job 191: the tag panels follow their notes and the counts
@@ -8979,13 +9047,14 @@ export class BoardSession {
 	/**
 	 * @param {object} op a patch
 	 * @return {string[]} the text paths of the op's item (textPathsOf), (job 173) and for a table (or an
-	 *   unknown item) the cell paths data.cells.<col>.<row> the patch carries
+	 *   unknown item) the cell paths data.cells.<col>.<row> the patch carries, (job 774) for a frame the names of
+	 *   its lanes, columns and groups
 	 */
 	textPathsIn(op) {
 		const paths = this.textPathsOf(op.id)
 		const known = this.replica.visible(op.id) ?? (this.model?.has(op.id) ? this.model.get(op.id) : null)
 		// job 195: and a mind map's node texts data.texts.<pot>.<key>
-		if ((!known || known.t === 'table' || known.t === 'mindmap') && op.p && typeof op.p === 'object') {
+		if ((!known || known.t === 'table' || known.t === 'mindmap' || known.t === 'frame') && op.p && typeof op.p === 'object') {
 			for (const path of Object.keys(op.p)) {
 				if (subOfPath(path) !== null) {
 					paths.push(path)
@@ -9044,12 +9113,14 @@ export class BoardSession {
 			this.loseLease(key, null)
 			if (this.scene.openTextEditor(id, cell !== null ? { text, notice, cell } : { text, notice }) !== false) {
 				this.rescueEditorId = key
+				this.emitSelection()
 				return
 			}
 			this.leaseLost.delete(key)
 		}
 		// Every other case collects the text in the copy dialog.
-		this.ui.onRescue?.({ id, text, gone: !exists })
+		// job 774: a new item that was refused is not a deleted one
+		this.ui.onRescue?.({ id, text, gone: !exists && code !== 'denied', ...(code === 'denied' ? { denied: true } : {}) })
 	}
 
 	/**
@@ -9096,6 +9167,7 @@ export class BoardSession {
 			} else {
 				this.scene?.setEditorNotice(id, notice)
 			}
+			this.emitSelection()
 		}
 		const paths = cell !== null ? [subPath(cell)] : this.textPathsOf(id)
 		if (paths.length > 0) {
@@ -9166,7 +9238,7 @@ export class BoardSession {
 		}
 		this.sync?.poke()
 		// job 279: the context bar shows B, I, S and the list button while a Markdown editor is open
-		if (prevKey !== key) this.emitSelection()
+		if (prevKey !== key || takeover) this.emitSelection()
 	}
 
 	/**
@@ -9181,6 +9253,12 @@ export class BoardSession {
 		if (!it) return false
 		if (it.t === 'table') return this.editingCell !== null
 		return (it.t === 'sticky' || it.t === 'shape' || it.t === 'text')
+	}
+
+	/** @return {boolean} (job 774) the open editor is under a notice: its text is not saved any more */
+	editorNotice() {
+		const key = this.editKey()
+		return key !== null && (this.leaseLost.has(key) || this.rescueEditorId === key)
 	}
 
 	/**
@@ -9382,6 +9460,10 @@ export class BoardSession {
 				// even when its last commit reached the server (E29: the guest
 				// only sees the editor vanish); then the model holds it.
 				this.frozenText = this.openEditorText()
+			} else if (!this.frozen && this.model) {
+				// job 774 (F97): the text typed since the last commit waits with the unsent changes; signed out, its editor closes
+				if (s === 'logged_out') this.setSceneMode('view', { settle: true })
+				else this.flushEditor()
 			}
 			this.frozen = true
 			this.closeMenu()
@@ -9406,11 +9488,27 @@ export class BoardSession {
 				// rejected before the take-over landed and never sent again: copy dialog
 				this.ui.onRescue?.({ id: st.id, text: st.text, gone: false })
 			}
+			if (ACCESS_ENDED.includes(s) && this.model) {
+				// job 774 (F97): nothing can be sent any more: the unsent texts to copy
+				for (const x of this.unsentTexts({ open: false })) this.ui.onRescue?.(x)
+			}
+			if (s === 'logged_out' && this.replica.pendingCount() > 0) this.statusReason = UNSENT
 		}
 		if (s === 'reload') {
 			this.reloadOnce(this.sync?.serverProto ?? this.serverProto ?? UNKNOWN_PROTO)
 		}
 		this.ui.onStatus?.(s, this.statusReason)
+	}
+
+	/** (Job 774, F97) Signed in again as the same person (signedOut.js): the frozen board goes on, its unsent changes are sent. */
+	thaw() {
+		this.frozen = false
+		this.setSceneMode(this.clientMode)
+		this.sync.resume()
+		this.pushReactions()
+		this.emitComments()
+		this.emitSelection()
+		this.emitVotes()
 	}
 
 	/**
@@ -9609,6 +9707,8 @@ export class BoardSession {
 		if (this.reactPopup !== null && cameraMoved(this.reactPopup.cam, c)) {
 			this.closeReactionPopup()
 		}
+		// job 636: and the hint of a whole text
+		this.wholeText?.camera(c)
 		// job 191: and the list of a note's tags
 		if (this.tagPanel?.kind === 'list' && cameraMoved(this.tagPanel.cam, c)) {
 			this.closeTagPanel({ focus: false })
@@ -9777,6 +9877,8 @@ export class BoardSession {
 			// job 279: the links of the one selected item ("Open link") and an open editor with Markdown (B, I, S, list)
 			links: all.length === 1 ? itemLinks(all[0]) : [],
 			richEditing: this.richEditing(),
+			// job 774: the open editor shows "Not saved …" where the bar stands: the bar gives way
+			editorNotice: this.editorNotice(),
 			// job 189: the bar's and the menu's "Comment": exactly one item of the five types, in mode edit
 			commentable: this.clientMode === 'edit' && this.mayComment() && commentableIds(all.map((it) => it.id), (id) => this.model?.get(id) ?? null),
 			// job 191: the bar's and the menu's "Tags": the unlocked selected notes, in mode edit
@@ -9789,6 +9891,8 @@ export class BoardSession {
 			...this.chrono.chronoInfo(all),
 			// job 291, job 526, job 524: the one selected timeline, the one selected bar or milestone of a project plan (sessionPlan.js)
 			...this.plan.planInfo(all),
+			// job 638: two or more events of one chronology (the bar's button "Category" for all of them)
+			chEvents: this.chrono.chronoEventsInfo(all),
 			// job 211: only labels below their shapes (the bar has no text alignment for them)
 			labelled: items.length > 0 && items.every((it) => it.t === 'shape' && hasLabel(fieldValue(it, 'data.kind'))),
 			// job 365: the hand-picked side of their labels, 'auto' when none is pinned, null when they differ
@@ -9804,6 +9908,8 @@ export class BoardSession {
 			check: this.clientMode === 'edit' && checkable(this.model, all),
 			// job 361: "Process text" under the same condition
 			ptext: this.clientMode === 'edit' && checkable(this.model, all),
+			// job 639: the menu's "Export ▸" offers "As BPMN" (a BPMN shape among the selected items or below them)
+			bpmn: bpmnIn(this.model, all),
 		}
 		if (writable && this.model && all.length > 0) {
 			const fp = frameAroundPlan(this.model, all.map((it) => it.id))
@@ -9932,9 +10038,10 @@ export class BoardSession {
 	 * sees the editor vanish) and the newest text of every text op that never
 	 * reached the server. Other texts equal to the server state are left out.
 	 *
+	 * @param {{open?: boolean}} [o] open false: without the open editor (job 774: it stays on the screen)
 	 * @return {Array<{id: string, text: string, gone: boolean}>} for the copy dialog (addRescue)
 	 */
-	unsentTexts() {
+	unsentTexts({ open = true } = {}) {
 		const byId = new Map()
 		const confirmedText = (id, path) => {
 			const c = this.replica.confirmed.get(id)
@@ -9961,7 +10068,7 @@ export class BoardSession {
 		if (this.takeoverText) {
 			consider(this.takeoverText.id, this.takeoverText.path, this.takeoverText.text)
 		}
-		const caught = this.frozenText.length > 0 ? this.frozenText : this.openEditorText()
+		const caught = !open ? [] : this.frozenText.length > 0 ? this.frozenText : this.openEditorText()
 		for (const i of caught) {
 			if (i.open === true) {
 				// the open editor's text: always (§4.2, §6.4), also when it reached the server
@@ -10046,12 +10153,12 @@ export class BoardSession {
 		// job 139: typed names of the name fields are saved before the wait
 		this.endSortLabels()
 		this.flushEditor()
-		const settled = () => this.destroyed || this.frozen || this.sync.finalStatus !== null
-			|| (this.replica.pendingCount() === 0 && this.takeoverText === null)
+		const settled = () => this.destroyed || (this.replica.pendingCount() === 0 && this.takeoverText === null)
 		if (settled()) {
 			return true
 		}
-		const offline = () => this.status === 'offline' || this.win?.navigator?.onLine === false
+		// job 774 (F97): a frozen board sends nothing more either: ask
+		const offline = () => this.frozen || this.sync.finalStatus !== null || this.status === 'offline' || this.win?.navigator?.onLine === false
 		if (offline()) {
 			return false
 		}
@@ -10110,6 +10217,8 @@ export class BoardSession {
 				if (hidden) {
 					this.sync?.flushKeepalive()
 					this.saveCamera()
+				} else {
+					comeBack(this)
 				}
 			})
 		}
@@ -10120,7 +10229,9 @@ export class BoardSession {
 			this.sync?.flushKeepalive()
 			this.saveCamera()
 		})
+		on(win, 'focus', () => comeBack(this))
 		on(win, 'online', () => {
+			comeBack(this)
 			this.sync?.retryNow()
 			this.sync?.poke()
 		})
@@ -10148,6 +10259,7 @@ export class BoardSession {
 			return
 		}
 		this.chronoList.close()
+		this.wholeText?.close()
 		// job 139: typed names first, while the session can still commit them
 		this.endSortLabels()
 		this.destroyed = true

@@ -154,10 +154,10 @@ export const E80 = {
 			t.check(/rotate\(-90deg\)/.test(turned), '[S] (2) Job 234: der Editor steht um −90° gedreht über dem Kopf', turned)
 			await pa.keyboard.press('Control+a')
 			await pa.keyboard.type('Sales')
-			await pa.keyboard.press('Enter')
+			await pa.keyboard.press('Escape')
 			t.check(await until(async () => (await sceneLanes(pb, F))?.lanes[0]?.title === 'Sales', { timeout: 5000 }), '[C] (2) bob sieht „Sales“ an Bahn 1', await sceneLanes(pb, F))
 			const st2 = await sceneLanes(pb, F)
-			t.check(st2?.head === 48 && st2?.lanes[0]?.fs === 20, '[S] (2) Job 234: der Kopf ist 48 breit, „Sales“ steht in 20', st2)
+			t.check(st2?.head === 48 && st2?.lanes[0]?.fs === 16, '[S] (2) Job 234: der Kopf ist 48 breit, „Sales“ steht in 16', st2)
 			await settle([pa, pb])
 
 			t.step('(2b) Job 234: ein langer Name an Bahn 2 wird kleiner')
@@ -166,11 +166,11 @@ export const E80 = {
 			t.must(await until(async () => (await pa.locator('textarea[data-knorke-editor][data-knorke-editor-kind="lane"]').count()) > 0, { timeout: 3000 }), '[S] (2b) der Editor von Bahn 2 ist offen')
 			await pa.keyboard.press('Control+a')
 			await pa.keyboard.type(LONG)
-			await pa.keyboard.press('Enter')
+			await pa.keyboard.press('Escape')
 			t.check(await until(async () => {
 				const s = await sceneLanes(pb, F)
-				return s?.lanes[1]?.title === LONG && s.lanes[1].fs < 20 && s.lanes[1].fs >= 12
-			}, { timeout: 5000 }), '[C] (2b) bob sieht den langen Namen an Bahn 2 kleiner als 20 (höchstens bis 12)', await sceneLanes(pb, F))
+				return s?.lanes[1]?.title === LONG && s.lanes[1].fs < 16 && s.lanes[1].fs >= 12
+			}, { timeout: 5000 }), '[C] (2b) bob sieht den langen Namen an Bahn 2 kleiner als 16 (höchstens bis 12)', await sceneLanes(pb, F))
 			await settle([pa, pb])
 
 			t.step('(3) „Move lane down“ nimmt Bahn 1 und N mit, Strg+Z zurück')

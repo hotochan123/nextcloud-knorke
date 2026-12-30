@@ -32,7 +32,7 @@
  *   (e) bob's route 46 lists the adopted copy, his panel shows its section;
  *   (f) Gina, a guest of alice's edit link, sees the own shape with its
  *       picture data; her panel shows only the three built-in libraries and
- *       no "Import shapes…".
+ *       no "Import shapes …".
  * Libraries belong to accounts and the instance: the case deletes alice's
  * libraries and every adopted one named E83 before it starts and in its
  * `finally`. Own boards, no instance setting: before E09, directly after
@@ -196,7 +196,7 @@ export const E83 = {
 
 			t.step('(a) alice importiert eine SVG und eine draw.io-Bibliothek')
 			t.must(await openPanel(pa), '[C] (a) die Leiste ist offen')
-			t.must(await until(() => visible(pa, '[data-knorke-action=shapes-import]'), { timeout: 5000 }), '[C] (a) „Import shapes…“ steht im Fuß')
+			t.must(await until(() => visible(pa, '[data-knorke-action=shapes-import]'), { timeout: 5000 }), '[C] (a) „Import shapes …“ steht im Fuß')
 			await pa.locator('[data-knorke-shapes-file]').first().setInputFiles([
 				{ name: 'server.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG_TEXT) },
 				{ name: 'aws.xml', mimeType: 'text/xml', buffer: Buffer.from(drawio()) },
@@ -328,7 +328,7 @@ export const E83 = {
 			t.must(await openPanel(g.page), '[C] (f) Ginas Leiste ist offen')
 			await settle([g.page])
 			t.check(JSON.stringify(await sections(g.page)) === '["basic","flowchart","bpmn","symbols"]', '[C] (f) nur die vier eingebauten Bibliotheken (Job 204: BPMN)', await sections(g.page))
-			t.check((await g.page.locator('[data-knorke-action=shapes-import]').count()) === 0, '[C] (f) kein „Import shapes…“')
+			t.check((await g.page.locator('[data-knorke-action=shapes-import]').count()) === 0, '[C] (f) kein „Import shapes …“')
 		} finally {
 			await world.drop(g)
 			await world.drop(b)

@@ -10,6 +10,7 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { readFileSync } from 'node:fs'
 import {
 	blockWidths, hasMarks, layoutRich, linkAllowed, linkAtLayout, linksOf, parseRich, plainText, shownText, toggleList, toggleMarks,
@@ -140,6 +141,28 @@ describe('job 279 AK3: the layout', () => {
 })
 
 describe('job 279 AK6: B, I, S and the list button', () => {
+	test('F13 a mark further out goes away too, whatever the order the marks were set in', () => {
+		// bold, then struck through (the selection stays on the word), then bold off
+		let r = { value: 'a Wort b', start: 2, end: 6 }
+		for (const k of ['bold', 'strike']) r = toggleMarks(r.value, r.start, r.end, k)
+		assert.equal(r.value, 'a **~~Wort~~** b')
+		r = toggleMarks(r.value, r.start, r.end, 'bold')
+		assert.deepEqual(r, { value: 'a ~~Wort~~ b', start: 4, end: 8 })
+		for (const order of [['bold', 'italic', 'strike'], ['italic', 'bold', 'strike'], ['strike', 'italic', 'bold'], ['italic', 'strike', 'bold']]) {
+			for (const off of order) {
+				let x = { value: 'Wort', start: 0, end: 4 }
+				for (const k of order) x = toggleMarks(x.value, x.start, x.end, k)
+				x = toggleMarks(x.value, x.start, x.end, off)
+				assert.equal(x.value.slice(x.start, x.end), 'Wort')
+				const marks = parseRich(x.value)
+				assert.equal(plainText(x.value), 'Wort', order + ' − ' + off + ': ' + x.value + JSON.stringify(marks))
+				for (const k of order.filter((y) => y !== off)) x = toggleMarks(x.value, x.start, x.end, k)
+				assert.equal(x.value, 'Wort', order + ' − ' + off)
+			}
+		}
+		assert.deepEqual(toggleMarks('**~~ab~~**', 0, 10, 'strike'), { value: '**ab**', start: 0, end: 6 }, 'the marks selected with the word')
+	})
+
 	test('toggleMarks: around the selection, away again (inside or right outside), an empty pair at the caret', () => {
 		assert.deepEqual(toggleMarks('ab cd ef', 3, 5, 'bold'), { value: 'ab **cd** ef', start: 5, end: 7 })
 		assert.deepEqual(toggleMarks('ab **cd** ef', 5, 7, 'bold'), { value: 'ab cd ef', start: 3, end: 5 })
@@ -213,11 +236,11 @@ describe('job 279: a note with marks is sized as shown', () => {
 
 describe('job 279 round 1: long texts stay fast', () => {
 	test('a line of 6000 characters full of marks without partners parses in linear time', () => {
+		// parseRich caches by text: each try gets its own ending
+		let tries = 0
 		for (const p of ['*x **y ', '**a *b ', '~~a **b *c `d ', '*a ', '[a ', '* ** ']) {
 			const s = p.repeat(Math.ceil(6000 / p.length)).slice(0, 6000) + ' end' + p.length
-			const t = performance.now()
-			parseRich(s)
-			assert.ok(performance.now() - t < 100, p)
+			assertFast(100, (t) => parseRich(s + '.' + t), { setup: () => ++tries, label: p })
 		}
 	})
 

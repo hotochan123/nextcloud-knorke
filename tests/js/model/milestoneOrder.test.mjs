@@ -13,6 +13,7 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 
 const id = (n) => '01JQ6150000000000000' + String(n).padStart(6, '0')
@@ -27,7 +28,8 @@ const plan = (pid = F, x = 0, z = 'a0', p = {}) => ({
 })
 const bar = (n, z, parent = F, x = 176 + 160) => ({ id: id(n), t: 'shape', x, y: 64 + 16, w: 160, h: 48, r: 0, z, parent, data: { kind: 'tlBar', text: 'Bar ' + n }, style: { fill: '#a2d9fe' } })
 const ms = (n, z, parent = F, x = 176 + 160 + 60) => ({ id: id(n), t: 'shape', x, y: 64 + 40 - 11, w: 22, h: 22, r: 0, z, parent, data: { kind: 'tlMilestone', text: 'M ' + n }, style: {} })
-const note = (n, z) => ({ id: id(n), t: 'sticky', x: 3000, y: 3000, w: 100, h: 100, r: 0, z, parent: null, data: { text: 'n' }, style: {} })
+// (job 658) in the plan: content of another frame or of none compares by its frame (tree order)
+const note = (n, z, parent = F) => ({ id: id(n), t: 'sticky', x: 3000, y: 3000, w: 100, h: 100, r: 0, z, parent, data: { text: 'n' }, style: {} })
 
 function model(items) {
 	const m = new SceneModel()
@@ -90,7 +92,8 @@ describe('job 615: a milestone above the bars of its plan', () => {
 		const Mg = ms(31, 'i2', G)
 		const m2 = model([plan(), plan(G, 100, 'a1'), M1, B, B2, Mg, S])
 		const got2 = stable(m2, [M1.id, B.id, B2.id, Mg.id, S.id])
-		assert.deepEqual(got2, [S.id, B2.id, Mg.id, B.id, M1.id])
+		// (job 658) the newer plan G lies above F together with everything in it
+		assert.deepEqual(got2, [S.id, B.id, M1.id, B2.id, Mg.id])
 		// a milestone and a bar with the same key: the milestone above, whatever the ids say
 		const Mlow = ms(40, 'i5')
 		const Bhigh = bar(41, 'i5')
@@ -110,7 +113,7 @@ describe('job 615: a milestone above the bars of its plan', () => {
 		const frame = { id: id(3), t: 'frame', x: 5000, y: 0, w: 400, h: 300, r: 0, z: 'a2', parent: null, data: { title: 'F' }, style: {} }
 		const fb = bar(54, 'i6', id(3))
 		const m = model([plan(), plan(G, 100, 'a1'), frame, B, loose, other, inFrame, fb])
-		assert.deepEqual(stable(m, [B.id, loose.id, other.id, inFrame.id, fb.id]), [loose.id, other.id, inFrame.id, B.id, fb.id])
+		assert.deepEqual(stable(m, [B.id, loose.id, other.id, inFrame.id, fb.id]), [B.id, other.id, inFrame.id, fb.id, loose.id])
 		// an unknown id still compares as content without a key
 		assert.ok(m.compareOrder('nope', B.id) < 0)
 	})
@@ -166,14 +169,11 @@ describe('job 615: a milestone above the bars of its plan', () => {
 		for (let i = 0; i < 50; i++) items.push(ms(5000 + i, 'i' + String(i).padStart(4, '0')))
 		const m = model(items)
 		const ids = items.slice(1).map((x) => x.id)
-		const t0 = performance.now()
-		const sorted = m.sortByOrder(ids)
-		const ms1 = performance.now() - t0
+		const sorted = assertFast(500, () => m.sortByOrder(ids), { label: 'sortByOrder of 2250 items' }).result
 		assert.equal(sorted.length, 2250)
 		// the 50 milestones directly above the top bar, below every note
 		assert.equal(sorted[199], id(4199))
 		assert.equal(sorted[200], id(5000))
 		assert.equal(sorted[249], id(5049))
-		assert.ok(ms1 < 500, 'sorted in ' + ms1.toFixed(1) + ' ms')
 	})
 })

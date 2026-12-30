@@ -6,9 +6,9 @@
  * (Factory job 551, design round 6b step 9) The zoom steps of a chronology, pure:
  *
  * - from CARD_STEP (60 %) its cards, as laid out (chronoFrame.js layoutOps);
- * - from LABEL_STEP (35 %) up to CARD_STEP a label per event in screen size (title 12 bold, cut at 150 px with "…",
- *   date 11, a picture card's picture as a preview 26 high), one row above and one below the line like the cards
- *   (labelLayout);
+ * - from LABEL_STEP (25 %, job 651: was 35 %) up to CARD_STEP a label per event in screen size (title 12 bold, cut at 150 px with "…",
+ *   date 11, a picture card's picture as a preview 26 high; job 651: below SHORT_STEP, 35 %, the name alone, cut at
+ *   120 px), one row above and one below the line like the cards (labelLayout);
  * - below LABEL_STEP an overview (overviewLayout): a strip of density above the line (a stack of boxes per year, a
  *   quarter in a magnifier …) and, in one row above it, the names of the key events and picture cards and one sign
  *   per dense spot "1989–1990 · 11 events".
@@ -20,12 +20,20 @@ import {
 	YEAR_DAYS, chLabel, chRange, chronoTexts, checkDate, dateAt, dayValue, isAD, isoDay, lensTicks, scaleUnits,
 	lineEnd, padOf, unitW, unitsOf, xOf, yearDate, yearValue,
 } from './chrono.js'
-import { denseRuns, denseScale, pav } from './chronoFrame.js'
+import { BRACKET_STEP, BRACKET_Y, denseRuns, denseScale, pav } from './chronoFrame.js'
 import { boldLineWidth, lineWidth } from './text.js'
 
 /** The zoom steps: cards from CARD_STEP, labels from LABEL_STEP, below it the overview. */
 export const CARD_STEP = 0.6
-export const LABEL_STEP = 0.35
+export const LABEL_STEP = 0.25
+/**
+ * (Job 651) Below SHORT_STEP (the label step before job 651) a label is the event's name alone: bold LABEL_TITLE, cut
+ * with "…" at SHORT_MAX, SHORT_H high, no date and no preview, so that about every other name still fits on a line
+ * seen whole ("Show all" on a laptop, ≈ 31 %).
+ */
+export const SHORT_STEP = 0.35
+export const SHORT_MAX = 120
+export const SHORT_H = 18
 /** A label (screen px): title and date size, the title's widest, its height, padding, the preview, the gap in a row. */
 export const LABEL_TITLE = 12
 export const LABEL_DATE = 11
@@ -39,7 +47,7 @@ export const ROW_GAP = 10
 /** A label above ends this far over the band; a row keeps this far from the frame's sides (screen px). */
 export const LABEL_ABOVE = 24
 export const ROW_EDGE = 4
-/** The line and the band of a period on it at least this thick on the screen (px) below CARD_STEP. */
+/** The line at least this thick on the screen (px) below CARD_STEP, and the room kept free around it. */
 export const LINE_MIN = 3
 export const BAND_MIN = 16
 /** The axis below CARD_STEP: its labels' size (screen px). */
@@ -54,8 +62,6 @@ export const STRIP_ROW_GAP = 8
 /** (Job 606) The strip keeps this far below the frame's upper edge; in a low frame its gap to the band shrinks to this. */
 export const STRIP_EDGE = 1
 export const STRIP_GAP_MIN = 2
-/** The rows under the line (from its middle, screen px) at the label step and in the overview. */
-const ROWS = Object.freeze({ label: { yr: 18, b1: 32, b2: 46 }, over: { yr: 15, b1: 28, b2: 40 } })
 /** At most this many classes in the strip. */
 const BINS_MAX = 4000
 
@@ -70,11 +76,10 @@ export function zoomStep(s) {
 
 /**
  * @param {number} s the camera scale
- * @param {string} step zoomStep
- * @return {number} half the height of a period's band on the line (world)
+ * @return {number} half the room kept free around the line (world)
  */
-export function halfBand(s, step = zoomStep(s)) {
-	return step === 'card' ? 14 : Math.max(14, BAND_MIN / 2 / s)
+export function halfBand(s) {
+	return Math.max(14, BAND_MIN / 2 / s)
 }
 
 /**
@@ -90,11 +95,26 @@ export function lineAt(s, w, step = zoomStep(s)) {
 /**
  * @param {string} step 'label' or 'over'
  * @param {number} s the camera scale
- * @return {{yr: number, b1: number, b2: number}} the rows under the line (world, from its middle)
+ * @return {number} the row of the years under the line (world, from its middle)
  */
-export function rowsBelow(step, s) {
-	const r = ROWS[step] ?? ROWS.label
-	return { yr: r.yr / s, b1: r.b1 / s, b2: r.b2 / s }
+export function yearsRow(step, s) {
+	return (step === 'over' ? 15 : 18) / s
+}
+
+/**
+ * (Job 626) Where a period's bracket is drawn: at the card step in its box, below it in its row under the years, in
+ * screen size (the first 13 px under them, then 12 px a level). A row that does not lie inside the frame: its line at the frame's lower edge, without a text.
+ *
+ * @param {number} level its level
+ * @param {number} s the camera scale
+ * @param {number} room from the line to the frame's lower edge (world)
+ * @param {string} [step] zoomStep
+ * @return {{y: number, text: boolean}} its middle below the line (world); text: its label has room
+ */
+export function bracketRow(level, s, room, step = zoomStep(s)) {
+	if (step === 'card') return { y: BRACKET_Y + level * BRACKET_STEP, text: true }
+	const y = yearsRow(step, s) + (13 + 12 * level) / s
+	return { y: Math.min(y, room - 3 / s), text: y + 9 / s <= room }
 }
 
 /**
@@ -126,22 +146,28 @@ export function cutTitle(text, max = LABEL_MAX, size = LABEL_TITLE) {
  * @param {number} gap the gap
  * @param {number} lo leftmost x
  * @param {number} hi rightmost right edge
+ * @param {boolean} [spread] (job 651) on a tie the one whose both neighbours are nearer leaves first (before the
+ *   wider one): where it is evenly dense, every other one stays instead of a run of them leaving together
  * @return {Array<object>} the ones that fit, each with x
  */
-export function fitRow(row, gap, lo, hi) {
+export function fitRow(row, gap, lo, hi, spread = false) {
 	const keep = [...row]
 	let len = keep.reduce((t, c) => t + c.w + gap, 0) - gap
 	while (keep.length > 0 && len > hi - lo + 1e-6) {
 		let pick = -1
 		let best = Infinity
+		let both = Infinity
 		const prefOnly = keep.every((c) => c.pref)
 		for (let i = 0; i < keep.length; i++) {
 			if (keep[i].pref && !prefOnly) continue
 			const l = i > 0 ? keep[i].px - keep[i - 1].px : Infinity
 			const r = i < keep.length - 1 ? keep[i + 1].px - keep[i].px : Infinity
 			const d = Math.min(l, r)
-			if (d < best || (d === best && pick >= 0 && keep[i].w > keep[pick].w)) {
+			const tie = pick >= 0 && Math.abs(d - best) <= 1e-6
+			const lr = spread ? l + r : 0
+			if ((!tie && d < best) || (tie && (lr < both - 1e-6 || (Math.abs(lr - both) <= 1e-6 && keep[i].w > keep[pick].w)))) {
 				best = d
+				both = lr
 				pick = i
 			}
 		}
@@ -159,8 +185,8 @@ export function fitRow(row, gap, lo, hi) {
  * there, else the side that reaches less far; the draft's fan()), the rows laid out like the cards (pav, ROW_GAP)
  * inside the frame.
  *
- * @param {{W: number, H: number, lineY: number, rows: boolean}} f the chronology (rows: brackets or a name under a
- *   band take the rows under the years)
+ * @param {{W: number, H: number, lineY: number, rows: number}} f the chronology (rows: the levels of its brackets,
+ *   which take the rows under the years)
  * @param {Array<{id: string, x: number, title: string, date: string, ek: string, pic: boolean}>} events x in the frame
  * @param {number} s the camera scale
  * @return {Map<string, {x: number, y: number, w: number, h: number, up: boolean, title: string, date: string, pic: boolean}>}
@@ -169,27 +195,36 @@ export function fitRow(row, gap, lo, hi) {
 export function labelLayout(f, events, s) {
 	const k = 1 / s
 	const gap = ROW_GAP * k
+	const short = s < SHORT_STEP
 	const list = events.filter((e) => Number.isFinite(e.x)).map((e) => {
+		const pref = e.ek === 'big' || e.ek === 'image'
+		if (short) {
+			const title = cutTitle(e.title, SHORT_MAX)
+			return { id: e.id, px: e.x, title, date: '', pic: false, w: (boldLineWidth(title, LABEL_TITLE) + LABEL_PAD) * k, h: SHORT_H * k, pref }
+		}
 		const title = cutTitle(e.title)
 		const pic = e.pic === true
 		const w = (Math.max(boldLineWidth(title, LABEL_TITLE), lineWidth(e.date ?? '', LABEL_DATE)) + LABEL_PAD + (pic ? LABEL_PIC_DX : 0)) * k
-		return { id: e.id, px: e.x, title, date: e.date ?? '', pic, w, h: LABEL_H * k, pref: e.ek === 'big' || e.ek === 'image' }
+		return { id: e.id, px: e.x, title, date: e.date ?? '', pic, w, h: LABEL_H * k, pref }
 	}).sort((p, q) => p.px - q.px || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
 	const last = { up: -Infinity, dn: -Infinity }
+	// (job 626) the row below starts under the last bracket; without room for that its labels go above
+	const avail = f.H - f.lineY - 32 * k
+	const need = f.rows ? (27 + 12 * f.rows) * k : 0
 	for (const it of list) {
 		it.want = it.px - it.w / 2
 		let side
-		if (it.pref || it.want >= last.up + gap) side = 'up'
+		if (it.pref || avail < need || it.want >= last.up + gap) side = 'up'
 		else if (it.want >= last.dn + gap) side = 'dn'
 		else side = last.up <= last.dn ? 'up' : 'dn'
 		it.up = side === 'up'
 		last[side] = Math.max(last[side] + gap, it.want) + it.w
 	}
-	const hb = halfBand(s, 'label')
-	const lane = Math.min((f.rows ? 60 : 30) * k, f.H - f.lineY - 34 * k)
+	const hb = halfBand(s)
+	const lane = Math.min(Math.max((f.rows ? 60 : 30) * k, need), avail)
 	const out = new Map()
 	for (const up of [true, false]) {
-		const row = fitRow(list.filter((c) => c.up === up), gap, ROW_EDGE * k, f.W - ROW_EDGE * k)
+		const row = fitRow(list.filter((c) => c.up === up), gap, ROW_EDGE * k, f.W - ROW_EDGE * k, short)
 		for (const c of row) {
 			let y = up ? f.lineY - hb - LABEL_ABOVE * k - c.h : f.lineY + lane
 			y = Math.max(2 * k, Math.min(f.H - 2 * k - c.h, y))
@@ -385,7 +420,7 @@ export function stripClasses(ch, W, s, today) {
 export function overviewLayout(f, events, s, today, lang) {
 	const k = 1 / s
 	const ch = f.line
-	const hb = halfBand(s, 'over')
+	const hb = halfBand(s)
 	const evs = events.filter((e) => Number.isFinite(e.x)).sort((p, q) => p.x - q.x || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
 	const order = new Map((f.cats ?? []).map((c, i) => [c.id, i]))
 	const rank = (e) => order.get(e.cat) ?? order.size
@@ -489,7 +524,7 @@ export function spotAt(f, s, x, y, tol = 0, lang) {
 			return { kind: 'sign', key: 'sign:' + it.ids[0], ids: [...it.ids], text: it.text, rect: { x: it.x, y: it.y, w: it.w, h: it.h } }
 		}
 	}
-	if (Math.abs(y - f.lineY) <= halfBand(s, 'over')) return null
+	if (Math.abs(y - f.lineY) <= halfBand(s)) return null
 	for (const l of f.lenses ?? []) {
 		const x0 = Math.max(0, Math.min(f.W, l.x0))
 		const x1 = Math.max(0, Math.min(f.W, l.x1))

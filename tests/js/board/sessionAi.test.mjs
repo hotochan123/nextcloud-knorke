@@ -155,6 +155,26 @@ test('failed tasks and failed starts toast once; Cancel forgets the running task
 	assert.equal(aiMessage('ai_cancelled'), null)
 })
 
+test('job 774 F91: a task the server could not cancel stays on the chip, a toast says so and its result still arrives', async () => {
+	const h = harness()
+	await h.ai.load()
+	await h.ai.run('summarise')
+	h.s.deps.ai.forgetAi = async () => { throw new HttpError(0, 'network', 'x', null, true) }
+	await h.ai.cancel()
+	assert.deepEqual(h.log.toasts, ['The AI task could not be cancelled.'])
+	assert.equal(h.log.views.at(-1).working, true)
+	h.setAnswer({ tasks: [{ task: 41, kind: 'summarise', status: 'failed', error: 'ai_answer', at: 1 }] })
+	h.s.deps.ai.forgetAi = async () => {}
+	await h.tick()
+	assert.equal(h.log.views.at(-1).working, false, 'the waiting went on')
+	const g = harness()
+	await g.ai.load()
+	await g.ai.run('summarise')
+	g.s.deps.ai.forgetAi = async () => { throw new HttpError(404, 'not_found', 'x') }
+	await g.ai.cancel()
+	assert.deepEqual([g.log.toasts, g.log.views.at(-1).working], [[], false], 'gone already: cancelled')
+})
+
 test('a running task of an earlier tab comes back as the chip', async () => {
 	const h = harness({ state: { tasks: [{ task: 9, kind: 'cluster', status: 'running', at: 1 }] } })
 	await h.ai.load()

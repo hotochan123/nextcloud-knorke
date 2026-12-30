@@ -84,6 +84,9 @@ test('AK1: summarize – count, order (count descending, then e), mine and the n
 	assert.deepEqual(summarize(note(react), null).map((g) => g.mine), [false, false, false, false], 'no pid: nothing is mine')
 	assert.deepEqual(summarize(note(null), ME), [])
 	assert.deepEqual(summarize({ t: 'sticky', data: { react: 'x' } }, ME), [])
+	const gone = summarize(note({ p00000000deadbeef: { e: '1f44d', n: 'Deleted user' }, ...react }), ME)[0]
+	assert.equal(gone.n, 4, 'the reaction of a deleted account still counts')
+	assert.deepEqual(gone.names.filter((p) => p.gone), [{ name: 'Deleted user', mine: false, gone: true }])
 	assert.equal(entriesOf(note(react)).length, 6, 'only valid entries count')
 	assert.equal(hasReactions(note(react)), true)
 	assert.equal(hasReactions(note(null)), false)

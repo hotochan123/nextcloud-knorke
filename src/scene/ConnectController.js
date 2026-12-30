@@ -174,7 +174,8 @@ export function snapAt(model, w, { snapWorld, tolWorld, exclude = new Set(), fre
 	const near = model.query(w.x - snapWorld, w.y - snapWorld, w.x + snapWorld, w.y + snapWorld)
 	for (const e of model.sortByOrder(near.map((x) => x.id)).reverse()) {
 		if (!ok(e)) continue
-		const anchors = worldAnchors(model, e)
+		// (job 658) no anchor that a newer frame covers: nothing binds to what is not seen
+		const anchors = worldAnchors(model, e).filter((p) => !model.hiddenAt?.(e, p.x, p.y))
 		const n = nearest(anchors)
 		if (n && (pick === null || n.d < pick.d)) pick = { id: e, anchors, p: n.p, d: n.d }
 	}

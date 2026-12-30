@@ -584,7 +584,7 @@ export function sortNotesByColor(model, ids, { frame = null } = {}) {
 }
 
 /**
- * The name of a sorted block (job 139, "Name this group…"): one text item
+ * The name of a sorted block (job 139, "Name this group …"): one text item
  * with the registry's default style, left-aligned (job 241: a new text is
  * centred, the name stays over the block's left edge), and the text, x = the block's x, w = its
  * width (inside the type's size), h = the measured height, its bottom edge

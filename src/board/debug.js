@@ -57,6 +57,10 @@
  * scaled, ids, bounds} of the last image that downloaded (a copy; bounds:
  * the content in world units, without the margin), null before.
  *
+ * Job 636 (read cut texts): wholeText() → {id, hold} of the hint of a whole
+ * text the session shows, null for none; cutTextOf(id) → the item shows a
+ * text cut with an ellipsis now (the scene's cutTextOf).
+ *
  * Job 189 (comments): comments() → {threads (a copy of the session's
  * threads as GET answers them), loaded, loads (GETs started), picking ("New
  * comment" waits for its tap), bubbles ("Show bubbles"), places (the
@@ -154,6 +158,14 @@ export function debugApi(s) {
 			}
 			return r.hasNotePicture(id)
 		},
+		/**
+		 * (job 637) The boxes of the texts and pictures of the whole board, in world units (KonvaRenderer.layoutBoxes):
+		 * a Promise of {boxes: [{owner, kind: 'text'|'picture', x, y, w, h, text?}], failed: [id], stale: [id]}; live
+		 * true: as the canvas draws them, false: as the PNG export; undefined without a scene
+		 */
+		layoutBoxes(live) {
+			return s.scene?.renderer?.layoutBoxes(live)
+		},
 		/** (job 360) the items with a mark of "Check diagram" */
 		checkMarks() {
 			return s.scene?.getCheckMarks?.() ?? []
@@ -196,6 +208,14 @@ export function debugApi(s) {
 		},
 		camera() {
 			return s.scene ? s.scene.getCamera() : null
+		},
+		/**
+		 * (job 651) The labels a chronology draws for its events at the camera's zoom (chronoZoom.js labelLayout), in
+		 * world units: [{id, x, y, w, h, title, date, up}]; [] outside the label step, null without a scene
+		 */
+		chronoLabels(id) {
+			const r = s.scene?.renderer
+			return r && typeof r.chronoLabels === 'function' ? r.chronoLabels(id, s.scene.getCamera().scale) : null
 		},
 		presence() {
 			return s.presence.sample(s.now())
@@ -293,6 +313,13 @@ export function debugApi(s) {
 		},
 		lastExport() {
 			return s.lastExport ? structuredClone(s.lastExport) : null
+		},
+		wholeText() {
+			const w = s.wholeText?.state ?? null
+			return w ? { id: w.id, hold: w.hold } : null
+		},
+		cutTextOf(id) {
+			return s.scene?.cutTextOf?.(id) === true
 		},
 		comments() {
 			return {

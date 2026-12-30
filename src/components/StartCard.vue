@@ -104,7 +104,9 @@
  * ([data-knorke-start-card]), an island in screen size over the object
  * (prop at: its box in container px, the selection box of the context bar;
  * the card is CARD_W wide, at most the view's width − 16, centred over it,
- * CARD_DY below its top, kept inside the view below prop top).
+ * CARD_DY below its top, kept inside the view below prop top; job 656: in a
+ * view narrower than the card with its margins at the bottom between the bars
+ * of prop insets, and the new object lies above it, placeNew.placeIntent).
  * - plan: "Starting" (a date in the language's form, timeFormat.js
  *   inputDay), "Unit" (day, week, month, quarter), "Length" (whole units,
  *   PLAN_LENGTH_MIN–PLAN_LENGTH_MAX) with the unit's name;
@@ -116,7 +118,7 @@
  * "Skip" and Esc emit skip. The focus starts in the first field.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { CH_START_UNITS, PLAN_LENGTH_MAX, PLAN_LENGTH_MIN } from '../model/startSetup.js'
+import { CH_START_UNITS, PLAN_LENGTH_MAX, PLAN_LENGTH_MIN, START_CARD_MARGIN, START_CARD_NARROW_PX, START_CARD_W } from '../model/startSetup.js'
 import { chInput, parseChDate } from '../model/chrono.js'
 import { TL_UNITS } from '../model/timeline.js'
 import { inputDay } from '../model/timeFormat.js'
@@ -124,9 +126,9 @@ import { language, n, t } from '../util/l10n.js'
 import { tlUnitLabel } from './labels.js'
 
 /** The card's width and its distance below the object's top (screen px). */
-const CARD_W = 520
+const CARD_W = START_CARD_W
 const CARD_DY = 48
-const MARGIN = 8
+const MARGIN = START_CARD_MARGIN
 
 const props = defineProps({
 	/** {id, kind: 'plan'|'chrono', values} (BoardSession.openStartCard) */
@@ -137,6 +139,8 @@ const props = defineProps({
 	view: { type: Object, default: () => ({ w: 1024, h: 768 }) },
 	/** container px the top bars cover */
 	top: { type: Number, default: 0 },
+	/** (job 656) container px the bars cover at the left, right and bottom edge (without the card itself) */
+	insets: { type: Object, default: null },
 	/** (values) → {ok} | {error}: "Finish" (BoardSession.applyStartCard); an error naming a field marks it */
 	apply: { type: Function, required: true },
 })
@@ -177,6 +181,11 @@ const place = computed(() => {
 	const b = props.at?.box ?? null
 	const cx = b ? b.x + b.w / 2 : W / 2
 	const x = Math.max(MARGIN, Math.min(W - w - MARGIN, cx - w / 2))
+	// (job 656) a view narrower than the card: at the bottom between the bars, never on one (the new object lies above it)
+	if (W < START_CARD_NARROW_PX) {
+		const e = (k) => (Number.isFinite(props.insets?.[k]) && props.insets[k] > 0 ? props.insets[k] : 0)
+		return { left: Math.round(e('left') + MARGIN) + 'px', bottom: Math.round(e('bottom') + MARGIN) + 'px', width: Math.round(Math.max(200, W - e('left') - e('right') - 2 * MARGIN)) + 'px' }
+	}
 	const y0 = b ? b.y + CARD_DY : H / 3
 	const y = Math.max(props.top + MARGIN, Math.min(H - 200, y0))
 	return { left: Math.round(x) + 'px', top: Math.round(y) + 'px', width: Math.round(w) + 'px' }

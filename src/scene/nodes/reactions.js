@@ -90,6 +90,8 @@ export function rowOf(model, id, state, offsetOf = null) {
 	const hidden = state.hidden?.has(id) === true
 	const add = canReact && !hidden && (summary.length > 0 || state.everyNote === true || state.hover === id || state.selected === id)
 	if (summary.length === 0 && !add) return null
+	// (job 658) the row of a note whose foot a newer frame covers
+	if (model.hiddenAt?.(id, a.x + a.w / 2, a.y + a.h - 1)) return null
 	const off = offsetOf ? offsetOf(id) : null
 	return {
 		id,

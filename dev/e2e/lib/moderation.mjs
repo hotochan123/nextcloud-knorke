@@ -278,3 +278,39 @@ export function countCullSet(rects, box, o = {}) {
 	const n = (c) => classes.filter((x) => x === c).length
 	return { in: n('in'), edge: n('edge'), out: n('out'), classes }
 }
+
+/** (Job 639) The canvas's context menu. */
+const CONTEXT_MENU = '[data-knorke-menu=context]'
+
+/**
+ * (Job 639) Opens "Export ▸" of the open context menu (in the same list) and
+ * reads its exports.
+ *
+ * @param {import('playwright').Page} page the page with the open menu
+ * @param {{touch?: boolean}} [o] touch: a finger tap instead of a click
+ * @return {Promise<string[]>} the names of its exports (without the back entry)
+ */
+export async function contextExports(page, { touch = false } = {}) {
+	const entry = page.locator(`${CONTEXT_MENU} button[data-knorke-menu-item="export"]`).first()
+	if (touch) await entry.tap({ timeout: 3000 })
+	else await entry.click({ timeout: 3000 })
+	await page.locator(`${CONTEXT_MENU}[data-knorke-menu-level="export"]`).first().waitFor({ timeout: 3000 })
+	const names = await page.locator(`${CONTEXT_MENU} button[data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
+	return names.filter((n) => n !== 'export-back')
+}
+
+/**
+ * (Job 639) Runs an export of the open context menu: "Export ▸", then the
+ * entry.
+ *
+ * @param {import('playwright').Page} page the page with the open menu
+ * @param {string} name the export (export-png, export-svg, …, ch-csv, tl-csv)
+ * @param {{touch?: boolean}} [o] touch: finger taps
+ * @return {Promise<void>}
+ */
+export async function contextExport(page, name, { touch = false } = {}) {
+	await contextExports(page, { touch })
+	const entry = page.locator(`${CONTEXT_MENU} button[data-knorke-menu-item="${name}"]`).first()
+	if (touch) await entry.tap({ timeout: 3000 })
+	else await entry.click({ timeout: 3000 })
+}

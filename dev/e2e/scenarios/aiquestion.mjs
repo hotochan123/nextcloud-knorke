@@ -234,7 +234,7 @@ export const E109 = {
 			await pc.locator('[data-knorke-field=process-text-ai]').first().fill('Teile in Ablehnung begründen und Mitarbeiter informieren')
 			await pc.locator('[data-knorke-action=process-text-ai-run]').first().click()
 			t.must(await until(() => started.length === 1, { timeout: 5000 }), '[B] Vorbedingung: die Aufgabe ist gestartet')
-			t.check(await until(() => visible(pc, '[data-knorke-ai=change-working]'), { timeout: 5000 }), '[U] (4) „AI is working…“')
+			t.check(await until(() => visible(pc, '[data-knorke-ai=change-working]'), { timeout: 5000 }), '[U] (4) „AI is working …“')
 			done = true
 			await openBoard(c, d3.board)
 			await K.waitIdle(pc)

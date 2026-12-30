@@ -30,9 +30,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { MENU_ITEMS, lockBadgeText, menuBlocked, menuEntries, menuGroups, menuLabel, menuName, menuShortcut, unlockLabel } from '../../../src/components/contextbar.js'
+import { MENU_ITEMS, exportRoot, exportRootLabel, lockBadgeText, menuBlocked, menuEntries, menuExports, menuGroups, menuLabel, menuName, menuShortcut, unlockLabel } from '../../../src/components/contextbar.js'
 import { icons } from '../../../src/components/icons.js'
-import { MENU_MARGIN, intersect, menuKey, menuMaxHeight, noScrollRange, placeMenu } from '../../../src/components/menu.js'
+import { MENU_MARGIN, intersect, keepMenuPlace, menuKey, menuMaxHeight, noScrollRange, placeMenu } from '../../../src/components/menu.js'
 import { isApplePlatform } from '../../../src/util/device.js'
 import { TYPES } from '../../../src/model/registry.js'
 import { setupOf, useSfc } from './sfc.mjs'
@@ -61,7 +61,8 @@ function sel(types, extra = {}) {
 
 const ON_ITEMS = ['cut', 'copy', 'duplicate', 'front', 'back']
 /** (job 178, 200, 205, 179) the exports of the selection, before "Delete" (job 230) */
-const EXPORTS = ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv']
+// job 639: the exports stand under one entry "Export ▸" (menuExports)
+const EXPORTS = ['export']
 
 test('menuEntries (T4-02), job 230: on one note the groups of "…" – cut, copy, duplicate, front, back, the exports, delete last; connect only with the bar\'s "Connect"; no edit-text, zoom-selection or paste-here', () => {
 	assert.deepEqual(menuEntries(sel(['sticky']), 'id0'), [...ON_ITEMS, ...EXPORTS, 'delete'])
@@ -72,7 +73,7 @@ test('menuEntries (T4-02), job 230: on one note the groups of "…" – cut, cop
 		const list = menuEntries(sel([t]), 'id0', { canPaste: true })
 		assert.ok(!list.includes('edit-text') && !list.includes('zoom-selection') && !list.includes('paste-here'), t)
 	}
-	// one item with a box: "Arrange…" after the order group
+	// one item with a box: "Arrange …" after the order group
 	assert.deepEqual(menuEntries(sel(['sticky'], { box: { x: 0, y: 0, w: 10, h: 10, r: 0 } }), 'id0'), [...ON_ITEMS, 'arrange', ...EXPORTS, 'delete'])
 })
 
@@ -85,7 +86,7 @@ test('menuEntries (T4-02, T4-03), job 230: on the empty canvas only "Mouse wheel
 		assert.ok(list.every((x) => MENU_ITEMS.includes(x)))
 		assert.equal(new Set(list).size, list.length)
 	}
-	assert.equal(MENU_ITEMS.length, 96, 'job 588: tl-table, ch-lanes, ch-vertical; job 023: lock and unlock; job 026: group and ungroup; job 044: unlock-frame and unlock-all; job 062: unlock-by; job 139: sort-colors and sort-frame; job 144: only-<kind>; job 147: cursors; job 153: swap-direction; job 154: wheel; job 172: react; job 173: the seven table entries; job 178: export-png; job 179: export-csv; job 180: insert-template; job 182: save-template; job 189: comment; job 188: pad-here; job 191: tags; job 195: the five mind map entries; job 196: mm-rearrange; job 199: the six lane entries; job 200: export-svg and export-pdf; job 205: export-bpmn; job 208: the seven column entries; job 225: the six group entries; job 230: arrange; job 278: frame-around; job 291: tl-bar, tl-milestone, tl-csv; job 509: the six chronology entries; job 526: the four units of a plan; job 542: detach; job 549: ch-lens')
+	assert.equal(MENU_ITEMS.length, 99, 'job 639: export, export-back; job 636: whole-text; job 588: tl-table, ch-lanes, ch-vertical; job 023: lock and unlock; job 026: group and ungroup; job 044: unlock-frame and unlock-all; job 062: unlock-by; job 139: sort-colors and sort-frame; job 144: only-<kind>; job 147: cursors; job 153: swap-direction; job 154: wheel; job 172: react; job 173: the seven table entries; job 178: export-png; job 179: export-csv; job 180: insert-template; job 182: save-template; job 189: comment; job 188: pad-here; job 191: tags; job 195: the five mind map entries; job 196: mm-rearrange; job 199: the six lane entries; job 200: export-svg and export-pdf; job 205: export-bpmn; job 208: the seven column entries; job 225: the six group entries; job 230: arrange; job 278: frame-around; job 291: tl-bar, tl-milestone, tl-csv; job 509: the six chronology entries; job 526: the four units of a plan; job 542: detach; job 549: ch-lens')
 	assert.ok(!MENU_ITEMS.some((x) => x === 'paste'), 'no generic paste entry')
 })
 
@@ -119,12 +120,12 @@ test('labels (§6.11): the bar\'s texts where the bar has the action, the new on
 		'Create lane group', 'Rename lane group', 'Dissolve lane group',
 		'Add column', 'Rename column', 'Add column left', 'Add column right', 'Move column left', 'Move column right', 'Delete column',
 		'Create column group', 'Rename column group', 'Dissolve column group',
-		'Add bar', 'Add milestone', 'Table', 'Export as CSV', 'Day', 'Week', 'Month', 'Quarter',
-		'Add event', 'Add period', 'Even spacing', 'Spacing with magnifier', 'Logarithmic spacing', 'Lanes', 'Vertical', 'Export as CSV', 'Move card to other side', 'Detach as shape',
-		'Edit text', 'Swap direction', 'Connect', 'Arrange…', 'Sort by color', 'Sort notes by color', 'Group items', 'Ungroup', 'Frame around', 'Lock', 'Unlock',
-		'Unlock all locked by ', 'Unlock all in this frame', 'Zoom to selection', 'Save as image (PNG)', 'Save as SVG', 'Save as PDF…', 'Save as BPMN', 'Save as CSV', 'Suggest as template…', 'Comment',
+		'Add bar', 'Add milestone', 'Table', 'As CSV', 'Day', 'Week', 'Month', 'Quarter',
+		'Add event', 'Add period', 'Even spacing', 'Spacing with magnifier', 'Logarithmic spacing', 'By category', 'Vertical', 'As CSV', 'Move card to other side', 'Detach as shape',
+		'Show whole text', 'Edit text', 'Swap direction', 'Connect', 'Arrange …', 'Sort by color', 'Sort notes by color', 'Group items', 'Ungroup', 'Frame around', 'Lock', 'Unlock',
+		'Unlock all locked by ', 'Unlock all in this frame', 'Zoom to selection', 'As image (PNG)', 'As SVG', 'As PDF …', 'As BPMN', 'As CSV', 'Suggest as template …', 'Comment', 'Export', 'Export',
 		'Only notes (0)', 'Only shapes (0)', 'Only text items (0)', 'Only connectors (0)', 'Only frames (0)', 'Only groups (0)',
-		'Paste here', 'Add note here', 'Add note pad here', 'Insert template…', 'Select all', 'Show everything', 'Show grid', 'Snap to grid', 'Mouse wheel: Automatic', 'Show other people\'s cursors', 'Unlock all',
+		'Paste here', 'Add note here', 'Add note pad here', 'Insert template …', 'Select all', 'Show everything', 'Show grid', 'Snap to grid', 'Mouse wheel: Automatic', 'Show other people\'s cursors', 'Unlock all',
 	], 'unlock-by without a name (map passes no env; job 154: wheel without a stage is Automatic)')
 	assert.equal(menuName('01JA0000000000000000000001'), 'Selection actions')
 	assert.equal(menuName(null), 'Board actions')
@@ -315,11 +316,11 @@ test('ContextMenu.vue keyboard: arrows move the roving focus, Enter/Space emit t
 	assert.deepEqual(k.calls, ['preventDefault', 'stopPropagation'])
 	bindings.onKey(key('ArrowUp').e)
 	bindings.onKey(key('ArrowUp').e)
-	assert.equal(bindings.active.value, 10, 'wrapped to the last of 11 (job 230: the groups of "…", the exports, delete)')
+	assert.equal(bindings.active.value, 6, 'wrapped to the last of 7 (job 230: the groups of "…"; job 639: "Export ▸", delete)')
 	bindings.onKey(key('Home').e)
 	assert.equal(bindings.active.value, 0)
 	bindings.onKey(key('End').e)
-	assert.equal(bindings.active.value, 10)
+	assert.equal(bindings.active.value, 6)
 	k = key('Enter')
 	bindings.onKey(k.e)
 	assert.deepEqual(k.calls, ['preventDefault', 'stopPropagation'], 'no native click on top: activated once')
@@ -351,7 +352,7 @@ test('ContextMenu.vue keyboard: arrows move the roving focus, Enter/Space emit t
 test('job 230: ContextMenu.vue keyboard over the separators: they are never entries – ↓ on duplicate goes to front, ↑ on front back to duplicate; the entries carry sep only where a group starts', () => {
 	const { bindings } = setupOf(ContextMenu, { menu: MENU, selection: sel(['sticky']), host: null, apple: false })
 	assert.deepEqual(bindings.items.value.map((e) => e.name), [...ON_ITEMS, ...EXPORTS, 'delete'])
-	assert.deepEqual(bindings.items.value.filter((e) => e.sep).map((e) => e.name), ['front', 'export-png', 'delete'])
+	assert.deepEqual(bindings.items.value.filter((e) => e.sep).map((e) => e.name), ['front', 'export', 'delete'])
 	bindings.onKey(key('ArrowDown').e)
 	bindings.onKey(key('ArrowDown').e)
 	assert.equal(bindings.items.value[bindings.active.value].name, 'duplicate')
@@ -602,7 +603,7 @@ test('ContextMenu.vue (K6): the session drops the menu while an entry has the fo
 		assert.ok(root, 'mounted: the menu root is in the board')
 		assert.equal(root.attrs['data-knorke-menu'], 'context')
 		const items = m.items()
-		assert.equal(items.length, 11, 'job 230: the groups of "…", the exports and delete')
+		assert.equal(items.length, 7, 'job 230: the groups of "…", job 639: "Export ▸", delete')
 		assert.equal(m.doc.activeElement, items[0], 'opened: the first entry has the focus (roving tabindex)')
 		assert.deepEqual(m.doc.listeners.map((l) => [l[0], l[2]]), [['pointerdown', true], ['blur', false], ['resize', false]])
 		// the user moves down one entry, then the session closes the menu (e.g. the user camera)
@@ -956,7 +957,7 @@ test('menuEntries (019 AK6 a–c): grid-snap last after grid, only with the grid
 })
 
 test('grid-snap entry (019 AK6 d, e): fourth from last of MENU_ITEMS, after grid (job 062: unlock-all last; job 147: cursors before it; job 154: wheel before that), label "Snap to grid", no shortcut on any platform', () => {
-	assert.equal(MENU_ITEMS.length, 96)
+	assert.equal(MENU_ITEMS.length, 99)
 	assert.equal(MENU_ITEMS.at(-4), 'grid-snap')
 	assert.equal(MENU_ITEMS.at(-5), 'grid')
 	assert.equal(menuLabel('grid-snap'), 'Snap to grid')
@@ -1030,8 +1031,8 @@ const lockSel = (types, lock) => sel(types, { lockedBy: null, unlockBy: null, ..
 test('job 023 (AK9): MENU_ITEMS has lock and unlock after connect; labels, the unlock label names the locker', () => {
 	assert.deepEqual(MENU_ITEMS, ['cut', 'copy', 'duplicate', 'delete', 'front', 'back',
 		'react', 'tags', 'row-above', 'row-below', 'col-left', 'col-right', 'row-delete', 'col-delete', 'table-csv',
-		'mm-child', 'mm-sibling', 'mm-fold', 'mm-rearrange', 'mm-delete', 'mm-text', 'lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'lane-group', 'lane-group-rename', 'lane-ungroup', 'column-add', 'column-rename', 'column-left', 'column-right', 'column-move-left', 'column-move-right', 'column-delete', 'column-group', 'column-group-rename', 'column-ungroup', 'tl-bar', 'tl-milestone', 'tl-table', 'tl-csv', 'tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter', 'ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical', 'ch-csv', 'ch-flip', 'detach', 'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group', 'ungroup', 'frame-around', 'lock', 'unlock',
-		'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'save-template', 'comment', 'only-sticky', 'only-shape', 'only-text', 'only-connector', 'only-frame', 'only-group', 'paste-here', 'note-here', 'pad-here', 'insert-template', 'select-all', 'fit', 'grid', 'grid-snap', 'wheel', 'cursors', 'unlock-all'],
+		'mm-child', 'mm-sibling', 'mm-fold', 'mm-rearrange', 'mm-delete', 'mm-text', 'lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'lane-group', 'lane-group-rename', 'lane-ungroup', 'column-add', 'column-rename', 'column-left', 'column-right', 'column-move-left', 'column-move-right', 'column-delete', 'column-group', 'column-group-rename', 'column-ungroup', 'tl-bar', 'tl-milestone', 'tl-table', 'tl-csv', 'tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter', 'ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical', 'ch-csv', 'ch-flip', 'detach', 'whole-text', 'edit-text', 'swap-direction', 'connect', 'arrange', 'sort-colors', 'sort-frame', 'group', 'ungroup', 'frame-around', 'lock', 'unlock',
+		'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'save-template', 'comment', 'export', 'export-back', 'only-sticky', 'only-shape', 'only-text', 'only-connector', 'only-frame', 'only-group', 'paste-here', 'note-here', 'pad-here', 'insert-template', 'select-all', 'fit', 'grid', 'grid-snap', 'wheel', 'cursors', 'unlock-all'],
 	'job 044: unlock-frame and unlock-all; job 062: unlock-by, unlock-all last; job 139: sort-colors and sort-frame after connect; job 144: only-<kind> after zoom-selection; job 147: cursors; job 153: swap-direction after edit-text; job 154: wheel before cursors; job 172: react after back; job 173: the table entries after react (never shown with it: after back in the menu of a table); job 182: save-template after export-csv; job 189: comment after save-template; job 188: pad-here after note-here; job 191: tags after react; job 195: the mind map entries after the table entries (never shown together); job 196: mm-rearrange after mm-fold; job 230: arrange after connect')
 	assert.equal(menuLabel('lock'), 'Lock')
 	assert.equal(menuLabel('unlock'), 'Unlock')
@@ -1044,14 +1045,14 @@ test('job 023 (AK9): MENU_ITEMS has lock and unlock after connect; labels, the u
 
 test('job 023 (AK9), job 230: menuEntries – a fully, foreign locked selection: copy and the exports; with mod also unlock; mixed: the editing entries, lock, unlock if allowed, delete last; no edit-text', () => {
 	const foreign = lockSel([], { count: 1, locked: 1, unlocked: 0, lockable: 0, unlockable: 0, lockedBy: { kind: 'name', name: 'Bob' } })
-	assert.deepEqual(menuEntries(foreign, 'id0'), ['copy', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'], 'one locked note: no delete')
+	assert.deepEqual(menuEntries(foreign, 'id0'), ['copy', 'export'], 'one locked note: no delete')
 	const withMod = { ...foreign, unlockable: 1, unlockBy: { kind: 'name', name: 'Bob' } }
-	assert.deepEqual(menuEntries(withMod, 'id0'), ['copy', 'unlock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	assert.deepEqual(menuEntries(withMod, 'id0'), ['copy', 'unlock', 'export'])
 	const mixed = lockSel(['sticky'], { count: 2, locked: 1, unlocked: 1, lockable: 1, unlockable: 0, canConnect: true })
-	assert.deepEqual(menuEntries(mixed, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'lock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
-	assert.deepEqual(menuEntries({ ...mixed, unlockable: 1 }, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'lock', 'unlock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
+	assert.deepEqual(menuEntries(mixed, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'lock', 'export', 'delete'])
+	assert.deepEqual(menuEntries({ ...mixed, unlockable: 1 }, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'lock', 'unlock', 'export', 'delete'])
 	const free = lockSel(['sticky'], { count: 1, locked: 0, unlocked: 1, lockable: 1, unlockable: 0 })
-	assert.deepEqual(menuEntries(free, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'lock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
+	assert.deepEqual(menuEntries(free, 'id0'), ['cut', 'copy', 'duplicate', 'front', 'back', 'lock', 'export', 'delete'])
 	const viewOnly = lockSel(['sticky'], { count: 1, locked: 0, unlocked: 1, lockable: 0, unlockable: 0 })
 	assert.ok(!menuEntries(viewOnly, 'id0').includes('lock'), 'lockable 0 while the session cannot write')
 	assert.deepEqual(menuEntries(null, null), [], 'never on the empty canvas')
@@ -1083,7 +1084,7 @@ test('job 023: ContextMenu.vue renders "Unlock (locked by …)" with the full te
 	assert.match(tag, /aria-keyshortcuts="Control\+Shift\+L"/)
 	assert.match(tag, /<span class="knorke-contextmenu__label">Unlock \(locked by &lt;b&gt;x&lt;\/b&gt; &amp; \{name\}\)<\/span>/)
 	assert.doesNotMatch(html, /<b>x<\/b>/, 'never HTML')
-	assert.deepEqual([...html.matchAll(/data-knorke-menu-item="([a-z-]+)"/g)].map((m) => m[1]), ['copy', 'unlock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	assert.deepEqual([...html.matchAll(/data-knorke-menu-item="([a-z-]+)"/g)].map((m) => m[1]), ['copy', 'unlock', 'export'])
 	// review round 1 (UX N2): with something lockable the key locks, so unlock shows no key
 	const mixed = strip(await render(ContextMenu, { menu: { id: 'id0', at: [0, 0], seq: 1, items: 2 }, selection: { ...selection, count: 2, unlocked: 1, lockable: 1, types: new Set(['sticky']) }, host: null, canPaste: false, apple: false }))
 	const un = mixed.match(/<button[^>]*data-knorke-menu-item="unlock"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? ''
@@ -1099,11 +1100,11 @@ test('job 023: ContextMenu.vue renders "Unlock (locked by …)" with the full te
 test('job 026 (AK7): MENU_ITEMS has group and ungroup after connect; menuEntries under the bar\'s conditions; menuBlocked gives every reason; the shortcuts', () => {
 	assert.deepEqual(MENU_ITEMS.slice(MENU_ITEMS.indexOf('connect'), MENU_ITEMS.indexOf('zoom-selection') + 6), ['connect', 'arrange', 'sort-colors', 'sort-frame', 'group', 'ungroup', 'frame-around', 'lock', 'unlock', 'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'], 'job 044: unlock-frame after unlock; job 062: unlock-by between them; job 139: the sort entries before group; job 178: export-png after zoom-selection; job 179: export-csv after it; job 200: export-svg and export-pdf between them')
 	const two = sel(['sticky', 'sticky'], { groupable: 2, groupBlock: null, grouped: 0, ungroupBlock: null, oneGroup: false })
-	assert.deepEqual(menuEntries(two, 'id0'), [...ON_ITEMS, 'group', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
+	assert.deepEqual(menuEntries(two, 'id0'), [...ON_ITEMS, 'group', 'export', 'delete'])
 	const one = sel(['sticky', 'sticky'], { groupable: 2, groupBlock: null, grouped: 1, ungroupBlock: null, oneGroup: true })
-	assert.deepEqual(menuEntries(one, 'id0'), [...ON_ITEMS, 'ungroup', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'], 'exactly one group: only ungroup')
+	assert.deepEqual(menuEntries(one, 'id0'), [...ON_ITEMS, 'ungroup', 'export', 'delete'], 'exactly one group: only ungroup')
 	const mixed = sel(['sticky', 'sticky', 'sticky'], { groupable: 3, groupBlock: 'parent', grouped: 1, ungroupBlock: null, oneGroup: false })
-	assert.deepEqual(menuEntries(mixed, 'id0'), [...ON_ITEMS, 'group', 'ungroup', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'], 'a blocked entry stays (aria-disabled)')
+	assert.deepEqual(menuEntries(mixed, 'id0'), [...ON_ITEMS, 'group', 'ungroup', 'export', 'delete'], 'a blocked entry stays (aria-disabled)')
 	assert.deepEqual(menuEntries(sel(['sticky'], { groupable: 1, grouped: 0 }), 'id0').filter((e) => e === 'group' || e === 'ungroup'), [], 'one item: neither')
 	assert.deepEqual(menuEntries(sel(['sticky', 'sticky']), 'id0').filter((e) => e === 'group' || e === 'ungroup'), [], 'a selection v2 without the keys: neither')
 	assert.equal(menuBlocked('group', { groupBlock: 'frame' }), 'Frames cannot be grouped.')
@@ -1152,7 +1153,7 @@ test('job 026 round 1 (code review 1, UX B1): the menu has no dead "Group items"
 // ---- Job 044: "Unlock all" and "Unlock all in this frame" for moderators -------
 
 test('job 044 (AK1), job 230: MENU_ITEMS has unlock-frame after unlock (job 062: after unlock-by) and unlock-all last (job 062); menuEntries only with a whole count > 0; unlock-all never on items; the board menu has the mass unlocks before "Show grid"; labels; no shortcut, never blocked', () => {
-	assert.equal(MENU_ITEMS.length, 96)
+	assert.equal(MENU_ITEMS.length, 99)
 	assert.deepEqual(MENU_ITEMS.slice(MENU_ITEMS.indexOf('unlock'), MENU_ITEMS.indexOf('unlock') + 9), ['unlock', 'unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
 	assert.deepEqual(MENU_ITEMS.slice(-6), ['fit', 'grid', 'grid-snap', 'wheel', 'cursors', 'unlock-all'])
 	// the board menu (job 230: the mass unlocks, then the grid)
@@ -1242,13 +1243,13 @@ test('job 044 (AK7), job 062 (AK8), job 086: the German texts – "Alles entsper
 
 // ---- Job 062: unlock-by, the frame entry in the board menu, the mass unlocks last ----
 
-test('job 062 (AK1), job 230: MENU_ITEMS has 96 entries (job 549: ch-lens; job 588: tl-table, ch-lanes, ch-vertical), unlock-all last after fit, grid, grid-snap, wheel, cursors; unlock-by, unlock-frame, zoom-selection after unlock; menuEntries of both menus; labels; no shortcut, never blocked', () => {
-	assert.equal(MENU_ITEMS.length, 96)
+test('job 062 (AK1), job 230: MENU_ITEMS has 99 entries (job 639: export, export-back; job 636: whole-text; job 549: ch-lens; job 588: tl-table, ch-lanes, ch-vertical), unlock-all last after fit, grid, grid-snap, wheel, cursors; unlock-by, unlock-frame, zoom-selection after unlock; menuEntries of both menus; labels; no shortcut, never blocked', () => {
+	assert.equal(MENU_ITEMS.length, 99)
 	assert.equal(MENU_ITEMS.at(-1), 'unlock-all')
 	assert.deepEqual(MENU_ITEMS.slice(-6, -1), ['fit', 'grid', 'grid-snap', 'wheel', 'cursors'])
 	const u = MENU_ITEMS.indexOf('unlock')
 	assert.deepEqual(MENU_ITEMS.slice(u + 1, u + 9), ['unlock-by', 'unlock-frame', 'zoom-selection', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
-	assert.equal(new Set(MENU_ITEMS).size, 96)
+	assert.equal(new Set(MENU_ITEMS).size, 99)
 	// the board menu: wheel and the mass unlocks first, the grid last
 	assert.deepEqual(menuEntries(null, null, { items: 3, unlockAll: 2 }), ['unlock-all'])
 	assert.deepEqual(menuEntries(null, null, { canPaste: true, items: 3, unlockAll: 4, unlockFrame: 1, grid: true, gridSnap: false, wheel: 'zoom' }), ['wheel', 'unlock-frame', 'unlock-all', 'grid', 'grid-snap'])
@@ -1504,68 +1505,64 @@ test('job 173 AK6, job 230: menuEntries on a cell of the one selected table – 
 
 // ---- Job 178: "Save as image (PNG)" -------------------------------------------
 
-test('job 178 AK5, job 230: menuEntries on items lists export-png first of the exports, before delete (locked items only too); never on the empty canvas; label, no key; the rendered entry', async () => {
+test('job 178 AK5, job 230, job 639: the exports of items start with export-png, under "Export ▸" before delete (locked items only too); never on the empty canvas; label, no key; the rendered entry', async () => {
 	const note = menuEntries(sel(['sticky']), 'id0')
-	assert.equal(note.at(-6), 'export-png', 'job 200: export-svg and export-pdf after it; job 205: export-bpmn; job 179: then export-csv; job 230: delete last')
+	assert.deepEqual(note.slice(-2), ['export', 'delete'], 'job 639: one entry "Export ▸"; job 230: delete last')
+	assert.equal(menuExports(sel(['sticky']), 'id0')[0], 'export-png')
 	const locked = lockSel(['sticky'], { count: 1, locked: 1, unlocked: 0, lockable: 0, unlockable: 0, lockedBy: { kind: 'name', name: 'Bob' } })
 	assert.deepEqual(menuEntries(locked, 'id0'), ['copy', ...EXPORTS], 'only locked items')
+	assert.equal(menuExports(locked, 'id0')[0], 'export-png')
 	for (const env of [{}, { canPaste: true, items: 3, grid: true, gridSnap: true, wheel: 'auto', cursors: true, unlockAll: 2, unlockFrame: 1 }, { items: 0 }]) {
-		assert.ok(!menuEntries(null, null, env).includes('export-png'), 'the board menu never: ' + JSON.stringify(env))
+		assert.ok(!menuEntries(null, null, env).some((x) => x.startsWith('export')), 'the board menu never: ' + JSON.stringify(env))
+		assert.deepEqual(menuExports(null, null, env), [])
 	}
 	assert.equal(MENU_ITEMS.indexOf('export-png'), MENU_ITEMS.indexOf('zoom-selection') + 1)
-	assert.equal(menuLabel('export-png'), 'Save as image (PNG)')
+	assert.equal(menuLabel('export-png'), 'As image (PNG)')
 	assert.equal(menuShortcut('export-png', false), null)
 	assert.equal(menuShortcut('export-png', true), null)
 	const html = strip(await render(ContextMenu, { menu: MENU, selection: sel(['sticky']), host: null, apple: false }))
-	const entry = html.match(/<button[^>]*data-knorke-menu-item="export-png"[^>]*>[\s\S]*?<\/button>/)?.[0]
+	const entry = html.match(/<button[^>]*data-knorke-menu-item="export"[^>]*>[\s\S]*?<\/button>/)?.[0]
 	assert.ok(entry, 'rendered')
-	assert.match(entry, /Save as image \(PNG\)/)
+	assert.match(entry, /aria-haspopup="menu"/)
+	assert.match(entry, />Export</)
 	assert.doesNotMatch(entry, /aria-keyshortcuts/)
+	assert.doesNotMatch(html, /data-knorke-menu-item="export-png"/, 'the exports wait in the submenu')
 })
 
 // ---- Job 179: "Save as CSV" ---------------------------------------------------
 
-test('job 179 AK5: menuEntries on items lists export-csv directly after export-png, svg, pdf and bpmn (locked items only too, a table cell too); never on the empty canvas; label "Save as CSV", no key; in de.json; the rendered entry', async () => {
-	const after = (list) => list[list.indexOf('export-png') + 4]
-	assert.equal(after(menuEntries(sel(['sticky']), 'id0')), 'export-csv')
+test('job 179 AK5, job 639: export-csv is the last export of items, after png, svg, pdf (and bpmn) (locked items only too, a table cell too); never on the empty canvas; label "As CSV", no key; in de.json', () => {
+	assert.equal(menuExports(sel(['sticky']), 'id0').at(-1), 'export-csv')
 	const locked = lockSel(['sticky'], { count: 1, locked: 1, unlocked: 0, lockable: 0, unlockable: 0, lockedBy: { kind: 'name', name: 'Bob' } })
-	assert.deepEqual(menuEntries(locked, 'id0'), ['copy', ...EXPORTS], 'only locked items')
+	assert.equal(menuExports(locked, 'id0').at(-1), 'export-csv')
 	const cell = menuEntries(sel(['table']), 'T', { table: { rows: 2, cols: 2, locked: false } })
-	assert.ok(cell.includes('table-csv') && after(cell) === 'export-csv', 'a table cell: both CSV entries')
+	assert.ok(cell.includes('table-csv') && cell.includes('export') && menuExports(sel(['table']), 'T', { table: { rows: 2, cols: 2, locked: false } }).includes('export-csv'), 'a table cell: both CSV entries')
 	for (const env of [{}, { canPaste: true, items: 3, grid: true, gridSnap: true, wheel: 'auto', cursors: true, unlockAll: 2, unlockFrame: 1 }, { items: 0 }]) {
 		assert.ok(!menuEntries(null, null, env).includes('export-csv'), 'the board menu never: ' + JSON.stringify(env))
 	}
 	assert.equal(MENU_ITEMS.indexOf('export-csv'), MENU_ITEMS.indexOf('export-png') + 4)
-	assert.equal(menuLabel('export-csv'), 'Save as CSV')
+	assert.equal(menuLabel('export-csv'), 'As CSV')
 	assert.equal(menuShortcut('export-csv', false), null)
 	assert.equal(menuShortcut('export-csv', true), null)
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
-	assert.equal(de['Save as CSV'], 'Als CSV speichern')
-	const html = strip(await render(ContextMenu, { menu: MENU, selection: sel(['sticky']), host: null, apple: false }))
-	const entry = html.match(/<button[^>]*data-knorke-menu-item="export-csv"[^>]*>[\s\S]*?<\/button>/)?.[0]
-	assert.ok(entry, 'rendered')
-	assert.match(entry, /Save as CSV/)
-	assert.doesNotMatch(entry, /aria-keyshortcuts/)
+	assert.equal(de['As CSV'], 'Als CSV')
 })
 
 // ---- Job 200: "Save as SVG" and "Save as PDF" ---------------------------------
 
-test('job 200 AK1: menuEntries on items lists export-svg and export-pdf between export-png and export-csv (locked items only too); never on the empty canvas; labels, no key; in de.json; rendered', async () => {
-	const note = menuEntries(sel(['sticky']), 'id0')
-	assert.deepEqual(note.slice(note.indexOf('export-png')), [...EXPORTS, 'delete'])
+test('job 200 AK1, job 639: export-svg and export-pdf stand between export-png and export-csv (locked items only too); never on the empty canvas; labels, no key; in de.json', () => {
+	assert.deepEqual(menuExports(sel(['sticky']), 'id0'), ['export-png', 'export-svg', 'export-pdf', 'export-csv'])
 	const locked = lockSel(['sticky'], { count: 1, locked: 1, unlocked: 0, lockable: 0, unlockable: 0, lockedBy: { kind: 'name', name: 'Bob' } })
-	assert.deepEqual(menuEntries(locked, 'id0'), ['copy', ...EXPORTS])
+	assert.deepEqual(menuExports(locked, 'id0'), ['export-png', 'export-svg', 'export-pdf', 'export-csv'])
 	for (const env of [{}, { canPaste: true, items: 3, grid: true }, { items: 0 }]) {
 		const board = menuEntries(null, null, env)
 		assert.ok(!board.includes('export-svg') && !board.includes('export-pdf'), JSON.stringify(env))
 	}
-	assert.deepEqual(MENU_ITEMS.slice(MENU_ITEMS.indexOf('export-png'), MENU_ITEMS.indexOf('export-csv') + 1), EXPORTS)
-	assert.deepEqual([menuLabel('export-svg'), menuLabel('export-pdf')], ['Save as SVG', 'Save as PDF…'])
+	assert.deepEqual(MENU_ITEMS.slice(MENU_ITEMS.indexOf('export-png'), MENU_ITEMS.indexOf('export-csv') + 1), ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	assert.deepEqual([menuLabel('export-svg'), menuLabel('export-pdf')], ['As SVG', 'As PDF …'])
 	for (const k of ['export-svg', 'export-pdf']) for (const apple of [false, true]) assert.equal(menuShortcut(k, apple), null)
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
-	assert.deepEqual([de['Save as SVG'], de['Save as PDF…']], ['Als SVG speichern', 'Als PDF speichern…'])
-	const html = strip(await render(ContextMenu, { menu: MENU, selection: sel(['sticky']), host: null, apple: false }))
-	assert.match(html, /data-knorke-menu-item="export-png"[\s\S]*data-knorke-menu-item="export-svg"[\s\S]*Save as SVG[\s\S]*data-knorke-menu-item="export-pdf"[\s\S]*Save as PDF[\s\S]*data-knorke-menu-item="export-csv"/)
+	assert.deepEqual([de['As SVG'], de['As PDF …']], ['Als SVG', 'Als PDF …'])
 })
 
 test('job 188 AK6, job 230: no menu lists pad-here any more (the tool "Note pad" places one); label "Add note pad here" ("Notizblock hier hinzufügen"), no shortcut', () => {
@@ -1641,21 +1638,20 @@ test('job 199 AK5: the menu on a lane of the one selected frame – after back l
 	assert.match(vue, /lanes: props\.menu\.lanes \?\? null,/)
 })
 
-test('job 205 AK7: the menu on items lists export-bpmn ("Save as BPMN", "Als BPMN speichern") between export-pdf and export-csv, locked items too, no shortcut; never the empty canvas', async () => {
-	for (const s of [sel(['sticky']), sel(['shape', 'shape']), lockSel(['sticky'], { count: 1, locked: 1, unlocked: 0, lockable: 0, unlockable: 0, lockedBy: { kind: 'name', name: 'Bob' } })]) {
-		const list = menuEntries(s, 'id0')
-		assert.equal(list[list.indexOf('export-pdf') + 1], 'export-bpmn')
-		assert.equal(list[list.indexOf('export-bpmn') + 1], 'export-csv')
+test('job 205 AK7, job 639: export-bpmn ("As BPMN") stands between export-pdf and export-csv only while the selection holds a BPMN shape, locked items too, no shortcut; never the empty canvas', () => {
+	for (const s of [sel(['shape'], { bpmn: true }), sel(['shape', 'frame'], { bpmn: true }), lockSel(['shape'], { count: 1, locked: 1, unlocked: 0, lockable: 0, unlockable: 0, bpmn: true, lockedBy: { kind: 'name', name: 'Bob' } })]) {
+		assert.deepEqual(menuExports(s, 'id0'), ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	}
+	for (const s of [sel(['sticky']), sel(['shape', 'shape']), sel(['shape'], { bpmn: false })]) {
+		assert.ok(!menuExports(s, 'id0').includes('export-bpmn'), 'no BPMN shape: no "As BPMN"')
 	}
 	for (const env of [{}, { canPaste: true, items: 3, grid: true }, { items: 0 }]) {
 		assert.ok(!menuEntries(null, null, env).includes('export-bpmn'), JSON.stringify(env))
 	}
-	assert.equal(menuLabel('export-bpmn'), 'Save as BPMN')
+	assert.equal(menuLabel('export-bpmn'), 'As BPMN')
 	for (const apple of [false, true]) assert.equal(menuShortcut('export-bpmn', apple), null)
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
-	assert.equal(de['Save as BPMN'], 'Als BPMN speichern')
-	const html = strip(await render(ContextMenu, { menu: MENU, selection: sel(['sticky']), host: null, canPaste: false, apple: false }))
-	assert.match(html, /data-knorke-menu-item="export-pdf"[\s\S]*data-knorke-menu-item="export-bpmn"[\s\S]*Save as BPMN[\s\S]*data-knorke-menu-item="export-csv"/)
+	assert.equal(de['As BPMN'], 'Als BPMN')
 })
 
 test('job 208 AK5: after the lane entries column-add without columns; with them column-rename, column-left, column-right, column-move-left (not at the first), column-move-right (not at the last), column-delete; locked none; labels, no keys', () => {
@@ -1678,7 +1674,7 @@ test('job 208 AK5: after the lane entries column-add without columns; with them 
 		['Add column', 'Rename column', 'Add column left', 'Add column right', 'Move column left', 'Move column right', 'Delete column'])
 	for (const x of ['column-add', ...all]) assert.equal(menuShortcut(x, false), null, x)
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
-	assert.deepEqual([de['Add column'], de['Move column right'], de['The frame cannot get any wider.']], ['Spalte hinzufügen', 'Spalte nach rechts', 'Der Rahmen kann nicht breiter werden.'])
+	assert.deepEqual([de['Add column'], de['Move column right'], de['The frame cannot get any wider.']], ['Spalte hinzufügen', 'Spalte nach rechts', 'Der Frame kann nicht breiter werden.'])
 })
 
 test('job 225 AK5: after lane-delete lane-group (no group) or lane-group-rename and lane-ungroup; after column-delete the same for the column; locked none; labels, German, no keys', () => {
@@ -1731,4 +1727,140 @@ test('job 520 AK1: the menu of a spot\'s "⋮" has only that spot\'s entries, in
 	assert.equal(menuGroups(null, null, { spot: 'row', ...tb }).flat().includes('row-above'), false, 'never on the empty canvas')
 	const vue = readFileSync(new URL('../../../src/components/ContextMenu.vue', import.meta.url), 'utf8')
 	assert.match(vue, /spot: props\.menu\.spot \?\? null,/)
+})
+
+// ---- Job 639: the submenu "Export ▸" ------------------------------------------------
+
+test('job 639 AK1: on items the exports stand under one entry "Export ▸", "Save as template …" right below it; "As BPMN" only with a BPMN shape', () => {
+	const note = sel(['sticky'])
+	for (const right of ['suggest', 'save']) {
+		const groups = menuGroups(note, 'id0', { templateRight: right })
+		assert.deepEqual(groups.at(-2), ['export', 'save-template'], right)
+		assert.deepEqual(groups.at(-1), ['delete'])
+	}
+	assert.deepEqual(menuGroups(note, 'id0').at(-2), ['export'], 'without a template right')
+	assert.ok(!menuEntries(note, 'id0', { templateRight: 'save' }).some((x) => x.startsWith('export-')), 'no export of its own in the root')
+	assert.deepEqual(menuExports(note, 'id0'), ['export-png', 'export-svg', 'export-pdf', 'export-csv'])
+	assert.deepEqual(menuExports(sel(['shape'], { bpmn: true }), 'id0'), ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv'])
+	assert.deepEqual(menuExports(note, null), [], 'the empty canvas')
+	for (const spot of ['row', 'col', 'lane', 'column', 'node', 'tl-unit']) assert.deepEqual(menuExports(note, 'id0', { spot }), [], spot)
+})
+
+test('job 639 AK2: a chronology and a project plan – their own CSV under "Export ▸", no BPMN, no board CSV; the short menu of views; the context bar\'s list', () => {
+	const fr = sel(['frame'], { bpmn: true })
+	for (const [env, csv] of [[{ chrono: { locked: false, scale: 'even' } }, 'ch-csv'], [{ chrono: { locked: true, scale: 'even' } }, 'ch-csv'], [{ timeline: { locked: false } }, 'tl-csv'], [{ timeline: { locked: true } }, 'tl-csv']]) {
+		const root = menuEntries(fr, 'id0', env)
+		assert.ok(root.includes('export') && !root.includes(csv) && !root.some((x) => x.startsWith('export-')), JSON.stringify(env))
+		assert.deepEqual(menuExports(fr, 'id0', env), ['export-png', 'export-svg', 'export-pdf', csv], JSON.stringify(env))
+	}
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'ch-read' }), [['ch-lanes', 'ch-vertical'], ['export']])
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-read' }), [['tl-table'], ['export']])
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'ch-export' }), [['export-png', 'export-svg', 'export-pdf', 'ch-csv']])
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-export' }), [['export-png', 'export-svg', 'export-pdf', 'tl-csv']])
+})
+
+test('job 639 AK3: one export alone stands in the root itself as "Export as …"; none: nothing', () => {
+	assert.deepEqual(exportRoot([]), [])
+	assert.deepEqual(exportRoot(['export-csv']), ['export-csv'])
+	assert.deepEqual(exportRoot(['export-png', 'export-svg']), ['export'])
+	assert.deepEqual(['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'ch-csv', 'tl-csv'].map(exportRootLabel),
+		['Export as image (PNG)', 'Export as SVG', 'Export as PDF …', 'Export as BPMN', 'Export as CSV', 'Export as CSV', 'Export as CSV'])
+})
+
+test('job 639 AK4: the labels of "Export ▸" are those of the menu "More"; German entries; no key', () => {
+	assert.deepEqual(['export', 'export-back', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'ch-csv', 'tl-csv'].map((x) => menuLabel(x)),
+		['Export', 'Export', 'As image (PNG)', 'As SVG', 'As PDF …', 'As BPMN', 'As CSV', 'As CSV', 'As CSV'])
+	assert.equal(menuLabel('table-csv'), 'Export as CSV', 'a table cell keeps its own entry')
+	for (const x of ['export', 'export-back']) for (const apple of [false, true]) assert.equal(menuShortcut(x, apple), null, x)
+	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
+	assert.deepEqual(['Export', 'Export as image (PNG)', 'Export as SVG', 'Export as PDF …', 'Export as BPMN'].map((k) => de[k]),
+		['Exportieren', 'Als Bild exportieren (PNG)', 'Als SVG exportieren', 'Als PDF exportieren …', 'Als BPMN exportieren'])
+})
+
+test('job 639 AK6: ContextMenu.vue – "Export" opens the submenu in the same list (no action), an export emits its action, back and ← return, → opens; never the name "back"', () => {
+	const { bindings, emitted } = setupOf(ContextMenu, { menu: MENU, selection: sel(['sticky']), host: null, apple: false, templateRight: 'suggest' })
+	const names = () => bindings.items.value.map((e) => e.name)
+	assert.deepEqual(names().slice(-3), ['export', 'save-template', 'delete'])
+	assert.equal(bindings.level.value, 'root')
+	bindings.activate('export', { type: 'click' })
+	assert.equal(bindings.level.value, 'export')
+	assert.deepEqual(emitted, [], '"Export" reaches no one')
+	assert.deepEqual(names(), ['export-back', 'export-png', 'export-svg', 'export-pdf', 'export-csv'])
+	assert.deepEqual(bindings.items.value.filter((e) => e.sep).map((e) => e.name), ['export-png'], 'a separator below the back entry')
+	assert.deepEqual(bindings.items.value.map((e) => e.label), ['Export', 'As image (PNG)', 'As SVG', 'As PDF …', 'As CSV'])
+	const ev = { type: 'click' }
+	bindings.activate('export-svg', ev)
+	assert.deepEqual(emitted.at(-1), ['action', 'export-svg', ev])
+	bindings.activate('export-back', { type: 'click' })
+	assert.equal(bindings.level.value, 'root')
+	assert.equal(emitted.length, 1, 'the back entry reaches no one either ("back" is "Send to back")')
+	// keys: → on "Export" opens it, ← goes back, Enter on "Export" opens it
+	bindings.active.value = names().indexOf('export')
+	let k = key('ArrowRight')
+	bindings.onKey(k.e)
+	assert.equal(bindings.level.value, 'export')
+	assert.deepEqual(k.calls, ['preventDefault', 'stopPropagation'])
+	k = key('ArrowLeft')
+	bindings.onKey(k.e)
+	assert.equal(bindings.level.value, 'root')
+	assert.deepEqual(k.calls, ['preventDefault', 'stopPropagation'])
+	bindings.active.value = names().indexOf('export')
+	bindings.onKey(key('Enter').e)
+	assert.equal(bindings.level.value, 'export')
+	assert.equal(emitted.length, 1)
+	k = key('ArrowRight')
+	bindings.active.value = 1
+	bindings.onKey(k.e)
+	assert.deepEqual(k.calls, [], '→ on an export: not the menu\'s key')
+	bindings.onKey(key('Escape').e)
+	assert.deepEqual(emitted.at(-1), ['close', 'esc'], 'Esc closes the whole menu')
+})
+
+test('job 639 AK6 mounted: the submenu shows in the same list, the focus on its first export, back puts it on "Export"; a new intent starts at the root', async () => {
+	const m = await mountMenu()
+	try {
+		const name = (n) => n.attrs['data-knorke-menu-item']
+		assert.equal(m.root().attrs['data-knorke-menu-level'], 'root')
+		const exp = m.items().find((n) => name(n) === 'export')
+		assert.equal(exp.attrs['aria-haspopup'], 'menu')
+		exp.on.onClick({ type: 'click' })
+		await nextTick()
+		await nextTick()
+		assert.equal(m.root().attrs['data-knorke-menu-level'], 'export')
+		assert.deepEqual(m.items().map(name), ['export-back', 'export-png', 'export-svg', 'export-pdf', 'export-csv'])
+		assert.equal(m.items()[0].attrs['data-knorke-submenu-back'], '')
+		assert.equal(m.root().children.filter((n) => n.attrs.role === 'separator').length, 1)
+		assert.equal(m.doc.activeElement, m.items()[1], 'the focus on "As image (PNG)"')
+		m.items()[0].on.onClick({ type: 'click' })
+		await nextTick()
+		await nextTick()
+		assert.equal(m.root().attrs['data-knorke-menu-level'], 'root')
+		assert.equal(name(m.doc.activeElement), 'export', 'back: the focus on "Export"')
+		m.items().find((n) => name(n) === 'export').on.onClick({ type: 'click' })
+		await nextTick()
+		await nextTick()
+		m.menu.value = { ...MENU, seq: 2 }
+		await nextTick()
+		await nextTick()
+		assert.equal(m.root().attrs['data-knorke-menu-level'], 'root', 'a new intent: the root')
+	} finally {
+		m.done()
+	}
+})
+
+test('job 639 (round 1 ui): a change of the level keeps the anchored edge, never mirrors – the phone case of round 1, the mirrored menu, the right edge, a longer submenu', () => {
+	const phone = { left: 0, top: 50, right: 390, bottom: 844 }
+	// opened below the finger at y 629 (149 high); the submenu (237) no longer fits below: pushed up by 30, not flipped above the finger
+	assert.deepEqual(keepMenuPlace({ prev: { x: 176, y: 629, height: 149 }, size: { width: 200, height: 237 }, anchorY: 629, bounds: phone }), { x: 176, y: 844 - 8 - 237 })
+	const laptop = { left: 0, top: 50, right: 1366, bottom: 768 }
+	// mirrored above the point at y 710: the bottom stays there
+	assert.deepEqual(keepMenuPlace({ prev: { x: 208, y: 296, height: 414 }, size: { width: 200, height: 177 }, anchorY: 710, bounds: laptop }), { x: 208, y: 533 })
+	// below the point: the top stays
+	assert.deepEqual(keepMenuPlace({ prev: { x: 208, y: 250, height: 414 }, size: { width: 200, height: 177 }, anchorY: 250, bounds: laptop }), { x: 208, y: 250 })
+	// a longer submenu above the point grows upwards and stops at the top margin
+	assert.deepEqual(keepMenuPlace({ prev: { x: 1008, y: 600, height: 100 }, size: { width: 200, height: 900 }, anchorY: 700, bounds: laptop }), { x: 1008, y: 58 })
+	// a wider level stays inside on the right
+	assert.equal(keepMenuPlace({ prev: { x: 1200, y: 100, height: 100 }, size: { width: 300, height: 100 }, anchorY: 100, bounds: laptop }).x, 1366 - 8 - 300)
+	const vue = readFileSync(new URL('../../../src/components/ContextMenu.vue', import.meta.url), 'utf8')
+	assert.match(vue, /place\(prev\)/, 'openLevel places with the box before')
 })

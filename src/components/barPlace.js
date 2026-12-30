@@ -12,6 +12,10 @@
  * the TopBar and the visible banners (with the info card) + EDGE; U = the top
  * edge of the visible VoteBar, else H, − EDGE.
  *
+ * (Job 774) inL and inR: what the tool bar covers at the left (right to left: at
+ * the right) edge; L and R start behind it, for the bar and its panel. Only a
+ * bar too wide for what is left keeps the board's edges.
+ *
  * The bar (placeBar), w × h measured; its width does not depend on where it
  * stands. b = the scene's onSelectionBox: {box, keep} or null; box is the
  * selection's screen box, keep the box with the space its handles need.
@@ -68,14 +72,24 @@ export function barLimits({ W, H, chrome, vote = null }) {
 }
 
 /**
+ * @param {number} W board width
+ * @param {number} inL px the tool bar covers at the left edge
+ * @param {number} inR px it covers at the right edge
+ * @param {number} size width of the thing
+ * @return {{L: number, R: number}} the span it may take
+ */
+function spanOf(W, inL, inR, size) {
+	const s = { L: inL + EDGE, R: W - inR - EDGE }
+	return size > s.R - s.L ? { L: EDGE, R: W - EDGE } : s
+}
+
+/**
  * @param {number} want wanted left edge
  * @param {number} size width of the thing
- * @param {number} W board width
+ * @param {{L: number, R: number}} span spanOf
  * @return {number} left edge inside [L, R − size]; L when it is wider than R − L
  */
-function across(want, size, W) {
-	const L = EDGE
-	const R = W - EDGE
+function across(want, size, { L, R }) {
 	if (size > R - L) return L
 	return Math.min(Math.max(want, L), R - size)
 }
@@ -83,22 +97,22 @@ function across(want, size, W) {
 /**
  * @param {{box:{x:number, y:number, w:number, h:number}, keep:{x:number, y:number, w:number, h:number}, avoid?:{x:number, y:number, w:number, h:number}[]}|null} b
  *   the scene's selection box (onSelectionBox)
- * @param {{W:number, H:number, T:number, U:number, w:number, h:number}} o board size, limits T and U,
- *   the bar's measured size
+ * @param {{W:number, H:number, T:number, U:number, w:number, h:number, inL?:number, inR?:number}} o board size, limits T
+ *   and U, the bar's measured size, what the tool bar covers
  * @return {{place:'above'|'below'|'beside'|'pinned'|'hidden', left:(number|null), top:(number|null)}} board px
  *   (null while hidden)
  */
-export function placeBar(b, { W, H, T, U, w, h }) {
+export function placeBar(b, { W, H, T, U, w, h, inL = 0, inR = 0 }) {
 	const box = b?.box
 	if (!box || !(box.x < W) || !(box.x + box.w > 0) || !(box.y < H) || !(box.y + box.h > 0)) {
 		return { place: 'hidden', left: null, top: null }
 	}
 	const mid = (Math.max(box.x, 0) + Math.min(box.x + box.w, W)) / 2
-	const left = across(mid - w / 2, w, W)
+	const span = spanOf(W, inL, inR, w)
+	const left = across(mid - w / 2, w, span)
 	const keep = b.keep ?? box
 	const avoid = b.avoid ?? []
 	if (avoid.length > 0) {
-		const R = W - EDGE
 		/** @param {number} x left @param {number} y top @return {object[]} the avoid boxes a bar there covers */
 		const hit = (x, y) => avoid.filter((a) => overlaps({ x, y, w, h }, a))
 		// above: over every box in the way (each pass leaves at least one box behind)
@@ -117,9 +131,9 @@ export function placeBar(b, { W, H, T, U, w, h }) {
 		if (U - h >= T) {
 			top = Math.min(Math.max(keep.y + keep.h / 2 - h / 2, T), U - h)
 			const right = keep.x + keep.w + GAP
-			if (right + w <= R && hit(right, top).length === 0) return { place: 'beside', left: right, top }
+			if (right + w <= span.R && hit(right, top).length === 0) return { place: 'beside', left: right, top }
 			const lft = keep.x - GAP - w
-			if (lft >= EDGE && hit(lft, top).length === 0) return { place: 'beside', left: lft, top }
+			if (lft >= span.L && hit(lft, top).length === 0) return { place: 'beside', left: lft, top }
 		}
 	}
 	const above = keep.y - GAP - h
@@ -141,17 +155,17 @@ function overlaps(a, b) {
 /**
  * @param {{place:'above'|'below'|'beside'|'pinned', left:number, top:number, w:number, h:number}} bar where the
  *   bar stands (placeBar) and its size
- * @param {{W:number, T:number, U:number, pw:number, ph:number, keep?:({x:number, y:number, w:number, h:number}|null)}} o
+ * @param {{W:number, T:number, U:number, pw:number, ph:number, inL?:number, inR?:number, keep?:({x:number, y:number, w:number, h:number}|null)}} o
  *   board width, limits T and U, the panel's measured size, (job 230) the selection's keep box (onSelectionBox;
  *   missing: only rules (a) and (d))
  * @return {{side:'above'|'below'|'right'|'left', left:number, top:number}} board px
  */
-export function placePanel(bar, { W, T, U, pw, ph, keep = null }) {
-	const L = EDGE
-	const R = W - EDGE
+export function placePanel(bar, { W, T, U, pw, ph, keep = null, inL = 0, inR = 0 }) {
+	const span = spanOf(W, inL, inR, pw)
+	const { L, R } = span
 	const up = bar.top - PANEL_GAP - ph
 	const down = bar.top + bar.h + PANEL_GAP
-	const mid = across(bar.left + bar.w / 2 - pw / 2, pw, W)
+	const mid = across(bar.left + bar.w / 2 - pw / 2, pw, span)
 	const barBox = { x: bar.left, y: bar.top, w: bar.w, h: bar.h }
 	/** @param {number} x left @param {number} y top @return {boolean} wholly inside the limits, over neither bar nor keep */
 	const free = (x, y) => x >= L && x + pw <= R && y >= T && y + ph <= U

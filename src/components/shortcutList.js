@@ -69,7 +69,8 @@ export function shortcutGroups({ mode = 'edit', apple = false, touch = false } =
 					row(t('knorke', 'Paste in place'), 'paste-in-place'),
 					row(t('knorke', 'Duplicate'), 'duplicate'),
 					row(t('knorke', 'Delete'), 'delete'),
-					row(t('knorke', 'Edit text'), 'edit-text'),
+					// job 648: typing on the selected item writes into it, too
+					row(t('knorke', 'Edit text (or just start typing)'), 'edit-text'),
 					row(t('knorke', 'Group items'), 'group'),
 					row(t('knorke', 'Ungroup'), 'ungroup'),
 					row(t('knorke', 'Lock or unlock'), 'lock'),

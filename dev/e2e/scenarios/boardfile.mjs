@@ -149,10 +149,10 @@ export const E70 = {
 			await boardMenu.locator('button[aria-haspopup]').first().click()
 			// job 228: the entries stand in the submenus "Export" and "Insert"
 			t.check(await until(() => visible(pb, '[data-knorke-submenu=export]'), { timeout: 5000 }), '[C] (b) bobs „⋯“ hat „Export ▸“')
-			t.check((await count(pb, '[data-knorke-submenu=insert]')) === 0, '[C] (b) bobs „⋯“ hat kein „Insert ▸“ (also kein „Board file…“)')
+			t.check((await count(pb, '[data-knorke-submenu=insert]')) === 0, '[C] (b) bobs „⋯“ hat kein „Insert ▸“ (also kein „Board file …“)')
 			await pb.locator('[data-knorke-submenu=export]:visible').first().click()
 			t.check(await until(() => visible(pb, '[data-knorke-action=download-board]'), { timeout: 5000 }), '[C] (b) unter „Export“: „Download board file“')
-			t.check((await count(pb, '[data-knorke-action=insert-board-file]')) === 0, '[C] (b) nirgends „Board file…“')
+			t.check((await count(pb, '[data-knorke-action=insert-board-file]')) === 0, '[C] (b) nirgends „Board file …“')
 			await pb.keyboard.press('Escape')
 
 			t.step('(c) alice „⋯“ → „Insert board file…“ mit der Datei aus (a), Strg+Z')

@@ -71,7 +71,7 @@
 					:title="t('knorke', 'Show on the board')"
 					data-knorke-action="vote-focus"
 					@click="$emit('focus', it.id)">
-					{{ excerpt(it.text) || t('knorke', '(no text)') }}
+					<span class="knorke-votepanel__words">{{ excerpt(it.text) || t('knorke', '(no text)') }}</span>
 				</button>
 				<template v-if="votes.canVote">
 					<button type="button"
@@ -104,10 +104,10 @@
 			role="tabpanel"
 			:aria-labelledby="tabId('live')">
 			<ol v-if="liveRanking.length > 0" class="knorke-votepanel__results" data-knorke-vote-live>
-				<li v-for="(r, i) in liveRanking"
+				<li v-for="r in liveRanking"
 					:key="r.id"
 					class="knorke-votepanel__result"
-					:class="{ 'knorke-votepanel__result--top': i < 3 }"
+					:class="{ 'knorke-votepanel__result--top': r.place <= 3 }"
 					:data-knorke-vote-live-item="r.id">
 					<button type="button"
 						class="knorke-votepanel__text"
@@ -115,8 +115,8 @@
 						:title="t('knorke', 'Show on the board')"
 						data-knorke-action="vote-focus"
 						@click="$emit('focus', r.id)">
-						<span class="knorke-votepanel__rank">{{ i + 1 }}.</span>
-						{{ excerpt(r.text) || t('knorke', '(no text)') }}
+						<span class="knorke-votepanel__rank">{{ r.place }}.</span>
+						<span class="knorke-votepanel__words">{{ excerpt(r.text) || t('knorke', '(no text)') }}</span>
 					</button>
 					<span class="knorke-votepanel__count">{{ r.n }}</span>
 				</li>
@@ -127,17 +127,17 @@
 		</div>
 		<template v-if="!votes.open">
 			<ol v-if="ranking.length > 0" class="knorke-votepanel__results" data-knorke-vote-results>
-				<li v-for="(r, i) in ranking"
+				<li v-for="r in ranking"
 					:key="r.id"
 					class="knorke-votepanel__result"
-					:class="{ 'knorke-votepanel__result--top': i < 3 }">
+					:class="{ 'knorke-votepanel__result--top': r.place <= 3 }">
 					<button type="button"
 						class="knorke-votepanel__text"
 						:disabled="!r.exists"
 						data-knorke-action="vote-focus"
 						@click="$emit('focus', r.id)">
-						<span class="knorke-votepanel__rank">{{ i + 1 }}.</span>
-						{{ excerpt(r.text) || t('knorke', '(no text)') }}
+						<span class="knorke-votepanel__rank">{{ r.place }}.</span>
+						<span class="knorke-votepanel__words">{{ excerpt(r.text) || t('knorke', '(no text)') }}</span>
 					</button>
 					<span class="knorke-votepanel__count">{{ r.n }}</span>
 				</li>
@@ -182,7 +182,7 @@
 <script setup>
 /*
  * Vote panel (SPEC-M1 §6.6 VotePanel, §6.8, §6.12): while a session is open
- * the list of all items that can get votes (text excerpt, own count, − and
+ * the list of all items that can get votes (text excerpt on up to three lines, own count, − and
  * + with ≥ 44 px targets; [data-knorke-vote-item=<id>], vote-add,
  * vote-remove) – the way to vote without the canvas (WCAG 2.5.7) and the
  * main way on phones; a click on the text shows the item (zoomToItem;
@@ -213,7 +213,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { n, t } from '../util/l10n.js'
-import { excerpt } from './bars.js'
+import { excerpt, placesOf } from './bars.js'
 import { icons } from './icons.js'
 
 /** The tabs of a moderator in a session with live (job 149). */
@@ -236,12 +236,14 @@ defineEmits(['vote', 'focus', 'show', 'hide', 'clear', 'copy', 'close'])
 
 /**
  * @param {Array<[string, number]>|null|undefined} list [[id, n], …] descending
- * @return {Array<{id: string, n: number, text: string, exists: boolean}>} rows with n > 0
+ * @return {Array<{id: string, n: number, place: number, text: string, exists: boolean}>} rows with n > 0
  */
 function rowsOf(list) {
-	return (list ?? []).filter((r) => r[1] > 0).map(([id, count]) => {
+	const rows = (list ?? []).filter((r) => r[1] > 0)
+	const places = placesOf(rows.map((r) => r[1]))
+	return rows.map(([id, count], i) => {
 		const info = props.lookup(id)
-		return { id, n: count, text: info.text, exists: info.exists }
+		return { id, n: count, place: places[i], text: info.text, exists: info.exists }
 	})
 }
 

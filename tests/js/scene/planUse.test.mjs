@@ -19,6 +19,7 @@ import assert from 'node:assert/strict'
 import { planControls } from '../../../src/scene/nodes/planControls.js'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { TransformController } from '../../../src/scene/TransformController.js'
+import { dispatch } from './fakeDom.mjs'
 import { callsOf, setStubLod, setupScene } from './sceneHarness.mjs'
 
 const F = '01JA00000000000000000000F1'
@@ -326,10 +327,14 @@ describe('job 526 AK6: the controls of a plan', () => {
 		h.restore()
 		// a frame that is no ancestor but encloses the footer; a note inside it still wins
 		const note = { id: N, t: 'sticky', x: 110, y: 100 + 304 + 4, w: 100, h: 30, r: 0, z: 'z1', parent: null, data: { text: 'n' }, style: { fill: '#a8d8f8' } }
-		setup([plan(), { ...outer, y: 380, h: 200, z: 'b' }])
+		// (job 658) below the plan by its key ('a' < 'a0'); a newer frame ('b') covers the plan's foot: no footer
+		setup([plan(), { ...outer, y: 380, h: 200, z: 'a' }])
 		assert.ok(planControls(h.model, [F], 1)[0]?.foot, 'a frame below only encloses the footer')
 		h.restore()
-		setup([plan(), { ...outer, y: 380, h: 200, z: 'b' }, note])
+		setup([plan(), { ...outer, y: 380, h: 200, z: 'b' }])
+		assert.equal(planControls(h.model, [F], 1)[0]?.foot ?? null, null, 'a newer frame over the footer hides it')
+		h.restore()
+		setup([plan(), { ...outer, y: 380, h: 200, z: 'a' }, note])
 		assert.equal(planControls(h.model, [F], 1)[0]?.foot, null, 'a note there still wins')
 	})
 
@@ -499,5 +504,24 @@ describe('job 582 AK11: the "+" of a bar of a plan previews no neighbour 20 asid
 		select([B1])
 		hover('plus-b')
 		assert.equal(h.scene.stats().plusPreview?.kind, 'neighbour', 'outside a plan: as before')
+	})
+})
+
+describe('job 774 F43: the editor of a row\'s name', () => {
+	test('stands level on the drawn name, as wide as the head column leaves it, and gets higher with its lines', () => {
+		setup([plan()])
+		assert.equal(h.scene.openTextEditor(F, { cell: L[1] }), true)
+		const ta = () => h.container.descendants().find((el) => el.tagName === 'TEXTAREA' && el.hasAttribute('data-knorke-editor'))
+		const box = () => {
+			const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(ta().style.getPropertyValue('transform'))
+			return { x: +m[1], y: +m[2], w: parseFloat(ta().style.getPropertyValue('width')), h: parseFloat(ta().style.getPropertyValue('height')) }
+		}
+		assert.doesNotMatch(ta().style.getPropertyValue('transform'), /rotate/)
+		// the name: x 34 of the plan, 176 - 46 wide, one line of 18 in the middle of row 2; 8 around it
+		assert.deepEqual(box(), { x: 126, y: ROW2 - 17, w: 146, h: 34 })
+		ta().value = 'Kundenservice und Vertrieb'
+		dispatch(ta(), 'input')
+		h.frame()
+		assert.deepEqual(box(), { x: 126, y: ROW2 - 26, w: 146, h: 52 })
 	})
 })

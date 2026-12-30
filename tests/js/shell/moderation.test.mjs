@@ -10,7 +10,7 @@
  * (narrow "{n} left" + List, "+5 min" only with endsAt, closed bar),
  * VotePanel (list, ranking, empty result), TimerChip hooks
  * (data-knorke-timer-left rounded up, done), PresenceBar buttons and the
- * compact "+{n}", ModerationMenu entries, FollowBanner/FollowChip; R17:
+ * compact number, ModerationMenu entries, FollowBanner/FollowChip; R17:
  * TimerDialog buttons by timer state (K3: "+1 min"/"+5 min" also for a
  * run-out timer, "Pause" only while running) and the vote-mode switch as a
  * plain action button (K5).
@@ -34,6 +34,7 @@ const TimerChip = (await import('../../../src/components/TimerChip.vue')).defaul
 const TimerDialog = (await import('../../../src/components/TimerDialog.vue')).default
 const PresenceBar = (await import('../../../src/components/PresenceBar.vue')).default
 const ModerationMenu = (await import('../../../src/components/ModerationMenu.vue')).default
+const PresentationLayer = (await import('../../../src/components/PresentationLayer.vue')).default
 const FollowBanner = (await import('../../../src/components/FollowBanner.vue')).default
 const FollowChip = (await import('../../../src/components/FollowChip.vue')).default
 
@@ -251,7 +252,7 @@ test('job 149 VotePanel: moderators of a live session get the tabs "Vote" (chose
 	assert.match(livePanel, /<ol[^>]*data-knorke-vote-live/)
 	assert.deepEqual([...livePanel.matchAll(/data-knorke-vote-live-item="([A-D])"/g)].map((m) => m[1]), ['C', 'A', 'D', 'B'], 'the ranking in tally order')
 	assert.equal((livePanel.match(/knorke-votepanel__result--top/g) ?? []).length, 3)
-	assert.match(livePanel, /1\.<\/span>\s*Idea C[\s\S]*>4</)
+	assert.match(livePanel, /1\.<\/span>\s*<span[^>]*>Idea C[\s\S]*>4</)
 	assert.equal((livePanel.match(/data-knorke-action="vote-focus"/g) ?? []).length, 4, 'a text button per row')
 	assert.doesNotMatch(livePanel, /vote-add|vote-remove|vote-copy|vote-show|vote-hide|vote-clear/, 'no ±, no copy, show or close')
 	assert.doesNotMatch(html, /data-knorke-vote-live-note/, 'no notice for moderators')
@@ -426,7 +427,7 @@ test('R17 K3 TimerDialog: "+1 min" and "+5 min" whenever a timer exists (running
 	assert.deepEqual(emitted, [['action', 'start', 300000]])
 })
 
-test('PresenceBar: buttons per participant (aria-pressed = followed), own entry a button only for moderators, compact "+{n}"; emits follow/summon', async () => {
+test('PresenceBar: buttons per participant (aria-pressed = followed), own entry a button only for moderators, compact the number; emits follow/summon', async () => {
 	const ps = [
 		{ pid: 'me', name: 'Alice Adler', color: '#c62828', guest: false, self: true },
 		{ pid: 'pb', name: 'Bob Berg', color: '#283593', guest: false, self: false },
@@ -435,12 +436,13 @@ test('PresenceBar: buttons per participant (aria-pressed = followed), own entry 
 	assert.match(html, /data-knorke-participant="pb"[^>]*>|aria-pressed="true"[^>]*data-knorke-participant="pb"/)
 	assert.match(html, /aria-pressed="true"/)
 	assert.equal((html.match(/<button/g) ?? []).length, 1, 'the own entry is no button for participants')
-	assert.match(html, /People on tablets or voting don&#39;t appear here\.|People on tablets or voting don't appear here\./)
+	assert.match(html, /People on phones, viewers and people voting don&#39;t appear here\.|People on phones, viewers and people voting don't appear here\./)
 	html = strip(await render(PresenceBar, { participants: ps, following: null, mod: true }))
 	assert.equal((html.match(/<button/g) ?? []).length, 2, 'a moderator\'s own entry: "Bring everyone here"')
 	assert.match(html, /Bring everyone here/)
 	html = strip(await render(PresenceBar, { participants: ps, following: null, compact: true }))
-	assert.match(html, /data-knorke-action="participants"[^>]*>\s*\+2/)
+	assert.match(html, /data-knorke-action="participants"[^>]*>\s*2\s*</)
+	assert.doesNotMatch(strip(await render(PresenceBar, { participants: ps.slice(0, 1), following: null, compact: true })), /data-knorke-action="participants"/, 'F66: alone: no number')
 	assert.doesNotMatch(html, /data-knorke-participant=/, 'compact: the list is in the popover')
 	const { bindings, emitted } = setupOf(PresenceBar, { participants: ps, following: 'pb', mod: true, compact: false })
 	bindings.pick(ps[1])
@@ -495,11 +497,22 @@ test('ModerationMenu: the moderation root and entries; the overflow form carries
 	assert.doesNotMatch(html, /timer-open/)
 })
 
+test('F68: equal votes share a place in the ranking', async () => {
+	const lookup = (id) => ({ text: id, exists: true })
+	const html = strip(await render(VotePanel, { votes: view({ state: 'closed', open: false, results: [['A', 2], ['B', 2], ['C', 1], ['D', 1], ['E', 0]] }), lookup }))
+	assert.deepEqual([...html.matchAll(/knorke-votepanel__rank">(\d+)\.</g)].map((m) => m[1]), ['1', '1', '3', '3'])
+})
+
+test('F71: a viewer reads who presents and the slide\'s number; the name stands apart, so only it is cut', async () => {
+	const html = strip(await render(PresentationLayer, { state: { role: 'viewer', list: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], current: 'b', index: 1, name: 'Dr. Katharina Schmidt-Wildermuth' }, rect: null }))
+	assert.match(html, /<span class="knorke-present__name">Dr\. Katharina Schmidt-Wildermuth<\/span><span class="knorke-present__fixed"> is presenting · 2 \/ 2<\/span>/)
+})
+
 test('FollowBanner and FollowChip texts and hooks', async () => {
 	let html = strip(await render(FollowBanner, { following: { pid: 'p', name: 'Alice', summon: false } }))
 	assert.match(html, /data-knorke-banner="following"/)
 	assert.match(html, /Following Alice/)
-	assert.match(html, /data-knorke-action="follow-stop"/)
+	assert.match(html, /data-knorke-action="follow-stop"[^>]*>\s*Stop following\s*</, 'F73: the same words as while someone presents')
 	html = strip(await render(FollowBanner, { following: { pid: 'p', name: 'Alice', summon: true } }))
 	assert.match(html, /Alice is presenting\./)
 	assert.match(html, /Stop following/)
@@ -531,7 +544,7 @@ test('job 233 AK1: the session bar is a named region with its segments in order 
 	assert.deepEqual(segments(html), ['vote'], 'standing results count as running')
 	// the board view's rule
 	const src = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
-	assert.match(src, /const showSessionBar = computed\(\(\) => ready\.value && \(!!votes\.value\?\.state \|\| timerOf\(timerMeta\.value\) !== null \|\| presenting\.value \|\| privateMeta\.value !== null\)\)/, 'job 275: private writing too')
+	assert.match(src, /const showSessionBar = computed\(\(\) => ready\.value && \(!!votes\.value\?\.state \|\| timerOf\(timerMeta\.value\) !== null \|\| ownCall\.value \|\| privateMeta\.value !== null\)\)/, 'job 275: private writing too')
 	assert.match(src, /<SessionBar v-if="showSessionBar"/)
 	assert.match(src, /'knorke-board--votebar': showSessionBar/, 'zoom, undo and tools stand above it')
 	// the top bar, wide and narrow, renders no timer even with a running one
@@ -676,6 +689,12 @@ test('job 233 AK6: "Edit voting" shows the running settings disabled; "Add minut
 	assert.match(src, /async function extendVote\(minutes\) \{\s*const r = await moderate\(\(s\) => s\.updateVote\('extend', minutes\)\)/)
 })
 
+test('F74: in the two-line form the button of a closed vote says "Results" first; its name says all', async () => {
+	const html = strip(await render(SessionBar, { votes: view({ state: 'closed', open: false, left: null, voters: 2, results: [] }), privateWriting: { frameTitle: '' }, now: NOW, narrow: true }))
+	assert.match(tagOf(html, 'data-knorke-action="vote-panel"'), /aria-label="Voting ended · 2 voted · Results"/)
+	assert.match(html, /<b>Results<\/b><span class="knorke-votebar__ended">Voting ended · 2 voted<\/span>/)
+})
+
 test('job 233 round 3: when the one-line bar runs over (bar or a text block, 2 px slack) it turns into the two lines over the board\'s width; the board gives them their height; a change of the segments tries one line again', async () => {
 	const { SESSION_FIT_SLACK, sessionOverflows } = await import('../../../src/components/bars.js')
 	assert.equal(SESSION_FIT_SLACK, 2)
@@ -734,4 +753,10 @@ test('job 275 AK6: the session bar shows "Private writing" first (with the frame
 	assert.deepEqual(segments(html), ['private'])
 	assert.doesNotMatch(html, /You&#39;re presenting|You're presenting/, 'narrow: no presenting line without a presentation')
 	assert.match(html, /data-knorke-action="private-reveal"/)
+})
+
+test('F65: the start dialog of private writing closes as soon as private writing runs, also when only the answer was lost', () => {
+	const src = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
+	assert.match(src, /if \(r\.ok \|\| r\.code === 'private_on'\) \{\s*privateDialog\.value = null/)
+	assert.match(src, /watch\(\(\) => privateMeta\.value !== null, \(on\) => \{\s*if \(on\) \{\s*privateDialog\.value = null/)
 })

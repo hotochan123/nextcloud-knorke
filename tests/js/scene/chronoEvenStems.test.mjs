@@ -8,6 +8,7 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { CH_W_MAX, STEM_MAX, STEM_STEP, chronoLine, evenStemsFit, layoutOps } from '../../../src/model/chronoFrame.js'
 import { lineEnd, xOf } from '../../../src/model/chrono.js'
 import { chronoViews } from '../../../src/model/chronoView.js'
@@ -199,10 +200,7 @@ describe('job 569 risks', () => {
 			const at = i < 40 ? `1950-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + Math.floor(i / 12) * 7).padStart(2, '0')}` : String(1900 + Math.floor(i / 3))
 			items.push(event('e' + String(i).padStart(3, '0'), at, i % 2 ? 'below' : 'above'))
 		}
-		const t0 = performance.now()
-		const r = layoutOps(modelOf(items), 'f', { today: TODAY })
-		const ms = performance.now() - t0
+		const r = assertFast(2000, (m) => layoutOps(m, 'f', { today: TODAY }), { setup: () => modelOf(items), label: 'layout of 300 events' }).result
 		assert.equal(r.error, undefined)
-		assert.ok(ms < 2000, `${Math.round(ms)} ms`)
 	})
 })

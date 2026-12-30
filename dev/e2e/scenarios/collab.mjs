@@ -125,6 +125,7 @@ function cursorOf(page, name) {
 
 export const E04 = {
 	id: 'E04',
+	needs: ['E03'], // its notes
 	title: 'Präsenz: Cursor mit Namen, Ziehvorschau, „bearbeitet“-Chip',
 	async run(t, world) {
 		const s = await world.shared(t)
@@ -188,6 +189,7 @@ export const E04 = {
 
 export const E04b = {
 	id: 'E04b',
+	needs: ['E03'], // its notes
 	title: 'Text-Lease: kein zweiter Editor, Übernehmen sperrt den ersten',
 	async run(t, world) {
 		const s = await world.shared(t)

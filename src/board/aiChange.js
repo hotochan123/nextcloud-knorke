@@ -143,13 +143,20 @@ function prepare(model, ids, change) {
 	}
 	const n = nodes.length
 	const seen = new Set()
+	const pairs = new Map()
 	const edges = []
 	for (const e of change.edges) {
 		const { from, to } = e ?? {}
-		if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= n || to >= n || from === to || seen.has(from + '>' + to)) continue
-		seen.add(from + '>' + to)
+		if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= n || to >= n || from === to) continue
+		// (job 774) as aiFlow.js: two arrows with their own labels between the same two shapes
+		const label = typeof e.label === 'string' ? e.label.trim() : ''
+		const key = JSON.stringify([from, to, label, e.message === true])
+		if (seen.has(key)) continue
+		seen.add(key)
+		const twin = pairs.get(from + '>' + to) ?? 0
+		pairs.set(from + '>' + to, twin + 1)
 		// (job 361) message: a process text names the kind of flow (true, false; else as before)
-		edges.push({ from, to, label: typeof e.label === 'string' ? e.label.trim() : '', message: typeof e.message === 'boolean' ? e.message : null })
+		edges.push({ from, to, label, message: typeof e.message === 'boolean' ? e.message : null, twin })
 	}
 	return { shapes, conns, nodes, edges }
 }
@@ -338,15 +345,25 @@ export function planChange(model, ids, change, { limits = null, newId = ulid } =
 	for (const c of conns) {
 		const it = model.get(c)
 		const key = endItem(it, 'start') + '>' + endItem(it, 'end')
-		if (!pairs.has(key)) pairs.set(key, c)
+		pairs.set(key, [...(pairs.get(key) ?? []), c])
+	}
+	// (job 774) of several between the same two shapes the one with the same label, else the next one
+	const labelOf = (c) => asSeen(typeof model.get(c).data?.label === 'string' ? model.get(c).data.label : '', LABEL_CUT)
+	const ends = (e) => (nodes[e.from].ref !== null && nodes[e.to].ref !== null ? pairs.get(nodes[e.from].ref + '>' + nodes[e.to].ref) ?? [] : [])
+	const connOf = edges.map(() => undefined)
+	const taken = new Set()
+	for (const exact of [true, false]) {
+		edges.forEach((e, j) => {
+			if (connOf[j] !== undefined) return
+			connOf[j] = ends(e).find((c) => !taken.has(c) && (!exact || labelOf(c) === e.label))
+			if (connOf[j] !== undefined) taken.add(connOf[j])
+		})
 	}
 	const keptConns = new Set()
 	const fresh = []
 	edges.forEach((e, j) => {
-		const a = nodes[e.from].ref
-		const b = nodes[e.to].ref
-		const c = a !== null && b !== null ? pairs.get(a + '>' + b) : undefined
-		if (c !== undefined && !keptConns.has(c)) {
+		const c = connOf[j]
+		if (c !== undefined) {
 			keptConns.add(c)
 			const it = model.get(c)
 			const old = typeof it.data?.label === 'string' ? it.data.label : ''
@@ -402,7 +419,9 @@ export function planChange(model, ids, change, { limits = null, newId = ulid } =
 	const connPuts = []
 	for (const j of fresh) {
 		const e = edges[j]
-		const [pa, pb] = facing(box[e.from], box[e.to])
+		let [pa, pb] = facing(box[e.from], box[e.to])
+		// (job 774) a second arrow between the same two shapes leaves on another side
+		if (e.twin > 0) pa = pb = pa[0] === 0.5 ? [e.twin % 2, 0.5] : [0.5, e.twin % 2]
 		const data = { ...clone(TYPES.connector.defaults.data ?? {}), route, start: { item: idOf[e.from], ...nearestAnchor(nodes[e.from].type, ...pa) }, end: { item: idOf[e.to], ...nearestAnchor(nodes[e.to].type, ...pb) } }
 		if (e.label !== '') data.label = e.label
 		cz = keyBetween(cz, null)

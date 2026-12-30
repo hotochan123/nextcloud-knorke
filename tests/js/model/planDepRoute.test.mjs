@@ -13,6 +13,7 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { ELBOW_STUB, LABEL_STUB, routeConnector } from '../../../src/model/connectors.js'
 import { BESIDE_GAP, LABEL_CLEAR, planViews } from '../../../src/model/planView.js'
@@ -331,13 +332,13 @@ describe('job 591 AK5, AK6: the model routes a dependency around the text beside
 			items.push(a, b, c)
 			deps.push(dep(a.id, b.id), dep(b.id, c.id))
 		}
-		const m = load([...items, ...deps])
 		const last = items[items.length - 1]
-		const t0 = performance.now()
-		let reported = 0
-		for (let i = 1; i <= 100; i++) reported += m.moveLocal([last.id], 1, 0).size
-		const ms = performance.now() - t0
-		assert.ok(ms < 2000, '100 drag steps took ' + ms.toFixed(0) + ' ms')
+		// each try drags in a freshly loaded plan
+		const { m, reported } = assertFast(2000, (m) => {
+			let reported = 0
+			for (let i = 1; i <= 100; i++) reported += m.moveLocal([last.id], 1, 0).size
+			return { m, reported }
+		}, { setup: () => load([...items, ...deps]), label: '100 drag steps' }).result
 		assert.ok(reported <= 200, 'only the dragged bar\'s own dependency routes anew: ' + reported)
 		m.clearLocal()
 		for (const d of deps) assert.deepEqual(pointsOf(m, d.id), fresh(m, d.id))

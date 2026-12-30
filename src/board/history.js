@@ -64,7 +64,7 @@ export function copyTitle(title, at) {
 }
 
 /**
- * May this person see "History…"? The owner and facilitators (me.mod) of a
+ * May this person see "History …"? The owner and facilitators (me.mod) of a
  * board opened by an account, never in the view of a state.
  *
  * @param {{mode?: string, me?: (object|null), viewing?: boolean}} o

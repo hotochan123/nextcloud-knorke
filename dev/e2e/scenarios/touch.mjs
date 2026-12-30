@@ -98,14 +98,14 @@ export const E39_TIP_KEY = 'knorke.touchTip'
 export const E39_TIP_MAX_W = 421
 
 /** One finger down, held `hold` ms, up (CDP touch events, like a real finger). */
-async function cdpTap(cdp, x, y, hold = 60) {
+export async function cdpTap(cdp, x, y, hold = 60) {
 	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
 	await sleep(hold)
 	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
 /** One finger from `a` to `b` in `steps` moves, one frame apart (CDP touch events). */
-async function cdpDrag(cdp, a, b, steps = 10) {
+export async function cdpDrag(cdp, a, b, steps = 10) {
 	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y }] })
 	await cdpMoves(cdp, a, b, steps)
 	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -134,7 +134,7 @@ async function onCanvas(page, pts) {
  * on the bare canvas. Scans the canvas from the top left (bottomUp: from the
  * bottom left); null if none.
  */
-async function freeRect(page, w, h, margin = 24, { bottomUp = false } = {}) {
+export async function freeRect(page, w, h, margin = 24, { bottomUp = false } = {}) {
 	const box = await page.locator(CANVAS).first().boundingBox()
 	if (!box) return null
 	const rects = []
@@ -159,13 +159,13 @@ async function freeRect(page, w, h, margin = 24, { bottomUp = false } = {}) {
 }
 
 /** Taps a tool button with the finger (locator.tap) and waits for aria-pressed. */
-async function tapTool(page, name) {
+export async function tapTool(page, name) {
 	const b = page.locator(`[data-knorke-tool=${name}]`).first()
 	await b.tap()
 	return until(async () => (await b.getAttribute('aria-pressed')) === 'true', { timeout: 2000 })
 }
 
-const editorVisible = (page) => page.locator('textarea[data-knorke-editor]').first().isVisible().catch(() => false)
+export const editorVisible = (page) => page.locator('textarea[data-knorke-editor]').first().isVisible().catch(() => false)
 
 const RING = '[data-knorke-hold-ring]'
 

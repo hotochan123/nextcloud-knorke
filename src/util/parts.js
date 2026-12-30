@@ -7,7 +7,9 @@
  * chunk of its own (vite.config.js LAZY_AREAS, build/check-bundle.mjs
  * LAZY_CHUNKS) and comes in on first use, as the emoji list does:
  * - vector: save as SVG and PDF (scene/vectorContext.js, exportSvg.js,
- *   exportPdf.js), pdfDialog its page size dialog;
+ *   exportPdf.js), pdfDialog its page size dialog, (job 635) cutDialog the
+ *   dialog for cut texts of a PNG or SVG; (job 637) the boxes of the layout
+ *   check (scene/layoutCheck.js, __knorke.layoutBoxes);
  * - bpmn: BPMN files (board/bpmnFile.js with util/xmlRead.js);
  * - csv: (job 220) CSV files as notes (board/csvFile.js);
  * - shapelib: importing own shape libraries (board/shapeImport.js),
@@ -35,7 +37,8 @@
  *
  * loadPart(name) runs the part's import() and keeps a loaded module (also
  * while it loads, so two calls share one request); a failed import is
- * forgotten, so the next call tries again. A failure (an old tab after an
+ * forgotten, so the next call tries again, (job 774) under another address
+ * (build/retry-import.mjs: Chrome keeps a failed one). A failure (an old tab after an
  * update asks for a chunk that is gone) logs, shows the error toast
  * [data-knorke-toast=part-load-failed] and gives null; nothing is thrown.
  * Tests pass their own loaders and toast.
@@ -47,10 +50,11 @@ import { showError } from './toast.js'
 /** The import() of each part (the names of loadPart). */
 export const PARTS = Object.freeze({
 	vector: async () => {
-		const [ctx, svg, pdf] = await Promise.all([import('../scene/vectorContext.js'), import('../scene/exportSvg.js'), import('../scene/exportPdf.js')])
-		return { VectorContext: ctx.VectorContext, parseFont: ctx.parseFont, svgDocument: svg.svgDocument, pdfDocument: pdf.pdfDocument }
+		const [ctx, svg, pdf, lc] = await Promise.all([import('../scene/vectorContext.js'), import('../scene/exportSvg.js'), import('../scene/exportPdf.js'), import('../scene/layoutCheck.js')])
+		return { VectorContext: ctx.VectorContext, parseFont: ctx.parseFont, layoutBoxes: lc.layoutBoxes, svgDocument: svg.svgDocument, pdfDocument: pdf.pdfDocument }
 	},
 	pdfDialog: () => import('../components/PdfExportDialog.vue'),
+	cutDialog: () => import('../components/ExportCutDialog.vue'),
 	bpmn: () => import('../board/bpmnFile.js'),
 	csv: () => import('../board/csvFile.js'),
 	shapelib: () => import('../board/shapeImport.js'),

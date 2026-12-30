@@ -13,8 +13,10 @@
 		<NcButton v-if="banner.action"
 			variant="tertiary"
 			size="small"
-			@click="reload">
-			{{ banner.action === 'signin' ? t('knorke', 'Sign in again') : t('knorke', 'Reload') }}
+			:href="banner.action === 'signin-tab' ? here() : undefined"
+			:target="banner.action === 'signin-tab' ? '_blank' : undefined"
+			@click="banner.action !== 'signin-tab' && reload()">
+			{{ banner.action !== 'reload' ? t('knorke', 'Sign in again') : t('knorke', 'Reload') }}
 		</NcButton>
 		<NoticeClose @close="$emit('close')" />
 	</div>
@@ -78,6 +80,11 @@ defineEmits(['close'])
 const banner = computed(() => bannerFor(props.status, props.reason))
 const role = computed(() => roleBannerFor(props.roleBanner))
 const frozen = computed(() => FROZEN_STATUSES.includes(props.status))
+
+/** @return {string} this board, for a new tab: Nextcloud asks for the sign-in first (job 774) */
+function here() {
+	return window.location.href
+}
 
 function reload() {
 	hardReload(window)

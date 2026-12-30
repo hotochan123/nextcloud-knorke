@@ -25,8 +25,8 @@ import {
 	keyDates, lineEnd, noticeYears, refOf, unitW, unitsOf, unitsSpanned, xOf, yearValue, yearsText,
 } from '../model/chrono.js'
 import { CH_ICONS, CH_SRC_MAX, endRoom, extendPlan, keyDate, nextCatColor, nextCatId, oneUnitAfter, sourceLink, stepUnits } from '../model/chronoEdit.js'
-import { CH_LINE_BAND_H, EV_ABOVE, alwaysAbove, catsOf, chronoCsv, chronoLine, eventSize, fitEnd, isChrono, layoutOps, storedLast, unitWidthFor } from '../model/chronoFrame.js'
-import { clampDates, dragDates, lineEndOf, zoneDates, zonePossible } from '../model/chronoZone.js'
+import { BRACKET_H, EV_ABOVE, alwaysAbove, catsOf, chronoCsv, chronoLine, eventSize, fitPlan, isChrono, layoutOps, storedLast, unitWidthFor } from '../model/chronoFrame.js'
+import { clampDates, clampStart, dragDates, lineEndOf, lineStartOf, startZoneDates, zoneDates, zonePossible } from '../model/chronoZone.js'
 import { rowColor } from '../model/planView.js'
 import { splitImage } from '../model/shapeImage.js'
 import { csvFileName } from '../model/table.js'
@@ -73,6 +73,7 @@ export class SessionChrono {
 			dDays: t('knorke', '{n} days'),
 			hint: t('knorke', 'Click: event · Drag: period'),
 			earlier: t('knorke', 'earlier'),
+			shorten: t('knorke', 'shorten'),
 			later: t('knorke', 'later'),
 			source: t('knorke', 'Source: {s}', { s: '{s}' }),
 			drop: t('knorke', 'Drop a picture here'),
@@ -86,6 +87,7 @@ export class SessionChrono {
 			lens: t('knorke', 'Magnifier · {k}× stretched', { k: '{k}' }),
 			// job 550: the end of the line while a child is dragged
 			edgeEnd: t('knorke', 'End of line · {date}', { date: '{date}' }),
+			edgeStart: t('knorke', 'Start of line · {date}', { date: '{date}' }),
 			extendLine: t('knorke', 'Extend line'),
 			releaseLine: t('knorke', 'Release: line +{count}', { count: '{count}' }),
 			// job 551: the overview's sign of a dense spot, a magnifier's short name
@@ -235,15 +237,17 @@ export class SessionChrono {
 	 * @param {string|null} fid the chronology
 	 * @param {string} id its event or period the step moves
 	 * @param {Function} fn the step
+	 * @param {object|null} [dates] (job 627) the item's dates after the step, when it is still dragged: the model takes
+	 *   them only once the drag has ended (BoardSession flushVisible); null: read from the model
 	 * @return {*} what fn returned
 	 */
-	chronoGrown(fid, id, fn) {
+	chronoGrown(fid, id, fn, dates = null) {
 		const h = this.h
-		if (this.logReachOf(fid) !== null) return this.chronoReached(fid, id, fn)
+		if (this.logReachOf(fid) !== null) return this.chronoReached(fid, id, fn, dates)
 		const b = lineEndOf(h.model(), fid, chToday())
 		const out = fn()
 		const a = b && lineEndOf(h.model(), fid, chToday())
-		const c = a && h.model().get(id)?.data
+		const c = a && (dates ?? h.model().get(id)?.data)
 		if (!c) return out
 		// the start after a step that moved it is the first date of the line (chrono.js shiftStart)
 		const date = a.ch.start
@@ -279,14 +283,15 @@ export class SessionChrono {
 	 * @param {string} fid the chronology (logarithmic)
 	 * @param {string} id its event or period the step moves
 	 * @param {Function} fn the step
+	 * @param {object|null} [dates] as chronoGrown's
 	 * @return {*} what fn returned
 	 */
-	chronoReached(fid, id, fn) {
+	chronoReached(fid, id, fn, dates = null) {
 		const h = this.h
 		const b = this.logReachOf(fid)
 		const out = fn()
 		const a = b && this.logReachOf(fid)
-		const c = a && h.model().get(id)?.data
+		const c = a && (dates ?? h.model().get(id)?.data)
 		if (!c) return out
 		const say = (n, one, many, hook) => h.undoNotice(n === 1 ? one : many.replace('{n}', yearsText(n)), hook)
 		const last = yearValue(c.at ?? c.to)
@@ -345,14 +350,15 @@ export class SessionChrono {
 			if (!checkDate(dates.from) || !checkDate(dates.to)) return null
 			const swap = yearValue(dates.to) < yearValue(dates.from)
 			data = { kind, from: swap ? dates.to : dates.from, to: swap ? dates.from : dates.to }
-			size = { w: CH_CARD_W, h: CH_LINE_BAND_H }
+			size = { w: CH_CARD_W, h: BRACKET_H }
 			// (job 528) the next colour of the palette, one per period of the chronology
 			const periods = (h.model().childrenOf(id) ?? []).filter((c) => h.model().get(c)?.data?.kind === 'chPeriod' && h.model().get(c).parent === id).length
 			const tone = rowColor(periods)
 			style = { fill: tone.light, stroke: tone.strong }
 		}
 		const a = h.model().abs(id)
-		const lay = layoutOps(h.model(), id, { today, add: { ...data, ...size } })
+		// (job 633) layOnce reads the new child's fields (evKind, img, imgR) from add.data
+		const lay = layoutOps(h.model(), id, { today, add: { ...data, ...size, data } })
 		if (lay.error) {
 			this.chronoRefused(lay.error)
 			return null
@@ -416,7 +422,8 @@ export class SessionChrono {
 		if (!this.chronoEditable(it) || !Number.isInteger(k)) return false
 		const plan = extendPlan(h.model(), id, side, k, chToday(), per)
 		if (plan === null) return false
-		return this.chronoCommit(id, { ch: plan.ch, extend: plan.extend })
+		// (job 643) the right end set by hand stays (data.chEnd)
+		return this.chronoCommit(id, { ch: plan.ch, extend: plan.extend, ...(side === 'right' ? { end: 'hand' } : {}) })
 	}
 
 	/**
@@ -593,6 +600,50 @@ export class SessionChrono {
 	}
 
 	/**
+	 * (Job 638) The category of one or several events of the same chronology
+	 * (the bar's button "Category", a drag in the view "By category"): one
+	 * undo step for all; nothing when one of them is locked, the chronology
+	 * may not be edited or nothing changes.
+	 *
+	 * @param {string[]} ids the events
+	 * @param {string|null} cat a category's id, '' or null none, '+' a new one named name (the next free colour)
+	 * @param {string} [name] the new category's name
+	 * @return {boolean} sent
+	 */
+	chronoCatSet(ids, cat, name = '') {
+		const h = this.h
+		const m = h.model()
+		if (!m || !Array.isArray(ids) || ids.length === 0) return false
+		const its = ids.map((id) => (typeof id === 'string' && m.has(id) ? m.get(id) : null))
+		if (its.some((it) => it?.data?.kind !== 'chEvent')) return false
+		const fid = its[0].parent ?? null
+		const f = fid !== null && m.has(fid) ? m.get(fid) : null
+		if (its.some((it) => it.parent !== fid) || !this.chronoEditable(f)) return false
+		if (its.some((it) => isLocked(it))) return this.chronoRefused('locked')
+		const cats = catsOf(f.data.ch)
+		let cid = cat === '' || cat === null ? null : cat
+		let ch = null
+		if (cat === '+') {
+			const n = typeof name === 'string' ? name.trim() : ''
+			const color = nextCatColor(cats)
+			if (n === '' || n.length > 60 || color === null) return false
+			cid = nextCatId(cats)
+			ch = { ...f.data.ch, cats: [...cats, { id: cid, name: n, color }] }
+			if (!checkCats(ch.cats)) return false
+		} else if (cid !== null && !cats.some((c) => c.id === cid)) return false
+		const pre = { ops: [], inverse: [] }
+		const data = new Map()
+		for (const it of its) {
+			if ((it.data.cat ?? null) === cid) continue
+			pre.ops.push({ o: 'patch', id: it.id, p: { 'data.cat': cid } })
+			pre.inverse.push({ o: 'patch', id: it.id, p: { 'data.cat': it.data.cat ?? null } })
+			data.set(it.id, { cat: cid === null ? undefined : cid })
+		}
+		if (pre.ops.length === 0 && ch === null) return false
+		return this.chronoCommit(fid, { ...(ch ? { ch } : {}), data }, pre)
+	}
+
+	/**
 	 * (Job 530) chronoEdit on a chronology.
 	 *
 	 * @param {object} it the chronology
@@ -633,6 +684,14 @@ export class SessionChrono {
 		case 'cat-color':
 			if (!cats.some((c) => c.id === a)) return false
 			return withCats(cats.map((c) => (c.id === a ? { ...c, color: b } : c)))
+		case 'cat-move': {
+			// job 638: a category to place b of the list (the view "By category"; the legend follows)
+			const from = cats.findIndex((c) => c.id === a)
+			if (from < 0 || !Number.isInteger(b) || b < 0 || b >= cats.length || b === from) return false
+			const list = cats.filter((c) => c.id !== a)
+			list.splice(b, 0, cats[from])
+			return withCats(list)
+		}
 		case 'cat-delete': {
 			if (!cats.some((c) => c.id === a)) return false
 			const pre = { ops: [], inverse: [] }
@@ -655,18 +714,29 @@ export class SessionChrono {
 	}
 
 	/**
-	 * (Job 570) "Fit to content": an even or "lens" chronology lengthened by hand ends by its content again
-	 * (chronoFrame.js fitEnd), a note or picture right in it stays inside. One undo step; nothing when there is
-	 * nothing to shorten.
+	 * (Job 570, 631) "Fit to content": an even or "lens" chronology that reaches past its content starts and ends by
+	 * it again (chronoFrame.js fitPlan), a note or picture in it stays inside; "shorten" beside "‹ earlier" and
+	 * "later ›" does it at one end. One undo step; nothing when there is nothing to shorten. A locked child holds the
+	 * left end (the frame's corner moves): both ends shorten only the right one then, as far as that goes.
 	 *
 	 * @param {string} id the chronology
+	 * @param {'left'|'right'|null} [side] one end; null: both
 	 * @return {boolean} sent
 	 */
-	chronoFit(id) {
+	chronoFit(id, side = null) {
 		const h = this.h
 		const it = typeof id === 'string' && h.model()?.has(id) ? h.model().get(id) : null
-		if (!this.chronoEditable(it) || fitEnd(h.model(), id, chToday()) === null) return false
-		return this.chronoCommit(id, { fit: true })
+		if (!this.chronoEditable(it)) return false
+		const today = chToday()
+		let plan = fitPlan(h.model(), id, side, today)
+		// (job 643) the right end follows the content again: the end set by hand goes (also when it is not longer)
+		const clear = side !== 'left' && it.data.chEnd != null ? { end: 'clear' } : {}
+		if (plan === null && clear.end === undefined) return false
+		if (plan === null) return this.chronoCommit(id, clear)
+		if (plan.extend && plan.fit && layoutOps(h.model(), id, { today, ...plan }).error === 'locked') plan = { fit: true }
+		plan = { ...plan, ...clear }
+		// a line at its greatest length may get wider units: the view stays at its date
+		return this.chronoFollow(id, null, () => this.chronoCommit(id, plan))
 	}
 
 	/**
@@ -690,7 +760,8 @@ export class SessionChrono {
 		// (job 549) the units the line spans, its magnifiers' stretch taken out
 		const k = n - Math.round(unitsSpanned(chronoLine(h.model(), id), W))
 		const room = endRoom(h.model(), id, chToday(), 1)
-		if (k === 0) return false
+		// (job 643) the end the line has now, typed: it is set by hand from now on (only data.chEnd; nothing when it is so already)
+		if (k === 0) return this.chronoCommit(id, { end: 'hand' })
 		if (room === null || k < room.right.min) {
 			h.info(t('knorke', 'Outside the chronology’s dates.'), { hook: 'ch-to-outside' })
 			return false
@@ -742,7 +813,14 @@ export class SessionChrono {
 	async chronoFiles(id) {
 		const h = this.h
 		if (!this.chronoCanFiles()) return false
-		const file = await pickFromFiles(t('knorke', 'Choose a picture'))
+		let file = null
+		try {
+			file = await pickFromFiles(t('knorke', 'Choose a picture'))
+		} catch (e) {
+			// (job 774) the picked file did not load: said, unlike a picker closed without a file
+			if (!h.destroyed()) h.info(t('knorke', 'The picture could not be loaded.'), { hook: 'ch-img-load' })
+			return false
+		}
 		if (file === null || h.destroyed()) return false
 		return this.chronoPicture(id, null, file)
 	}
@@ -862,7 +940,7 @@ export class SessionChrono {
 	 * undo step with the drag. (Job 550, design round 6b step 8, F18) Any
 	 * selection: the children of a chronology move only along their line, all
 	 * by the same shift, stopped so that none passes the last date of an even
-	 * or "lens" line (chronoZone.js); the other items of the selection move as
+	 * or "lens" line and none the first date of any line (chronoZone.js); the other items of the selection move as
 	 * usual (actions.moveItems), in the same step. A layout that refuses
 	 * ('long', 'locked') or a locked chronology refuses the whole move: never
 	 * does a child leave its chronology. Null when no child of a chronology moves.
@@ -905,12 +983,23 @@ export class SessionChrono {
 					if (d && clampDates(L.ch, L.a.w, d, L.last, today).stopped) dx = Math.max(0, Math.min(dx, xOf(L.ch, L.last, L.a.w, today) - xOf(L.ch, end, L.a.w, today)))
 				}
 			}
+			const S = lineStartOf(h.model(), fid, today)
+			if (S !== null && dx < 0) {
+				// to the left it stops where the earliest of them reaches the first date
+				for (const k of kids) {
+					const start = k.c.data.kind === 'chEvent' ? k.c.data.at : k.c.data.from
+					if (!checkDate(start)) continue
+					const d = dragDates(h.model(), k.c, k.o, dx, today)
+					if (d && clampStart(S.ch, S.a.w, d, S.first, today).stopped) dx = Math.min(0, Math.max(dx, xOf(S.ch, S.first, S.a.w, today) - xOf(S.ch, start, S.a.w, today)))
+				}
+			}
 			const dates = new Map()
 			const origin = new Map()
 			for (const k of kids) {
 				let d = dragDates(h.model(), k.c, k.o, dx, today)
 				if (d === null) continue
 				if (L !== null) d = clampDates(L.ch, L.a.w, d, L.last, today).dates
+				if (S !== null) d = clampStart(S.ch, S.a.w, d, S.first, today).dates
 				dates.set(k.id, d)
 				origin.set(k.id, { x: k.o.x, y: k.o.y, parent: fid })
 			}
@@ -931,10 +1020,11 @@ export class SessionChrono {
 	 * (Job 550, design round 6b step 8) An event or period released on the zone
 	 * "Extend line" of its chronology (chronoZone.js zoneDates): it moves into
 	 * the unit after the line's end and the line grows to hold it, one undo
-	 * step. A locked chronology, mode view or vote, a frozen board, a refused
+	 * step. (Job 627) side 'start': the zone left of the frame, the unit before
+	 * the line's start (startZoneDates). A locked chronology, mode view or vote, a frozen board, a refused
 	 * layout: it goes back to where it was (nothing is sent).
 	 *
-	 * @param {{id: string, chrono: string, origin: object}} i the intent
+	 * @param {{id: string, chrono: string, side?: string, origin: object}} i the intent
 	 * @return {boolean} sent
 	 */
 	chronoZoneNow(i) {
@@ -942,16 +1032,29 @@ export class SessionChrono {
 		const c = typeof i.id === 'string' && h.model()?.has(i.id) ? h.model().get(i.id) : null
 		const f = c !== null && i.origin?.parent === i.chrono && c.parent === i.chrono && h.model().has(i.chrono) ? h.model().get(i.chrono) : null
 		const today = chToday()
-		const z = f !== null && this.chronoEditable(f) && isChShape(c) && zonePossible(h.model(), i.chrono) ? zoneDates(h.model(), c, today) : null
+		const z = f !== null && this.chronoEditable(f) && isChShape(c) && zonePossible(h.model(), i.chrono, i.side, today)
+			? (i.side === 'start' ? startZoneDates : zoneDates)(h.model(), c, today)
+			: null
 		const r = z !== null
-			? layoutOps(h.model(), i.chrono, { today, dates: new Map([[i.id, z.dates]]), origin: new Map([[i.id, { x: i.origin.x, y: i.origin.y, parent: i.chrono }]]) })
+			? layoutOps(h.model(), i.chrono, { today, ...z.ext, ...(i.side === 'start' ? {} : { end: 'hand' }), dates: new Map([[i.id, z.dates]]), origin: new Map([[i.id, { x: i.origin.x, y: i.origin.y, parent: i.chrono }]]) })
 			: null
 		if (r === null || r.error) {
 			if (c !== null) h.flushVisible(new Set([i.id]))
 			if (r?.error) this.chronoRefused(r.error)
 			return false
 		}
-		this.chronoGrown(i.chrono, i.id, () => this.chronoFollow(i.chrono, i.id, () => h.guard(() => h.commit(r, { urgent: true }))))
+		const was = h.model().abs(i.id)
+		const cam = h.cameraNow()
+		this.chronoGrown(i.chrono, i.id, () => this.chronoFollow(i.chrono, i.id, () => h.guard(() => h.commit(r, { urgent: true }))), z.dates)
+		// (job 627) a unit of a wide line can be wider than the view: an item that now lies left of it (or under the bar
+		// there) comes back to the place on the screen where it was released. Its new place from the step: the model
+		// takes it only once the drag has ended
+		const v = h.viewportWorld()
+		const now = h.cameraNow()
+		if (i.side === 'start' && was && cam && v && now) {
+			const x = h.model().abs(i.chrono).x + r.ops.find((op) => op.id === i.id).p.x
+			if (x < v.x + (h.viewInsets()?.left ?? 0) / now.scale) h.scene().setCamera({ ...now, x: x - was.x + cam.x })
+		}
 		return true
 	}
 
@@ -1006,13 +1109,13 @@ export class SessionChrono {
 			event: t('knorke', 'Event'), period: t('knorke', 'Period'),
 			// job 528: how each is drawn, and its category
 			look: t('knorke', 'Look'), category: t('knorke', 'Category'), point: t('knorke', 'Dot'), card: t('knorke', 'Card'),
-			image: t('knorke', 'Picture card'), big: t('knorke', 'Key event'), line: t('knorke', 'On the line'), bracket: t('knorke', 'Bracket'),
+			image: t('knorke', 'Picture card'), big: t('knorke', 'Key event'), bracket: t('knorke', 'Bracket'),
 		}) : null
 		if (text === null) {
 			return false
 		}
 		try {
-			return h.download(csvFileName(h.board()?.title, 'Chronology'), text) !== false
+			return h.download(csvFileName(h.board()?.title, t('knorke', 'Chronology')), text) !== false
 		} catch (e) {
 			h.actionFailed(e)
 			return false
@@ -1121,7 +1224,7 @@ export class SessionChrono {
 			chrono: all.length === 1 && isChrono(all[0])
 				? { id: all[0].id, ...all[0].data.ch, locked: isLocked(all[0]), end: this.chronoEnd(all[0]), cats: catsOf(all[0].data.ch),
 					// job 570: "Fit to content" is offered
-					fit: this.chronoEditable(all[0]) && fitEnd(h.model(), all[0].id, chToday()) !== null } : null,
+					fit: this.chronoEditable(all[0]) && fitPlan(h.model(), all[0].id, null, chToday()) !== null } : null,
 			// job 530: an event's kind, category, symbol, source and picture, the categories of its chronology, "From Files"
 			chItem: all.length === 1 && isChShape(all[0]) && isChrono(h.model().get(all[0].parent ?? ''))
 				? { id: all[0].id, kind: all[0].data.kind, at: all[0].data.at ?? null, from: all[0].data.from ?? null, to: all[0].data.to ?? null,
@@ -1129,6 +1232,26 @@ export class SessionChrono {
 					evKind: eventSize(all[0].data).kind, cat: all[0].data.cat ?? null, icon: all[0].data.icon ?? 'circle', src: all[0].data.src ?? '',
 					link: sourceLink(all[0].data.src), img: all[0].data.img !== undefined && all[0].data.img !== null,
 					cats: catsOf(h.model().get(all[0].parent).data.ch), files: this.chronoCanFiles() } : null,
+		}
+	}
+
+	/**
+	 * (Job 638) Two or more selected items, all events of the same chronology: their ids, their common category
+	 * ('' none, null when they differ), the chronology's categories, and whether one of them or the chronology is locked.
+	 *
+	 * @param {object[]} all the selected items
+	 * @return {{ids: string[], cat: (string|null), cats: object[], locked: boolean}|null}
+	 */
+	chronoEventsInfo(all) {
+		const h = this.h
+		if (all.length < 2 || !all.every((it) => isChShape(it) && it.data.kind === 'chEvent')) return null
+		const fid = all[0].parent ?? ''
+		const f = h.model().has(fid) ? h.model().get(fid) : null
+		if (!isChrono(f) || all.some((it) => it.parent !== fid)) return null
+		const own = new Set(all.map((it) => it.data.cat ?? ''))
+		return {
+			ids: all.map((it) => it.id), cat: own.size === 1 ? [...own][0] : null, cats: catsOf(f.data.ch),
+			locked: isLocked(f) || all.some((it) => isLocked(it)),
 		}
 	}
 

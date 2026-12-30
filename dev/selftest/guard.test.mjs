@@ -170,9 +170,12 @@ const CALLS = {
 	'load/variant.sh': ['dbpersistent'],
 	// SPEC-M1 §10 P5 R19 (stage 4): the restore probe
 	'selftest/restore.sh': [],
+	// (job 691) the acceptance data set: the namespace comes as its argument
+	'abnahme/seed.sh': ['try'],
 }
 // Scripts that work across namespaces instead of on KD_NS.
-const CROSS_NS = ['build.sh', 'clean-reports.sh', 'release.sh']
+const CROSS_NS = ['build.sh', 'clean-reports.sh', 'release.sh', 'refboards/run.sh', 'checks/run.sh']
+// (job 637) refboards/run.sh takes refa or refb itself, (job 765) checks/run.sh ckaa … ckbn
 
 test('every dev script sources dev/lib.sh, whose namespace guard runs while it is sourced', () => {
 	const scripts = devScripts()

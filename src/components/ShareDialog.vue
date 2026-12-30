@@ -7,7 +7,7 @@
 		:name="t('knorke', 'Share board')"
 		size="normal"
 		class="knorke-dialog knorke-share"
-		@update:open="(o) => !o && $emit('close')">
+		@update:open="(o) => !o && onClose()">
 		<div class="knorke-share__tabs" role="tablist" :aria-label="t('knorke', 'Share board')">
 			<NcButton v-if="owner"
 				variant="tertiary"
@@ -31,9 +31,11 @@
 				:shares="draft"
 				:stored="stored"
 				:policy="policy"
-				:loaded="loaded"
+				:loaded="sharesLoaded"
+				:failed="sharesFailed"
 				:busy="busy"
 				:error="peopleError"
+				@retry="load"
 				@update:shares="onDraft"
 				@save="saveShares" />
 			<ShareLinks v-else
@@ -71,10 +73,13 @@
 		:message="question.message"
 		:confirm-label="question.confirm"
 		:busy="busy"
-		danger
-		:data-knorke-dialog="confirm.kind === 'renew' ? 'renew-links' : 'link-confirm'"
+		:danger="confirm.kind !== 'unsaved'"
+		:hide-cancel="confirm.kind === 'unsaved'"
+		:discard-label="confirm.kind === 'unsaved' ? t('knorke', 'Discard') : ''"
+		:data-knorke-dialog="confirm.kind === 'renew' ? 'renew-links' : confirm.kind === 'unsaved' ? 'share-unsaved' : 'link-confirm'"
 		@confirm="onConfirm"
-		@cancel="confirm = null" />
+		@discard="$emit('close')"
+		@cancel="onCancel" />
 	<PresentLinkDialog v-if="presenting"
 		:link="links[presenting]"
 		:title="title"
@@ -114,9 +119,13 @@
  *   text (accepted, §6.6).
  * - Shares: the "People" tab edits a draft of the complete list; "Save"
  *   sends it (PUT); the answer (same form as GET) replaces list and draft.
+ *   Closing the dialog with an unsaved draft asks "Save changes?"
+ *   ([data-knorke-dialog=share-unsaved]): "Save", "Discard", or back (job 774).
+ *   While the stored list could not be loaded, "People" shows only an error
+ *   with "Try again": saving would take everyone's access (job 774).
  * - Links: turning a link on POSTs at once, except under an enforced policy
  *   (password or expiry): then its settings open first (components/share.js
- *   settingsFirst). Renewing asks first (M0 texts); setting or changing the
+ *   settingsFirst). Renewing (M0 texts) and turning off (job 774) ask first; setting or changing the
  *   password of an existing link asks first ("Everyone who joined through
  *   this link will have to enter the password again."). While a question or
  *   "Show to the room" is open the share dialog steps aside (one modal at a
@@ -139,13 +148,13 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import * as boardsApi from '../api/boards.js'
-import { HttpError } from '../sync/http.js'
+import { HttpError, isUnanswered } from '../sync/http.js'
 import { t } from '../util/l10n.js'
 import { showError } from '../util/toast.js'
 import ConfirmDialog from './ConfirmDialog.vue'
 import { isLinksDisabled } from './join.js'
 import PresentLinkDialog from './PresentLinkDialog.vue'
-import { dayOf, droppedModerators, errorText, isTightening, linkDraft, linkSaveBody, linksAllowedAfter, normalizePolicy, normalizeShares, reprefill, settingsFirst, todayOf, wireShares } from './share.js'
+import { dayOf, droppedModerators, errorText, isTightening, linkDraft, linkSaveBody, linksAllowedAfter, normalizePolicy, normalizeShares, reprefill, sameShares, settingsFirst, todayOf, wireShares } from './share.js'
 import ShareLinks from './ShareLinks.vue'
 import SharePeople from './SharePeople.vue'
 
@@ -176,6 +185,10 @@ const ROLES = ['edit', 'vote']
 const today = ref(dayOf(new Date()))
 const tab = ref('links')
 const loaded = ref(false)
+/** (job 774, F54) the share list arrived: "Save" replaces the whole list, so never without it */
+const sharesLoaded = ref(false)
+/** (job 774) it could not be loaded: "People" says so and offers "Try again" */
+const sharesFailed = ref(false)
 const busy = ref(false)
 const hasSnapshotLinks = !!(props.links && typeof props.links === 'object')
 const links = ref({ edit: props.links?.edit ?? null, vote: props.links?.vote ?? null })
@@ -189,8 +202,10 @@ const drafts = reactive({ edit: linkDraft(links.value.edit, linkPolicy.value, to
 const settingsOpen = reactive({ edit: false, vote: false })
 const qrOpen = reactive({ edit: false, vote: false })
 const linkErrors = reactive({ edit: null, vote: null })
-/** {kind: 'rotate'|'tighten'|'renew', role?, body?} */
+/** {kind: 'off'|'rotate'|'tighten'|'renew'|'unsaved', role?, body?} */
 const confirm = ref(null)
+/** (job 774) the dialog closes once the open question "Renew links?" is answered */
+let closing = false
 /** role whose link is shown to the room, or null */
 const presenting = ref(null)
 /** Counts link changes made here; a route-19 answer older than one keeps the newer link. */
@@ -204,8 +219,17 @@ const question = computed(() => {
 	switch (confirm.value?.kind) {
 	case 'rotate':
 		return { name: t('knorke', 'Create new link?'), message: t('knorke', 'The old link and everyone who joined through it lose access.'), confirm: t('knorke', 'Create new link') }
+	case 'unsaved':
+		return { name: t('knorke', 'Save changes?'), message: t('knorke', 'Your changes to who has access are not saved yet.'), confirm: t('knorke', 'Save') }
+	case 'off':
+		return { name: t('knorke', 'Turn off link?'), message: t('knorke', 'The link and everyone who joined through it lose access. Turning it on again creates a new link.'), confirm: t('knorke', 'Turn off link') }
 	case 'renew':
 		return { name: t('knorke', 'Renew links?'), message: t('knorke', 'Removed facilitators still know the links of this board. New links lock them out; guests then need the new links.'), confirm: t('knorke', 'Renew links') }
+	case 'tighten':
+		if (links.value[confirm.value.role]?.password !== true) {
+			return { name: t('knorke', 'Set a password?'), message: t('knorke', 'Everyone who joined through this link will have to enter the password.'), confirm: t('knorke', 'Set password') }
+		}
+		// falls through
 	default:
 		return { name: t('knorke', 'Set a new password?'), message: t('knorke', 'Everyone who joined through this link will have to enter the password again.'), confirm: t('knorke', 'Set password') }
 	}
@@ -217,6 +241,7 @@ onMounted(load)
 async function load() {
 	const changesAtStart = linkChanges
 	const disabledAtStart = disabledSeq
+	sharesFailed.value = false
 	try {
 		const res = await boardsApi.listShares(props.boardId)
 		apply(res, changesAtStart === linkChanges)
@@ -230,6 +255,7 @@ async function load() {
 		console.warn('[knorke] shares could not be loaded', e)
 	} finally {
 		loaded.value = true
+		sharesFailed.value = !sharesLoaded.value
 	}
 }
 
@@ -260,6 +286,7 @@ function apply(res, takeLinks) {
 	if (!readOnly.value && Array.isArray(res.shares)) {
 		stored.value = normalizeShares(res.shares)
 		draft.value = [...stored.value]
+		sharesLoaded.value = true
 	}
 	if (!readOnly.value && res.policy && typeof res.policy === 'object') {
 		policy.value = res.policy
@@ -303,6 +330,36 @@ function setLink(role, link) {
 	setLinks({ ...links.value, [role]: link ?? null })
 }
 
+/** (Job 774, F108) X, Esc: people picked but not saved are asked about first. */
+function onClose() {
+	if (sharesLoaded.value && !sameShares(draft.value, stored.value)) {
+		confirm.value = { kind: 'unsaved' }
+	} else {
+		emit('close')
+	}
+}
+
+/** "Cancel", X or Esc of a question: back to the dialog, or out when it was closing. */
+function onCancel() {
+	confirm.value = null
+	if (closing) {
+		emit('close')
+	}
+}
+
+/** (Job 774, F108) "Save" of the question at the closing; an error leads back to the list. */
+async function saveAndClose() {
+	await saveShares()
+	if (peopleError.value) {
+		tab.value = 'people'
+		confirm.value = null
+	} else if (confirm.value?.kind === 'renew') {
+		closing = true
+	} else {
+		emit('close')
+	}
+}
+
 /** @param {object[]} rows new draft of the share list */
 function onDraft(rows) {
 	draft.value = rows
@@ -310,7 +367,7 @@ function onDraft(rows) {
 }
 
 async function saveShares() {
-	if (busy.value || readOnly.value) {
+	if (busy.value || readOnly.value || !sharesLoaded.value) {
 		return
 	}
 	const sent = draft.value
@@ -348,7 +405,7 @@ function setDraft(role, draftRow) {
 }
 
 /**
- * Turn on (or open the settings first under an enforced policy) / turn off.
+ * Turn on (or open the settings first under an enforced policy) / ask before turning off (job 774).
  *
  * @param {'edit'|'vote'} role link role
  */
@@ -359,9 +416,7 @@ async function toggleLink(role) {
 	linkErrors[role] = null
 	const link = links.value[role]
 	if (link) {
-		await linkCall(role, () => boardsApi.linkCalls(role).disable(props.boardId), () => setLink(role, null))
-		settingsOpen[role] = false
-		qrOpen[role] = false
+		ask({ kind: 'off', role })
 		return
 	}
 	if (settingsFirst(linkPolicy.value)) {
@@ -440,18 +495,60 @@ async function onConfirm() {
 	if (!q) {
 		return
 	}
+	if (q.kind === 'unsaved') {
+		await saveAndClose()
+		return
+	}
 	if (q.kind === 'renew') {
 		for (const role of ROLES) {
 			if (links.value[role] && linksAllowed.value) {
 				await linkCall(role, () => boardsApi.linkCalls(role).enable(props.boardId, { rotate: true }), (l) => setLink(role, l))
 			}
 		}
+	} else if (q.kind === 'off') {
+		await linkCall(q.role, () => boardsApi.linkCalls(q.role).disable(props.boardId), () => setLink(q.role, null))
+		settingsOpen[q.role] = false
+		qrOpen[q.role] = false
 	} else if (q.kind === 'rotate') {
 		await linkCall(q.role, () => boardsApi.linkCalls(q.role).enable(props.boardId, { rotate: true }), (l) => setLink(q.role, l))
 	} else {
 		await postLink(q.role, q.body)
 	}
-	confirm.value = null
+	onCancel()
+}
+
+/**
+ * @param {object|null} link Link or null
+ * @return {string} what tells two states of a link apart
+ */
+function linkKey(link) {
+	return link ? JSON.stringify([link.url, link.password === true, link.expiresOn ?? null]) : ''
+}
+
+/**
+ * (Job 774, F58) No answer to a link request: route 19 tells what holds now.
+ * Only the links are taken, the draft of "People" stays.
+ *
+ * @param {'edit'|'vote'} role link role
+ * @param {(res: any) => void} done as for linkCall
+ * @return {Promise<boolean>} the change went through all the same
+ */
+async function foundDone(role, done) {
+	let now
+	try {
+		now = (await boardsApi.listShares(props.boardId)).links
+	} catch (e) {
+		return false
+	}
+	if (!now || typeof now !== 'object') {
+		return false
+	}
+	const changed = linkKey(now[role]) !== linkKey(links.value[role])
+	if (changed) {
+		done(now[role] ?? null)
+	}
+	setLinks({ edit: now.edit ?? null, vote: now.vote ?? null })
+	return changed
 }
 
 /**
@@ -482,7 +579,7 @@ async function linkCall(role, fn, done) {
 				// the policy changed since the dialog loaded it: ask for what the server wants
 				settingsOpen[role] = true
 			}
-		} else {
+		} else if (!isUnanswered(e) || !(await foundDone(role, done))) {
 			showError(t('knorke', 'The link could not be changed.'))
 		}
 	} finally {

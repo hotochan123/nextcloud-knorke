@@ -60,16 +60,16 @@ test('job 217 AK5: a loaded part is kept, two calls at once share one import', a
 })
 
 test('job 217: every import() of PARTS goes to a root of its lazy chunk; the vector part gives what renderVector draws with', async () => {
-	assert.deepEqual(Object.keys(PARTS), ['vector', 'pdfDialog', 'bpmn', 'csv', 'shapelib', 'shapeLibDialog', 'admin', 'share', 'aiDialog', 'aiFlow', 'search', 'shortcuts', 'outline', 'privateDialog', 'voteDialog', 'timerDialog', 'historyDialog', 'history', 'aiChange', 'aiChangeDialog', 'check', 'checkPanel', 'processText', 'processTextDialog', 'insertGallery', 'startCard', 'timeView'], 'job 534: timeView last; job 532: the gallery and the start card; job 220: csv after bpmn; job 268: aiDialog; job 269: aiFlow; job 271: search and shortcuts; job 274: outline; job 275: the moderators\' dialogs; job 287: the history dialog and its logic; job 341: the change with AI; job 360: the diagram check; job 361: the process text last')
+	assert.deepEqual(Object.keys(PARTS), ['vector', 'pdfDialog', 'cutDialog', 'bpmn', 'csv', 'shapelib', 'shapeLibDialog', 'admin', 'share', 'aiDialog', 'aiFlow', 'search', 'shortcuts', 'outline', 'privateDialog', 'voteDialog', 'timerDialog', 'historyDialog', 'history', 'aiChange', 'aiChangeDialog', 'check', 'checkPanel', 'processText', 'processTextDialog', 'insertGallery', 'startCard', 'timeView'], 'job 635: cutDialog after pdfDialog; job 534: timeView last; job 532: the gallery and the start card; job 220: csv after bpmn; job 268: aiDialog; job 269: aiFlow; job 271: search and shortcuts; job 274: outline; job 275: the moderators\' dialogs; job 287: the history dialog and its logic; job 341: the change with AI; job 360: the diagram check; job 361: the process text last')
 	const roots = new Set(Object.values(LAZY_AREAS).flat())
 	const src = readFileSync(new URL('../../../src/util/parts.js', import.meta.url), 'utf8')
 	const targets = [...src.matchAll(/import\('\.\.\/([^']+)'\)/g)].map((m) => 'src/' + m[1])
-	assert.equal(targets.length, 29, 'job 534: timeView; job 532: insertGallery, startCard; job 275: privateDialog, voteDialog, timerDialog; job 287: historyDialog, history; job 341: aiChange, aiChangeDialog; job 360: check, checkPanel; job 361: processText, processTextDialog')
+	assert.equal(targets.length, 31, 'job 637: layoutCheck in the vector part; job 635: cutDialog; job 534: timeView; job 532: insertGallery, startCard; job 275: privateDialog, voteDialog, timerDialog; job 287: historyDialog, history; job 341: aiChange, aiChangeDialog; job 360: check, checkPanel; job 361: processText, processTextDialog')
 	for (const x of targets) {
 		assert.ok(roots.has(x), x + ' is a root of build/lazy-areas.mjs')
 	}
 	const vector = await loadPart('vector')
-	assert.deepEqual(Object.keys(vector).sort(), ['VectorContext', 'parseFont', 'pdfDocument', 'svgDocument'])
+	assert.deepEqual(Object.keys(vector).sort(), ['VectorContext', 'layoutBoxes', 'parseFont', 'pdfDocument', 'svgDocument'], 'job 637: layoutBoxes')
 	for (const f of Object.values(vector)) {
 		assert.equal(typeof f, 'function')
 	}

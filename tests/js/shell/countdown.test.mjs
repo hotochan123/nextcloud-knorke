@@ -115,6 +115,7 @@ test('"Copy results": "1. {text} – {n}" per line, excerpts, a fallback for ite
 	assert.ok(lines[2].startsWith('3. xxx') && lines[2].includes('… – 1'))
 	assert.equal(excerpt('  a   b  '), 'a b')
 	assert.equal(resultsText(null, () => '', '-'), '')
+	assert.equal(resultsText([['a', 3], ['b', 2], ['c', 2], ['d', 1]], (id) => id, ''), '1. a – 3\n2. b – 2\n2. c – 2\n4. d – 1', 'F68: equal votes share a place')
 })
 
 test('sound: muted in localStorage knorke.mute; silent before a gesture unlocked the context; three beeps after', () => {

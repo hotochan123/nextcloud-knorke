@@ -566,13 +566,53 @@ describe('job 524 AK7: a milestone', () => {
 		assert.equal(da.line, undefined)
 		const go = v.get(ex.mss[1].id)
 		// (job 542) the line starts below its flag at the top of the axis
-		assert.deepEqual(go.line, { top: 500 + 26, bottom: 500 + 64 + 480 })
+		assert.deepEqual([go.line.top, go.line.bottom], [500 + 26, 500 + 64 + 480])
+		// (job 781) it starts under the number of its week and leaves every other text free
+		assert.ok(go.line.gaps.length > 0)
 		// at the plan's right edge: left
 		n = 400
 		const late = ms('Spät', '2027-04-25', 0)
 		const v2 = planViews(model([plan(), late]), F, O).items.get(late.id)
 		assert.equal(v2.side, 'left')
 		assert.equal(planViews(model([plan(), late]), F, { lang: 'de', thisYear: 2026 }).items.get(late.id).date, '25. Apr. 2027', 'with the year outside the current one')
+	})
+})
+
+describe('job 781 AK7: the line of a milestone across all rows leaves every text free', () => {
+	const line = (items, m, o = O) => planViews(model([plan(), ...items]), F, o).items.get(m.id).line
+	const near = (g, y) => g.filter((x) => x.y0 <= y && x.y1 >= y)
+	test('the number of a week and the day at the left of a unit; free between them', () => {
+		const at = (x) => { n = 700; const m = ms('Go-live', '2027-03-03', 0, { allRows: 'on' }); const off = x - (m.x + m.w / 2); return line([{ ...m, x: m.x + off }], m) }
+		const unit = (i) => 176 + i * TL_UNIT_W
+		assert.equal(near(at(unit(3) + TL_UNIT_W - 14).gaps, 500 + 46).length, 1, 'through "W…" at the right of the unit')
+		assert.equal(near(at(unit(3) + 13).gaps, 500 + 46).length, 1, 'through the day at its left')
+		assert.equal(at(unit(3) + 1).gaps.length, 0, 'at the border of a unit')
+	})
+	test('the name beside a bar, inside a bar and of another milestone; a text left or right of it leaves no gap', () => {
+		n = 720
+		const go = ms('Go-live', '2027-03-10', 0, { allRows: 'on' })
+		const c = go.x + go.w / 2
+		const row = (r) => 500 + 64 + r * 80 + 40
+		const small = { ...bar('Bestandsaufnahme im Erdgeschoss', '2027-03-08', '2027-03-09', 1), x: c - 60, w: 20 }
+		const wide = { ...bar('Umbau der Bibliothek und des Saals', '2027-03-08', '2027-04-30', 2), x: c - 40, w: 500 }
+		const other = ms('Abnahme durch das Bauamt', '2027-03-08', 3)
+		const far = bar('Nacharbeiten', '2027-04-19', '2027-04-30', 4)
+		const g = line([go, small, wide, other, far], go).gaps
+		for (const r of [1, 2, 3]) assert.equal(near(g, row(r)).length, 1, 'row ' + r + ' ' + JSON.stringify(g))
+		assert.equal(near(g, row(4)).length, 0, 'the bar far right')
+		assert.ok(g.every((x, i) => i === 0 || x.y0 >= g[i - 1].y0), 'from top to bottom')
+		assert.ok(near(line([go, small, wide, other, far], go, { ...O, uncut: true }).gaps, row(1)).length === 1, 'also with uncut texts')
+	})
+	test('two milestones across all rows close together: each line leaves the other flag free, not its own', () => {
+		n = 740
+		const p = ms('Freigabe', '2027-03-10', 0, { allRows: 'on' })
+		const q = ms('Umzug', '2027-03-11', 1, { allRows: 'on' })
+		const v = planViews(model([plan(), p, q]), F, O).items
+		for (const m of [p, q]) {
+			const w = v.get(m.id)
+			// the flags end at the line's start: at most LABEL_CLEAR of it goes, and nothing in the rows
+			assert.ok(w.line.gaps.every((g) => g.y1 <= w.line.top + 3 || near([g], 500 + 46).length === 1), JSON.stringify(w.line))
+		}
 	})
 })
 
@@ -587,10 +627,31 @@ describe('job 524 AK8: dependencies', () => {
 		assert.deepEqual(c, { plan: F, conflict: true, warn: { x: 1000 + late.x - 24, y: 500 + late.y - 16 }, title: 'Frontend-Umsetzung' })
 	})
 
+	test('(job 774) the sign stands clear of the name of a milestone, of the bars and of the diamonds', () => {
+		n = 700
+		const a = bar('Gestaltungsentwurf', '2027-01-18', '2027-02-05', 1)
+		const next = bar('Barrierefreiheit prüfen', '2027-02-08', '2027-02-12', 1)
+		const b = bar('Programmierung der Bestellübermittlung', '2027-01-25', '2027-02-19', 2)
+		const free = ms('Freigabe durch die Geschäftsführung', '2027-02-05', 1)
+		const dep = conn(a.id, b.id)
+		const m = model([plan(), a, next, b, free, dep])
+		const v = planViews(m, F, { lang: 'de', thisYear: 2026 })
+		const { x, y } = v.connectors.get(dep.id).warn
+		const meets = (r) => x - 9.9 < r[2] && x + 9.9 > r[0] && y - 9.9 < r[3] && y + 9.9 > r[1]
+		assert.ok(v.items.get(free.id).under, 'its name lies under the bar, over the usual place of the sign')
+		for (const l of v.labels) assert.ok(!meets(l.rect), l.id)
+		for (const q of [a, next, b, free]) {
+			const r = m.abs(q.id)
+			assert.ok(!meets([r.x, r.y, r.x + r.w, r.y + r.h]), q.data.text)
+		}
+		assert.ok(Math.hypot(x - (1000 + b.x), y - (500 + b.y)) < 60, 'still at the start of the successor')
+	})
+
 	test('only from a bar\'s end to a bar\'s start of the same plan', () => {
 		const ex = example()
 		const [a, b] = [ex.bars[4], ex.bars[3]] // Frontend → Visuelles Design: B ends before A starts, a conflict
-		const ok = (s, e) => planViews(model([...ex.items, conn(a.id, b.id, s, e)]), F, O).connectors.size === 1
+		// (job 782) a connector without a conflict has a view too when its line runs through a text
+		const ok = (s, e) => [...planViews(model([...ex.items, conn(a.id, b.id, s, e)]), F, O).connectors.values()].filter((v) => v.conflict).length === 1
 		assert.equal(ok({ item: a.id }, { item: b.id }), true, 'auto ends')
 		assert.equal(ok({ item: a.id, ax: 1, ay: 0.5 }, { item: b.id, ax: 0, ay: 0.5 }), true, 'right to left')
 		assert.equal(ok({ item: a.id, ax: 0, ay: 0.5 }, { item: b.id, ax: 0, ay: 0.5 }), false, 'from the start')
@@ -608,7 +669,7 @@ describe('job 524 AK8: dependencies', () => {
 		assert.deepEqual([...touchedPlans(m, ['gone'], () => F)], [F], 'a removed bar: the plan its node drew')
 		const deps = planDependents(m, [F])
 		for (const i of [...ex.bars, ...ex.mss, ...ex.deps]) assert.ok(deps.has(i.id), i.data.text ?? 'connector')
-		assert.ok(!deps.has(F))
+		assert.ok(deps.has(F), '(job 637) the plan itself: its month names follow the flags')
 	})
 })
 

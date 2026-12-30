@@ -195,7 +195,7 @@ test('job 180 board view: the dialog only with canInsert (closing when it goes),
 	// job 232: the start tiles instead of the button
 	assert.match(view, /<div v-if="startTiles" class="knorke-start" data-knorke="start-templates">\s+<h2 class="knorke-start__title">\s+\{\{ t\('knorke', 'Start with a template'\) \}\}\s+<\/h2>\s+<TemplateGrid mode="start"\s+:own="templateOwn"\s+@insert="insertTemplate"\s+@insert-own="insertOwnTemplate"\s+@blank="startBlank" \/>/)
 	// (round 0) only with Select or Pan: a creating tool's click in the middle never lands on a tile (E64)
-	assert.match(view, /const startTiles = computed\(\(\) => canInsert\.value && boardEmpty\.value === true && !startPick\.value && !startDone\.value && \(tool\.value === 'select' \|\| tool\.value === 'hand'\)\)/)
+	assert.match(view, /const startTiles = computed\(\(\) => canInsert\.value && boardEmpty\.value === true && !startPick\.value && !startDone\.value && !selection\.value\?\.editorNotice && \(tool\.value === 'select' \|\| tool\.value === 'hand'\)\)/)
 	assert.doesNotMatch(view, /start-template"/)
 	assert.match(view, /onEmpty: \(x\) => \{ boardEmpty\.value = x === true \}/)
 	assert.match(view, /onTemplates: \(\) => openTemplates\(\)/)

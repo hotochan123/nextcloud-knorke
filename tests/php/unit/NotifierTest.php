@@ -702,4 +702,24 @@ final class NotifierTest extends TestCase {
         $this->h->disabledUsers = [];
         $this->assertShownFor($n, notifier: $this->notifier());
     }
+
+    /** A mention and a reply survive a bell opened while the owner is disabled. */
+    public function testCommentNotificationsAreKeptWhileTheOwnerIsDisabled(): void {
+        $this->h->shareRows->add($this->b, 'user', 'bob', 'edit');
+        $t = $this->commentAs('bob', ['text' => 'First', 'x' => 1, 'y' => 2]);
+        $this->commentAs('alice', ['text' => 'Second', 'thread' => $t['id']]);
+        $this->commentAs('alice', ['text' => 'Hi @"bob"', 'x' => 1, 'y' => 2]);
+        foreach (['comment_mention', 'comment_reply'] as $subject) {
+            $n = $this->sentComment('bob', $subject);
+            $this->h->disabledUsers = ['alice'];
+            try {
+                $this->notifier()->prepare(clone $n, 'en');
+                $this->fail('UnknownNotificationException expected');
+            } catch (UnknownNotificationException) {
+                $this->addToAssertionCount(1);
+            }
+            $this->h->disabledUsers = [];
+            $this->assertNotSame('', $this->notifier()->prepare(clone $n, 'en')->getParsedSubject());
+        }
+    }
 }

@@ -5,9 +5,8 @@
 /*
  * (Factory job 530, design round 6 step 4, A4/A5) Using a chronology, pure:
  * - the line as a create zone (F11): a world point within ZONE_PX screen px
- *   of the line, between its ends, off the points of its events and off the
- *   names inside the periods on the line (lineSpot); the date there snapped
- *   for making (chrono.js snapAt)
+ *   of the line, between its ends, off the points of its events (lineSpot);
+ *   the date there snapped for making (chrono.js snapAt)
  * - the spot of the keys E and R (keyDate), the children by date (Tab)
  * - the ends "earlier" and "later" (endPills, extendPlan): whole units of an
  *   even line (job 566: stepUnits of them a step), steps of a logarithmic one (decW, only "earlier";
@@ -16,11 +15,10 @@
  * - the next colour of a new category, the symbols and the source of an event
  */
 import { CH_CAT_COLORS, CH_CATS_MAX, CH_UNITS_MIN, CH_UNIT_W, unitW, checkDate, contentEnd, dateAt, decW, evenUnitsAt, isChShape, lineEnd, padOf, shiftStart, snapAt, stepDate, unitsSpanned, xOf, yearDate, yearValue } from './chrono.js'
-import { chronoAt, chronoLine, isChrono, lineYOf, storedLast } from './chronoFrame.js'
+import { chronoAt, chronoLine, isChrono, lineYOf, periodPlaces, storedLast } from './chronoFrame.js'
 import { isTimeline } from './lanes.js'
 import { isTlShape } from './timeline.js'
 import { boldLineWidth } from './text.js'
-import { plainText } from './richText.js'
 
 /** The create zone: screen px above and below the line. */
 export const ZONE_PX = 12
@@ -87,6 +85,17 @@ export function kidsByDate(model, id) {
 }
 
 /**
+ * @param {object} model SceneModel
+ * @param {string} id a chronology
+ * @param {string} from the dates of a period that is being drawn, in order
+ * @param {string} to its end
+ * @return {number} (job 626) the level its bracket gets
+ */
+export function newLevel(model, id, from, to) {
+	return periodPlaces([...kidsOf(model, id).filter((c) => c.data.to).map((c) => ({ id: c.id, ...c.data })), { id: '￿', from, to }]).places.get('￿')
+}
+
+/**
  * Where the line is a create zone.
  *
  * @param {object} model SceneModel (get, abs, childrenOf, topContainerAt)
@@ -110,16 +119,9 @@ export function lineSpot(model, w, scale, today, o = {}) {
 	if (o.tall) return { id, x: w.x, lineY: L.lineY }
 	const free = Math.max(POINT_FREE, POINT_FREE_PX / s)
 	for (const c of kidsOf(model, id)) {
-		if (c.data.kind === 'chEvent') {
-			const px = xOf(L.ch, c.data.at, L.a.w, today)
-			if (Math.abs(Math.max(0, Math.min(L.a.w, px)) - x) <= free) return null
-		} else if (Math.abs(w.y - L.lineY) <= 14) {
-			// the name inside a period on the line (job 528: Arial 14 bold, 12 in from its left end)
-			const name = plainText(typeof c.data.text === 'string' ? c.data.text : '').split('\n').map((l) => l.trim()).filter((l) => l !== '').join(' ')
-			const nw = name !== '' ? boldLineWidth(name, 14) : 0
-			const onLine = Math.abs(c.y + c.h / 2 - (L.lineY - L.a.y)) < 1
-			if (onLine && nw > 0 && nw + 24 <= c.w && x >= c.x + 12 && x <= c.x + 12 + nw) return null
-		}
+		if (c.data.kind !== 'chEvent') continue
+		const px = xOf(L.ch, c.data.at, L.a.w, today)
+		if (Math.abs(Math.max(0, Math.min(L.a.w, px)) - x) <= free) return null
 	}
 	return { id, x: w.x, lineY: L.lineY }
 }
@@ -341,10 +343,11 @@ export function endDate(model, id, side, k, today) {
  * @param {object} model SceneModel
  * @param {string} id the chronology
  * @param {number} scale camera scale
- * @param {{earlier: string, later: string}} texts their labels
- * @return {{left: object, right: (object|null)}|null} each {x, y, w, h, label, px}
+ * @param {{earlier: string, later: string, shorten?: string}} texts their labels
+ * @param {{left: boolean, right: boolean}} [fit] (job 631) the ends with the button "shorten" outside of their pill
+ * @return {{left: object, right: (object|null), fitLeft?: object, fitRight?: object}|null} each {x, y, w, h, label, px}
  */
-export function endPills(model, id, scale, texts) {
+export function endPills(model, id, scale, texts, fit = { left: false, right: false }) {
 	const L = lineOf(model, id)
 	if (L === null) return null
 	const s = Number.isFinite(scale) && scale > 0 ? scale : 1
@@ -353,10 +356,14 @@ export function endPills(model, id, scale, texts) {
 		const w = (boldLineWidth(label, END_FONT_PX) + 2 * END_PAD_PX) * px
 		return { x: right ? x0 + END_GAP_PX * px : x0 - END_GAP_PX * px - w, y: L.lineY - END_H_PX / 2 * px, w, h: END_H_PX * px, label, px }
 	}
+	const left = pill('‹ ' + texts.earlier, L.a.x, false)
+	// (job 550) behind the end of the line, not at the frame's edge: the room of the cards (data.ch.fw) lies between
+	const right = L.ch.scale === 'log' ? null : pill(texts.later + ' ›', L.a.x + L.end + L.pad, true)
 	return {
-		left: pill('‹ ' + texts.earlier, L.a.x, false),
-		// (job 550) behind the end of the line, not at the frame's edge: the room of the cards (data.ch.fw) lies between
-		right: L.ch.scale === 'log' ? null : pill(texts.later + ' ›', L.a.x + L.end + L.pad, true),
+		left,
+		right,
+		...(fit.left ? { fitLeft: pill(texts.shorten, left.x, false) } : {}),
+		...(fit.right && right ? { fitRight: pill(texts.shorten, right.x + right.w, true) } : {}),
 	}
 }
 

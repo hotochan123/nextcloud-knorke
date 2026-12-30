@@ -33,6 +33,12 @@
 			data-knorke-shapes-search
 			:placeholder="t('knorke', 'Search shapes')"
 			:aria-label="t('knorke', 'Search shapes')">
+		<div v-if="failed" class="knorke-shapes__hint" role="alert" data-knorke-shapes-failed>
+			<p>{{ failed === 'list' ? t('knorke', 'Your shape libraries could not be loaded.') : t('knorke', 'The shapes of this library could not be loaded.') }}</p>
+			<NcButton :disabled="retrying" data-knorke-action="shapes-retry" @click="retry">
+				{{ t('knorke', 'Try again') }}
+			</NcButton>
+		</div>
 		<div class="knorke-shapes__body">
 			<p v-if="searching && hits.length === 0" class="knorke-shapes__hint" role="status">
 				{{ t('knorke', 'No shapes found.') }}
@@ -71,7 +77,7 @@
 							<NcIconSvgWrapper :path="icons.dotsHorizontal" />
 						</template>
 						<NcActionButton close-after-click data-knorke-shape-lib-action="rename" @click="openDialog({ mode: 'rename', lib: sec.lib })">
-							{{ t('knorke', 'Rename…') }}
+							{{ t('knorke', 'Rename …') }}
 						</NcActionButton>
 						<NcActionButton v-if="!sec.pending && libs.right === 'save'"
 							close-after-click
@@ -83,7 +89,7 @@
 							close-after-click
 							data-knorke-shape-lib-action="suggest"
 							@click="openDialog({ mode: 'suggest', lib: sec.lib })">
-							{{ t('knorke', 'Suggest to admins…') }}
+							{{ t('knorke', 'Suggest to admins …') }}
 						</NcActionButton>
 						<NcActionButton v-else
 							close-after-click
@@ -92,7 +98,7 @@
 							{{ t('knorke', 'Withdraw suggestion') }}
 						</NcActionButton>
 						<NcActionButton close-after-click data-knorke-shape-lib-action="delete" @click="openDialog({ mode: 'delete', lib: sec.lib })">
-							{{ t('knorke', 'Delete…') }}
+							{{ t('knorke', 'Delete …') }}
 						</NcActionButton>
 					</NcActions>
 				</h4>
@@ -115,7 +121,7 @@
 							height="28">
 						<span v-else-if="e.kind === 'image'" class="knorke-shapes__pic knorke-shapes__pic--wait" aria-hidden="true" />
 						<ShapePreview v-else :kind="e.kind" :size="28" />
-						<span class="knorke-shapes__label">{{ entryLabel(e) }}</span>
+						<span class="knorke-shapes__label">{{ tileLabel(e) }}</span>
 					</button>
 				</div>
 			</section>
@@ -158,7 +164,7 @@
 				:disabled="reading"
 				@click="pickFiles">
 				<svg class="knorke-shapes__importicon" viewBox="0 0 24 24" aria-hidden="true"><path :d="icons.importShapes" /></svg>
-				{{ t('knorke', 'Import shapes…') }}
+				{{ t('knorke', 'Import shapes …') }}
 			</button>
 			<input ref="fileEl"
 				type="file"
@@ -203,7 +209,7 @@
  * ([data-knorke-shape-lib-toggle=<id>]). Job 229 (redesign P5): the shape
  * tool of the tool bar opens the panel (it has no button of its own any
  * more); "Recently used" holds three shapes (shapeLibs.js RECENT_MAX); the
- * foot, which never scrolls, holds only "Import shapes…", and only with the
+ * foot, which never scrolls, holds only "Import shapes …", and only with the
  * right to import. Each tile
  * [data-knorke-shape=<entry id>] shows ShapePreview and the label.
  *
@@ -244,12 +250,13 @@
  * [data-knorke-shape-lib-menu] ([data-knorke-shape-lib-action=rename |
  * suggest | publish | withdraw | delete]; publish for admins: adopted at
  * once). With a right (route 46: not an account of the Guests app) the foot
- * has "Import shapes…" ([data-knorke-action=shapes-import]): the files
+ * has "Import shapes …" ([data-knorke-action=shapes-import]): the files
  * picked (.svg, .xml) become a draft (board/shapeImport.js importShapes)
  * for ShapeLibDialog. An entry of such a library emits arm('image',
  * picture) and place('image', client, picture) with its picture {uri, w, h}.
  * A short status line ([data-knorke-shapes-note]) tells what happened
- * (adopted, withdrawn, an error). The pictures are never dragged by the
+ * (adopted, withdrawn, an error). (Job 774) What could not be loaded says so
+ * with "Try again" ([data-knorke-shapes-failed], shapes-retry). The pictures are never dragged by the
  * browser itself (draggable false, dragstart prevented on the tile): its
  * native image drag would cancel the pointer and so the panel's drag.
  * (Factory job 217) Importing and ShapeLibDialog are the lazy part shapelib
@@ -267,7 +274,7 @@ import { getItem, setItem } from '../util/storage.js'
 import { isPointerActivation } from './focus.js'
 import { icons } from './icons.js'
 import { isCanvasTarget } from './panelDismiss.js'
-import { PREFS_KEY, SHAPE_LIBS, entryLabel, entryOf, libKey, libName, ownEntries, prunePrefs, readPrefs, searchEntries, usePrefs } from './shapeLibs.js'
+import { PREFS_KEY, SHAPE_LIBS, entryLabel, entryOf, libKey, libName, ownEntries, prunePrefs, readPrefs, searchEntries, tileLabel, usePrefs } from './shapeLibs.js'
 import ShapePreview from './ShapePreview.vue'
 import * as libsApi from '../api/shapeLibs.js'
 import { loadPart, partComponent } from '../util/parts.js'
@@ -314,6 +321,9 @@ const ShapeLibDialog = partComponent('shapeLibDialog')
 /** (job 203) a status line of the panel */
 const note = ref('')
 const reading = ref(false)
+/** (job 774) what could not be loaded: 'list' the libraries, 'pics' the pictures of one, null nothing */
+const failed = ref(null)
+const retrying = ref(false)
 const fileEl = ref(null)
 const extraLibs = computed(() => [...libs.value.adopted, ...libs.value.own])
 const canImport = computed(() => props.account && libs.value.right !== null)
@@ -380,8 +390,22 @@ async function load(id) {
 	const key = String(id)
 	if (loaded.value.has(key)) return loaded.value.get(key)
 	const list = await libEntries(id)
+	if (list === null) {
+		failed.value = failed.value ?? 'pics'
+		return []
+	}
 	if (list.length > 0) loaded.value = new Map(loaded.value).set(key, list)
 	return list
+}
+
+/** (Job 774) "Try again": the libraries, then the pictures shown now. */
+async function retry() {
+	retrying.value = true
+	const list = failed.value === 'list'
+	failed.value = null
+	if (list) await refresh()
+	await Promise.all(wanted.value.map((id) => load(id)))
+	retrying.value = false
 }
 
 watch(wanted, (ids) => {
@@ -394,10 +418,12 @@ async function refresh() {
 	try {
 		const res = await libsApi.listShapeLibs()
 		libs.value = res
+		if (failed.value === 'list') failed.value = null
 		const next = prunePrefs(prefs.value, [...res.adopted, ...res.own])
 		if (next !== prefs.value) save(next)
 	} catch (e) {
 		console.warn('[knorke] shape libraries not loaded', e)
+		failed.value = 'list'
 	}
 }
 
@@ -412,7 +438,7 @@ async function pictureFor(e) {
 	return list[e.index] ?? null
 }
 
-/** (Job 203) "Import shapes…": the file picker. */
+/** (Job 203) "Import shapes …": the file picker. */
 function pickFiles() {
 	note.value = ''
 	fileEl.value?.click?.()

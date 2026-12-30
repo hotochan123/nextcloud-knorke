@@ -237,6 +237,21 @@ export function isTlShape(item) {
 }
 
 /**
+ * (Job 774) No bar and no milestone yet: the board shows the plan's hint (scene/nodes/emptyHints.js).
+ *
+ * @param {object} model SceneModel (get, childrenOf)
+ * @param {string} id a project plan
+ * @return {boolean}
+ */
+export function isEmptyPlan(model, id) {
+	for (const cid of model.childrenOf?.(id) ?? []) {
+		const c = model.get(cid)
+		if (c?.parent === id && isTlShape(c)) return false
+	}
+	return true
+}
+
+/**
  * Live snap of a dragged bar or milestone to the units (x only).
  *
  * @param {'tlBar'|'tlMilestone'} kind the kind

@@ -5,9 +5,12 @@
 /*
  * Stacking order keys (SPEC-M0 §6.2, §4.8).
  *
- * Order is ONE global key space with a layer rank in front: frames (layer
- * 'back') always lie behind content. Items compare by (rank, z, id); the id
- * breaks ties between equal keys that two clients created at the same time.
+ * Order is ONE global key space with a layer rank in front: among the items
+ * of one parent, frames (layer 'back') lie behind content. Items compare by
+ * (rank, z, id); the id breaks ties between equal keys that two clients
+ * created at the same time. (Job 658) Across parents the tree decides
+ * (SceneModel.compareOrder): a frame lies above an older frame together with
+ * everything inside it.
  * Keys are fractional-indexing 4.0 keys over the base-36 alphabet 0-9a-z,
  * used both as fraction digits and as integer-part heads, compared by code
  * unit (= byte order, because the alphabet is ASCII).

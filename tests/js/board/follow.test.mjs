@@ -523,3 +523,18 @@ test('job 272 AK5: a summon without a frame, or with an unknown frame, follows t
 	await h.clock.settle()
 	assert.deepEqual(h.scene.calls.at(-1).cam, { x: 0, y: 0, scale: 1, pad: 0 })
 })
+
+test('job 774 F98: a board opened with a call left over from a closed tab pulls nobody in; the first card that shows the presenter does', async () => {
+	const s1 = { pid: ALICE, client: 'c1', name: 'Alice', seq: 1, at: 1000 }
+	const h = setup()
+	h.fc.onSummon(s1, { initial: true })
+	assert.deepEqual([h.fc.following, h.fc.chip()], [null, null], 'nobody presents')
+	await h.card({ [BOB + ':c9']: entry('Bob', [0, 0, 1000, 500]) })
+	assert.equal(h.fc.following, null)
+	await h.card({ [ALICE + ':c1']: entry('Alice', [0, 0, 1000, 500]) })
+	assert.deepEqual(h.fc.following, { pid: ALICE, client: 'c1', name: 'Alice', summon: true })
+	const g = setup()
+	await g.card({ [ALICE + ':c1']: entry('Alice', [0, 0, 1000, 500]) })
+	g.fc.onSummon(s1, { initial: true })
+	assert.equal(g.fc.following?.summon, true, 'there already: at once')
+})

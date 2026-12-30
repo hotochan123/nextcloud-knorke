@@ -65,8 +65,8 @@ test('U14 board list: each row is a plain list item; title and meta are a real l
 	assert.equal(findAll(a, (e) => e.tag === 'NcActions').length, 0, 'no actions inside the link')
 	assert.equal(findAll(a, (e) => e.tag === 'button' || /^NcAction/.test(e.tag)).length, 0, 'nothing interactive inside the link')
 	assert.equal(findAll(li, (e) => e.tag === 'NcActions').length, 1, 'actions sit next to the link')
-	// job 232: the time and (boards not of one's own) owner, origin and access, both inside the link
-	assert.equal(findAll(a, (e) => (e.props.find((p) => p.name === 'class')?.value?.content ?? '').includes('knorke-list__meta')).length, 2, 'meta inside the link')
+	// job 232, 774: the time and (boards not of one's own) the owner, then origin and access, all inside the link
+	assert.equal(findAll(a, (e) => (e.props.find((p) => p.name === 'class')?.value?.content ?? '').includes('knorke-list__meta')).length, 3, 'meta inside the link')
 })
 
 test('U14 top bar: the owner\'s rename trigger is a button named "Rename board: {title}" inside the heading; no focusable heading', () => {
@@ -254,7 +254,7 @@ test('018 AK6, job 230: the open panel follows the element that opened it (PANEL
 	assert.equal(prop(panel, 'role').value.content, 'group')
 	assert.equal(prop(panel, 'aria-label').exp.content, 'panelLabel')
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
-	assert.match(src, /const PANEL_AT = Object\.freeze\(\{\n\tcolor: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',\n\ttimeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates', 'ch-event': 'ch-event', 'ch-cats': 'ch-cats', 'tl-ms': 'tl-ms', 'tl-bar': 'tl-bar',\n\talign: 'align', filter: 'chip', arrange: 'more',\n\}\)/)
+	assert.match(src, /const PANEL_AT = Object\.freeze\(\{\n\tcolor: 'color', kind: 'kind', route: 'route', caps: 'caps', header: 'header', 'mm-node': 'mm-node', 'mm-layout': 'mm-layout',\n\ttimeline: 'timeline', chrono: 'chrono', 'ch-dates': 'ch-dates', 'ch-cat': 'ch-cat', 'ch-event': 'ch-event', 'ch-cats': 'ch-cats', 'tl-ms': 'tl-ms', 'tl-bar': 'tl-bar',\n\talign: 'align', filter: 'chip', arrange: 'more',\n\}\)/)
 })
 
 test('M2 distribute (AK9): one v-for NcButton [data-knorke-distribute] over DISTRIBUTE_AXES, named, a command (no pressed) emitting distribute(axis, event), in a row of its own (v-if sections.distribute) inside the align panel; no toggle of its own; the board view wires @distribute', () => {
@@ -476,7 +476,7 @@ test('M1 stage 3 presence bar: participants are buttons with aria-pressed and a 
 	const more = hooked(ast, 'data-knorke-action', 'participants')[0]
 	assert.equal(more.tag, 'button')
 	assert.ok(has(more, 'aria-expanded') && has(more, 'aria-controls') && has(more, 'aria-label'))
-	assert.match(readFileSync(new URL('../../../src/components/PresenceBar.vue', import.meta.url), 'utf8'), /t\('knorke', 'People on tablets or voting don\\'t appear here\.'\)/)
+	assert.match(readFileSync(new URL('../../../src/components/PresenceBar.vue', import.meta.url), 'utf8'), /t\('knorke', 'People on phones, viewers and people voting don\\'t appear here\.'\)/)
 })
 
 test('M1 stage 3 vote bar (job 233: the vote segment of the session bar): a named region at the bottom ([data-knorke-bar=session], the vote segment [data-knorke-bar=vote]), every button named; the switch is an action button (R17 K5); "+5 min" only with endsAt (R16 SRV-07); a polite live region', () => {
@@ -519,7 +519,7 @@ test('M1 stage 3 vote bar (job 233: the vote segment of the session bar): a name
 	assert.equal(hooked(ast, 'data-knorke-action', 'vote-end').length, 2)
 	// "End" of the bar and "End voting" of the menu ask the same question (the board view)
 	const view = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
-	assert.match(view, /End voting now\? Votes can\\'t be changed afterwards\./, '"End voting" asks first')
+	assert.match(view, /Votes can\\'t be changed afterwards\./, '"End voting" asks first')
 	assert.match(view, /@end="askVoteEnd"/)
 	assert.match(view, /@vote-end="askVoteEnd"/)
 })
@@ -759,14 +759,14 @@ test('M1 stage 4 context menu: role=menu root named by aria-label with its hooks
 	assert.ok(menu.props.some((p) => p.type === 7 && p.name === 'on' && p.arg?.content === 'close'))
 })
 
-test('job 143 (AK6): ContextBar has exactly one named "Rename" NcButton (v-if sections.rename, emits rename) right after "Edit label"; the board view wires @rename to renameFrame', () => {
+test('job 143 (AK6): ContextBar has exactly one named "Rename" NcButton (v-if sections.rename, emits rename) right after "Edit label"; the board view wires @rename to renameSelected (job 644)', () => {
 	const ast = template('src/components/ContextBar.vue')
 	const nc = findAll(ast, (e) => e.tag === 'NcButton')
 	const rename = nc.filter((b) => prop(b, 'data-knorke-action')?.value?.content === 'rename')
 	assert.equal(rename.length, 1)
 	const b = rename[0]
-	assert.equal(prop(b, 'aria-label').exp.content, "t('knorke', 'Rename')")
-	assert.equal(prop(b, 'title').exp.content, "withShortcut(t('knorke', 'Rename'), 'edit-text', apple)")
+	assert.equal(prop(b, 'aria-label').exp.content, 'renameLabel(selection)', 'job 644: "Edit text" for an event')
+	assert.equal(prop(b, 'title').exp.content, "withShortcut(renameLabel(selection), 'edit-text', apple)")
 	assert.equal(prop(b, 'variant').value.content, 'tertiary')
 	assert.equal(b.props.find((p) => p.type === 7 && p.name === 'else-if')?.exp?.content, "item === 'rename'", 'job 230: an element of contextbar.js barGroups (sections.rename)')
 	assert.match(b.props.find((p) => p.type === 7 && p.name === 'on' && p.arg?.content === 'click')?.exp?.content ?? '', /\$emit\('rename', e\)/)
@@ -778,7 +778,7 @@ test('job 143 (AK6): ContextBar has exactly one named "Rename" NcButton (v-if se
 	const bar = findAll(view, (e) => e.tag === 'ContextBar')[0]
 	const on = bar.props.find((p) => p.type === 7 && p.name === 'on' && p.arg?.content === 'rename')
 	assert.ok(on, 'ContextBar @rename')
-	assert.match(on.exp.content, /session\.renameFrame\(\)/)
+	assert.match(on.exp.content, /session\.renameSelected\(\)/, 'job 644: frames, events and periods')
 })
 
 test('job 143 review round 1: the board view hands the session ui.viewTop: the TopBar and banners plus room for the context bar (one row wide, two rows narrow)', () => {

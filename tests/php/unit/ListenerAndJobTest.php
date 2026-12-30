@@ -194,16 +194,24 @@ final class ListenerAndJobTest extends TestCase {
             }
         };
         $broken = new class() extends SyncService {
+            public array $forgotten = [];
+
             public function __construct() {
             }
 
             public function clearLocker(string $principalId, int $nowMs): int {
                 throw new \RuntimeException('database gone');
             }
+
+            public function forgetReactions(string $principalId, int $nowMs): int {
+                $this->forgotten[] = $principalId;
+                return 0;
+            }
         };
         (new UserDeletedListener($h->service, $votes, $h->access, $logger, $broken, (new TemplateHarness())->store))->handle(new UserDeletedEvent($user));
         $this->assertArrayNotHasKey($b, $h->boards->boards, 'the boards block ran');
         $this->assertSame(['dora'], $votes->calls, 'the votes block ran');
+        $this->assertSame(['u:dora'], $broken->forgotten, 'the reactions block ran');
         $this->assertSame(['Knorke: removing a deleted account from its locks failed'], $errors, 'logged, not thrown');
     }
 }

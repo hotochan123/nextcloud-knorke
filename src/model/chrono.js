@@ -470,7 +470,8 @@ export function gapUnits(ch) {
 	const G = ch.gaps
 		.filter((g) => checkDate(g?.a) && checkDate(g?.b) && Number.isFinite(g.k) && g.k > 0 && g.k < 1)
 		.map((g) => ({ ua: unitsOf(ch, g.a), ub: unitsOf(ch, g.b), k: g.k, a: g.a, b: g.b, from: g.from, to: g.to, gap: true }))
-		.filter((g) => Number.isFinite(g.ua) && g.ub > g.ua)
+		// (job 774) one before the line's start takes nothing from the line
+		.filter((g) => g.ua >= -1e-9 && g.ub > g.ua)
 		.sort((p, q) => p.ua - q.ua)
 	const out = []
 	for (const g of G) if (out.length === 0 || g.ua >= out[out.length - 1].ub) out.push(g)
@@ -747,7 +748,7 @@ const TEXTS = {
 	bc: '{n} BC', year1: '1 year ago', years: '{n} years ago', future: 'Future', ahead1: 'in 1 year', aheads: 'in {n} years',
 	// (job 530) the length of a period being drawn, the hint of the line, its ends, the source of a card
 	dYear1: '1 year', dYears: '{n} years', dMonth1: '1 month', dMonths: '{n} months', dDay1: '1 day', dDays: '{n} days',
-	hint: 'Click: event · Drag: period', earlier: 'earlier', later: 'later', source: 'Source: {s}', drop: 'Drop a picture here',
+	hint: 'Click: event · Drag: period', earlier: 'earlier', later: 'later', shorten: 'shorten', source: 'Source: {s}', drop: 'Drop a picture here',
 	// (job 532) the hint of an empty chronology
 	empty: 'Click the line to add an event. Drag along it to add a period',
 	// (job 533) the pen's offer on the line and the end of a period tapped after it
@@ -755,7 +756,7 @@ const TEXTS = {
 	// (job 549) the name of a magnifier
 	lens: 'Magnifier · {k}× stretched',
 	// (job 550) the end of the line while a child is dragged, its zone and what a release there does
-	edgeEnd: 'End of line · {date}', extendLine: 'Extend line', releaseLine: 'Release: line +{count}',
+	edgeEnd: 'End of line · {date}', edgeStart: 'Start of line · {date}', extendLine: 'Extend line', releaseLine: 'Release: line +{count}',
 	// (job 551) the overview: a dense spot's sign, a magnifier's short name
 	cluster: '{range} · {n} events', lensShort: 'Magnifier {k}×',
 	// (job 620) the label of a squeezed gap ("12 years later")
@@ -900,19 +901,20 @@ export function isChShape(item) {
 
 /**
  * The stack levels of periods: sorted by the year value of from, then id,
- * each on the lowest level where no period before it still runs (its to at
- * or after this from).
+ * each on the lowest level where no period before it still runs (its to
+ * after this from; job 626: one may start where another ends, one without
+ * a duration holds its date).
  *
  * @param {Array<{id: string, from: string, to: string}>} periods (chdates checked)
- * @return {Map<string, number>} id → level (0 on the line)
+ * @return {Map<string, number>} id → level (0 the one next to the line)
  */
 export function stackLevels(periods) {
-	const list = periods.map((p) => ({ id: p.id, a: yearValue(p.from), b: yearValue(p.to) }))
+	const list = periods.map((p) => ({ id: p.id, a: yearValue(p.from), b: Math.max(yearValue(p.to), yearValue(p.from) + 1e-3) }))
 		.sort((p, q) => p.a - q.a || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
 	const ends = []
 	const out = new Map()
 	for (const p of list) {
-		let k = ends.findIndex((e) => e < p.a)
+		let k = ends.findIndex((e) => e <= p.a)
 		if (k < 0) {
 			k = ends.length
 			ends.push(p.b)

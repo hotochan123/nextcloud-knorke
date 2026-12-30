@@ -158,7 +158,7 @@ export class SessionTags {
 	}
 
 	/**
-	 * "Filter by tags…" of the board menu "⋯": every person, every mode, once the board has tags.
+	 * "Filter by tags …" of the board menu "⋯": every person, every mode, once the board has tags.
 	 *
 	 * @return {boolean} it opened
 	 */

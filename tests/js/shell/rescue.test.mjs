@@ -24,6 +24,14 @@ test('two onRescue calls: both texts are kept, newest last, each with its own ke
 	assert.deepEqual(rescueDialog(list), { name: 'These items were deleted', message: 'Your texts:' })
 })
 
+test('F53 refused because the right to edit went: no word of deleting', () => {
+	const one = addRescue([], { id: 'A', text: 'x', gone: false, denied: true })
+	assert.equal(rescueDialog(one).name, 'Text not saved')
+	assert.match(rescueDialog(one).message, /only view/)
+	assert.match(rescueDialog(addRescue(one, { text: 'y', denied: true })).message, /Your texts:$/)
+	assert.equal(rescueDialog(addRescue(one, { text: 'y', gone: true })).message, 'Your texts:')
+})
+
 test('dialog texts: one deleted item, texts of items that still exist', () => {
 	const one = addRescue([], { id: 'A', text: 'x', gone: true })
 	assert.deepEqual(rescueDialog(one), { name: 'This item was deleted', message: 'Your text:' })

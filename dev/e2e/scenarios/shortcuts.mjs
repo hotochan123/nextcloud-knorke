@@ -5,7 +5,7 @@
 /*
  * The shortcuts overview (factory jobs 145, 161).
  *
- * One board for the case and its pass (a WeakMap per world), notes A and B.
+ * One board for the case and its pass (a WeakMap per world), line A and note B.
  *
  * E52 alice, mouse and keyboard, Chromium 1280 × 800 (mode edit). Steps:
  *   (1) a click selects A (canvas focus); ? (Shift+/) opens
@@ -54,7 +54,7 @@
  * precondition. Waiting polls from Node with until() (Nextcloud's CSP,
  * ENTWICKLUNG trap 9.10).
  */
-import { K, CANVAS, TABLET, put, ulid, seedOps, openBoard, until, sleep, selectItem, canvasFocused, sameList, toolPressed } from '../lib/harness.mjs'
+import { K, CANVAS, TABLET, put, ulid, seedOps, openBoard, until, sleep, canvasFocused, sameList, toolPressed } from '../lib/harness.mjs'
 
 const DESK = Object.freeze({ width: 1280, height: 800 })
 /** The narrowest phone the spec names (risk "Touch"). */
@@ -75,6 +75,12 @@ async function fromMenu(page, how = 'click') {
 	await entry[how]({ timeout: 3000 })
 }
 
+/** A click on the middle of line A. */
+async function selectLine(page) {
+	const pt = await K.w2s(page, 100, 100)
+	await page.mouse.click(pt.x, pt.y)
+}
+
 /** One board per world for E52 and its pass. */
 const boards = new WeakMap()
 
@@ -85,7 +91,8 @@ async function shortcutsBoard(t, world) {
 			const board = await world.board('E52 Tastenkürzel')
 			const [A, B] = [ulid(), ulid()]
 			const res = await seedOps('alice', board, [
-				put.sticky(A, { x: 0, y: 0, data: { text: 'A' } }),
+				// (job 648) a character typed on a selected note goes into the note, "?" too: A is a line
+				put.connector(A, { x: 0, y: 100 }, { x: 200, y: 100 }),
 				put.sticky(B, { x: 300, y: 0, data: { text: 'B' } }),
 			])
 			if (!res.every((x) => x === 'ok')) throw new Error('E52 seed: ' + JSON.stringify(res))
@@ -93,7 +100,7 @@ async function shortcutsBoard(t, world) {
 		})())
 	}
 	const b = await boards.get(world)
-	t.must(!!b.board, '[D] Vorbedingung: Board mit den Notizen A und B', b)
+	t.must(!!b.board, '[D] Vorbedingung: Board mit Linie A und Notiz B', b)
 	return b
 }
 
@@ -269,7 +276,7 @@ export const E52 = {
 			t.must((await K.state(p)).uiMode === 'edit', '[D] alice ist im Modus edit', { uiMode: (await K.state(p)).uiMode })
 
 			t.step('(1) A wählen, ? drücken')
-			await selectItem(p, A)
+			await selectLine(p)
 			t.must(sameList((await K.selection(p)) || [], [A]) && await canvasFocused(p), '[S] (1) ein Klick wählt A und fokussiert die Leinwand', { auswahl: await K.selection(p) })
 			await p.keyboard.press('Shift+Slash')
 			let m = await opened(p)
@@ -326,7 +333,7 @@ export const E52 = {
 			placeChecks(t, await look(p), 'ohne Auswahl')
 
 			t.step('(6) ? öffnet, ein zweites ? schließt; ? gedrückt halten; ×')
-			await selectItem(p, A)
+			await selectLine(p)
 			t.must(sameList((await K.selection(p)) || [], [A]) && await canvasFocused(p), '[S] (6) ein Klick wählt A wieder und fokussiert die Leinwand', { auswahl: await K.selection(p) })
 			await p.evaluate(() => {
 				window.__kd161keys = []
@@ -441,7 +448,7 @@ export const E52 = {
 			const dev = await q.evaluate(() => ({ points: navigator.maxTouchPoints, coarse: matchMedia('(any-pointer: coarse)').matches, fine: matchMedia('(pointer: fine)').matches }))
 			t.must(dev.points === 10 && dev.coarse === true && dev.fine === true, '[D] (8) der Akteur meldet maxTouchPoints 10, (any-pointer: coarse) und (pointer: fine)', dev)
 			t.must((await K.state(q)).uiMode === 'edit', '[D] (8) der Touch-Laptop ist im Modus edit', { uiMode: (await K.state(q)).uiMode })
-			await selectItem(q, A)
+			await selectLine(q)
 			t.must(await canvasFocused(q), '[S] (8) ein Klick auf A fokussiert die Leinwand')
 			await q.keyboard.press('Shift+Slash')
 			const m = await opened(q)

@@ -51,7 +51,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { K, APP, CANVAS, api, put, ulid, seedOps, openBoard, until, sleep, itemMap } from '../lib/harness.mjs'
 import { outDir } from '../lib/bridge.mjs'
-import { BOARD_MENUS, menuAction } from '../lib/moderation.mjs'
+import { BOARD_MENUS, contextExports, menuAction } from '../lib/moderation.mjs'
 import { isPng, pngHeader } from '../lib/png.mjs'
 import { fontsOf, imagesOf, isPdf, readPdf, shownStrings } from '../lib/pdf.mjs'
 
@@ -286,7 +286,7 @@ export const E81 = {
 			t.check(/<text xml:space="preserve"[^>]*>[^<]*E81 Grüße[^<]*<\/text>/.test(svg) || /<text xml:space="preserve"[^>]*>E81<\/text>[\s\S]*Grüße/.test(svg), '[S] (a) „E81 Grüße“ steht als <text> im SVG', svg.match(/<text[^>]*>[^<]*<\/text>/g)?.slice(0, 4))
 			t.check(same(svgGroups(svg).sort(), [...ALL].sort()), '[S] (a) eine Gruppe je Objekt', svgGroups(svg))
 			t.check(/>Form<\/text>/.test(svg) && />E81 Text<\/text>/.test(svg), '[S] (a) der Text der Ellipse und des Textobjekts als <text>', svg.match(/<text[^>]*>[^<]*<\/text>/g)?.map((x) => x.replace(/<[^>]*>/g, '')))
-			t.check(/<path d="M[^"]*C[^"]*" fill="#ffffff" stroke="#191b1d"/.test(svg), '[S] (a) die Ellipse als ein Pfad aus Bézierkurven mit Füllung und Rand (job 227: der alte Rand #1a1a1a als Schwarz)')
+			t.check(/<path d="M[^"]*C[^"]*" fill="#ffffff" stroke="#3d4044"/.test(svg), '[S] (a) die Ellipse als ein Pfad aus Bézierkurven mit Füllung und Rand (der alte Rand #1a1a1a als heutige Vorgabe)')
 			t.check(!/<script|<foreignObject|\son[a-z]+="/i.test(svg), '[S] (a) kein Skript, kein foreignObject, kein Event-Attribut')
 			blank = await pa.context().newPage()
 			await blank.goto('about:blank')
@@ -339,8 +339,9 @@ export const E81 = {
 				t.must(await until(() => pa.locator(MENU).first().isVisible().catch(() => false), { timeout: 3000 }), `[C] (d) das Kontextmenü öffnet sich auf F (${key})`)
 				t.check(same(await K.selection(pa), [F]), '[C] (d) der Rechtsklick wählt F', await K.selection(pa))
 				const entries = await pa.locator(`${MENU} [data-knorke-menu-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-knorke-menu-item')))
-				const at = entries.indexOf('export-png')
-				t.check(same(entries.slice(at, at + 5), ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv']), '[C] (d) export-svg und export-pdf direkt nach export-png, vor export-bpmn (Job 205) und export-csv', entries)
+				t.check(entries.includes('export'), '[C] (d) „Export ▸“ (Job 639)', entries)
+				const exps = await contextExports(pa)
+				t.check(same(exps.slice(0, 3), ['export-png', 'export-svg', 'export-pdf']) && exps.at(-1) === 'export-csv', '[C] (d) export-svg und export-pdf direkt nach export-png, export-csv zuletzt', exps)
 				const pick = () => pa.locator(`${MENU} [data-knorke-menu-item=${key}]`).first().click()
 				const f = await download(pa, () => (key === 'export-pdf' ? savePdf(pa, pick) : pick()))
 				t.must(!!f, `[C] (d) ${key} aus dem Kontextmenü lädt eine Datei`)

@@ -174,7 +174,7 @@ export function setText(ctx, node, attrs, all = null) {
 	// came), of the rich shape Konva's default 0; either would cut the text
 	const own = {}
 	if (all === null) {
-		for (const k of [...KEYS, 'wrap', 'ellipsis']) {
+		for (const k of [...KEYS, 'wrap', 'ellipsis', 'uncut']) {
 			const v = node.attrs[k]
 			if (v !== undefined) own[k] = v
 		}

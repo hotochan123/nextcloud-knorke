@@ -151,3 +151,13 @@ test('job 213 AK3: the bug\'s case: a list below a low box, the taller editor go
 	const lower = tagPanelPlace(bar, { w: 300, h: 290 }, { w: 1366, h: 420 }, editor.above)
 	assert.ok(lower.y >= 8 && lower.y + 290 <= 412, 'the editor inside the lower board: ' + JSON.stringify(lower))
 })
+
+test('F85: a tag name at its limit says so, at the search and at the rename field', async () => {
+	const { setupOf } = await import('./sfc.mjs')
+	const { bindings } = setupOf(TagPanels, { view: view({ kind: 'tag', id: null, rect: null, targets: 1, list: [] }) })
+	assert.equal(bindings.full('x'.repeat(29)), false)
+	assert.equal(bindings.full('x'.repeat(30)), true)
+	const src = readFileSync(new URL('../../../src/components/TagPanels.vue', import.meta.url), 'utf8')
+	assert.match(src, /v-if="full\(name\)"[^>]*role="status"/)
+	assert.match(src, /v-if="full\(query\)"[^>]*role="status"/)
+})

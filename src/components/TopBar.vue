@@ -267,12 +267,12 @@
  * board view's canEdit of me.role, live).
  *
  * Job 180 (templates): prop edit (this person edits now: mode edit, board
- * not frozen) adds "Insert template…" ([data-knorke-action=insert-template])
+ * not frozen) adds "Insert template …" ([data-knorke-action=insert-template])
  * as the board menu's last action, before the guests' legal links; it
  * follows the prop live.
  *
  * Job 182 (template suggestions): with templateRight 'suggest' "Suggest as
- * template…", with 'save' (admins) "Save as template…"
+ * template…", with 'save' (admins) "Save as template …"
  * ([data-knorke-action=save-template]) right after "Download board", in
  * every role and mode, frozen too; null (the guest page, before route 28
  * answered) none.
@@ -286,7 +286,7 @@
  * Job 366: prop hasDiagram (the board holds a diagram) adds "Check diagram"
  * and "Process text" to the board menu while edit is off (boardMenu.js).
  *
- * Job 191 (tags): prop hasTags (the board has tags) adds "Filter by tags…"
+ * Job 191 (tags): prop hasTags (the board has tags) adds "Filter by tags …"
  * ([data-knorke-action=filter-tags]) as the board menu's first action, for
  * every role and mode; it emits board-action like the others.
  *
@@ -362,7 +362,7 @@ const props = defineProps({
 	legal: { type: Object, default: null },
 	/** stage 3: this client moderates (me.mod, owners included) */
 	canModerate: { type: Boolean, default: false },
-	/** (job 287) "History…" in the board menu (board/history.js mayUseHistory) */
+	/** (job 287) "History …" in the board menu (board/history.js mayUseHistory) */
 	history: { type: Boolean, default: false },
 	/** meta.timer (raw): job 233, only for "End timer" in the menu (the clock lives in the session bar) */
 	timer: { type: Object, default: null },
@@ -390,11 +390,11 @@ const props = defineProps({
 	ready: { type: Boolean, default: false },
 	/** job 179: this person may edit the board (canEdit of me.role): "Save as CSV" */
 	canEdit: { type: Boolean, default: false },
-	/** job 180: this person edits now (mode edit, not frozen): "Insert template…" in the board menu */
+	/** job 180: this person edits now (mode edit, not frozen): "Insert template …" in the board menu */
 	edit: { type: Boolean, default: false },
 	/** job 182: the template right of route 28 ('suggest' | 'save'), null: no save-template */
 	templateRight: { type: String, default: null },
-	/** (job 191) the board has tags: "Filter by tags…" */
+	/** (job 191) the board has tags: "Filter by tags …" */
 	hasTags: { type: Boolean, default: false },
 	// job 366: the board holds a diagram ("Check diagram" and "Process text" of the board menu without edit)
 	hasDiagram: { type: Boolean, default: false },

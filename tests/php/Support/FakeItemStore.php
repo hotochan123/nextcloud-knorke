@@ -406,6 +406,19 @@ class FakeItemStore extends ItemStore {
         return $n;
     }
 
+    public function boardsWithReactions(): array {
+        $out = [];
+        foreach ($this->items as $board => $rows) {
+            foreach ($rows as $r) {
+                if ((int)$r['deleted'] === 0 && str_contains((string)$r['data'], '"react":{')) {
+                    $out[(int)$board] = (int)$board;
+                }
+            }
+        }
+        sort($out);
+        return $out;
+    }
+
     public function lockers(string $prefix): array {
         $out = [];
         foreach ($this->items as $rows) {

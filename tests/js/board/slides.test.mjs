@@ -9,7 +9,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SlideShow, moveSlide, panelOverlays, slideOrder, stepSlide, swipeDir } from '../../../src/board/slides.js'
+import { SLIDE_RETRY_MAX_MS, SlideShow, moveSlide, panelOverlays, slideOrder, stepSlide, swipeDir } from '../../../src/board/slides.js'
 
 const A = '01HZZZZZZZZZZZZZZZZZZZZZZA'
 const B = '01HZZZZZZZZZZZZZZZZZZZZZZB'
@@ -176,4 +176,54 @@ test('round 2: the slide list takes room only beside a wide board; on a phone it
 	assert.equal(panelOverlays(260, 519), true)
 	assert.equal(panelOverlays(260, 390), true, 'phone: over the slide')
 	assert.equal(panelOverlays(0, 390), true)
+})
+
+test('F62: a move that failed for the network or the server goes out again until it arrives or another slide is shown; a refusal does not', async () => {
+	const st = { meta: { summon: { client: 'me', frame: A }, slides: [A, B, C] } }
+	const moves = []
+	const answers = []
+	const timers = []
+	const show = new SlideShow({
+		frames: () => fr(A, B, C),
+		reading,
+		meta: () => st.meta,
+		presenting: () => true,
+		api: { move: async (f, again) => { moves.push([f, again]); return answers.shift() ?? { ok: true, code: null } } },
+		show: () => {},
+		setTimer: (fn, ms) => timers.push({ fn, ms }),
+	})
+	const tick = () => new Promise((resolve) => setImmediate(resolve))
+	show.sync()
+	answers.push({ ok: false, code: 'network' }, { ok: false, code: 'http_502' })
+	show.go(B)
+	await tick()
+	assert.equal(timers.length, 1, 'another try waits')
+	timers.shift().fn()
+	await tick()
+	assert.equal(timers.length, 1)
+	timers.shift().fn()
+	await tick()
+	assert.deepEqual(moves, [[B, false], [B, true], [B, true]], 'only the first failure is reported')
+	assert.equal(show.sent, B)
+	assert.equal(timers.length, 0)
+	// overtaken: the old slide is not sent again
+	answers.push({ ok: false, code: 'network' })
+	show.go(C)
+	await tick()
+	show.go(A)
+	await tick()
+	timers.shift().fn()
+	await tick()
+	assert.deepEqual(moves.slice(3), [[C, false], [A, true]])
+	// a refusal is final
+	answers.push({ ok: false, code: 'forbidden' })
+	show.go(B)
+	await tick()
+	assert.equal(timers.length, 0)
+	// the wait stays bounded
+	show.failed = 50
+	answers.push({ ok: false, code: 'network' })
+	show.go(C)
+	await tick()
+	assert.equal(timers[0].ms, SLIDE_RETRY_MAX_MS)
 })

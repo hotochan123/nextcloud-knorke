@@ -38,7 +38,7 @@ test('E117: the boards of the fixture with fresh ids, one actor, the anchors fro
 	assert.equal((src.match(/\bworld\.actor\(/g) || []).length, 1)
 	assert.match(src, /ch\.anchors/)
 	assert.doesNotMatch(src, /dispatchEvent|dispatch\(/, 'no synthetic events')
-	const labels = [...src.matchAll(/`\[([A-Z]+)\] \(\$\{step\}\)/g)].map((m) => m[1])
+	const labels = [...src.matchAll(/[`']\[([A-Z]+)\] \((?:\$\{step\}|4)\)/g)].map((m) => m[1])
 	assert.equal(labels.length, (src.match(/\bt\.(?:check|must)\(/g) || []).length, 'one label per check')
 	for (const o of labels) assert.match(o, /^[SCBD]$/, o)
 	// the snapshot: three boards; the fixture gives fresh ids when asked

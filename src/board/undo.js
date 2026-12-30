@@ -11,7 +11,9 @@
  * Job 155: undo and redo keep what someone else changed since the step.
  * planHistory() splits a step into parts per item: its existence (created or
  * deleted), the placement {x, y, parent}, the size {w, h} (a text item: only
- * w) and every other path on its own (r, z, group, lock, data.<k>…,
+ * w; a chronology, job 626: w and h each on its own, its height follows what
+ * lies in it, so someone else's change there must not keep the line's length)
+ * and every other path on its own (r, z, group, lock, data.<k>…,
  * style.<k>…; a connector end is one part). "Expected" is the value the step
  * left (undo: the last value in its ops; redo: in its inverse), "target" the
  * one undo/redo puts back. Each part is checked once against the visible
@@ -21,7 +23,8 @@
  * a lock only by who holds it (free or the locker's pid); an existence by
  * every field of the item. An item whose existence is skipped stays exactly
  * as it is, and so do placements that expect it as parent and connector ends
- * that expect to hang on it (not counted again). A text item's h is no part:
+ * that expect to hang on it (not counted again); (job 625) the same for an
+ * item the lock safety net holds, and for the group of either. A text item's h is no part:
  * when its text, w or font size goes out, the height of the target state is
  * measured (rule 13) and travels in the same op. The step then moves to the
  * other stack trimmed to the parts that went out, or vanishes when nothing
@@ -57,6 +60,7 @@
  */
 import { q } from '../model/geometry.js'
 import { applyPatch, canon, getPath, itemFromPut, setPath } from '../model/paths.js'
+import { isChShape } from '../model/chrono.js'
 import { textPathOf, typeInfo } from '../model/registry.js'
 
 /** Part keys besides plain paths. */
@@ -70,6 +74,7 @@ const ABSENT = 'absent'
 const NONE = Object.freeze({ life: false, state: null, paths: new Map() })
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isCh = (item) => isMap(item?.data?.ch)
 const num = (v) => (v === undefined || v === null ? 0 : v)
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const clone = (v) => structuredClone(v)
@@ -85,16 +90,17 @@ function lockKey(lock) {
 /**
  * @param {string} path patch path
  * @param {boolean} text the item is a text item
+ * @param {boolean} [chrono] the item is a chronology
  * @return {string|null} the part the path belongs to; null for a text item's h
  */
-export function partOf(path, text) {
+export function partOf(path, text, chrono = false) {
 	if (path === 'x' || path === 'y' || path === 'parent') {
 		return PLACE
 	}
 	if (path === 'w') {
 		return SIZE
 	}
-	if (path === 'h') {
+	if (path === 'h' && !chrono) {
 		return text ? null : SIZE
 	}
 	return path
@@ -110,7 +116,7 @@ function partKey(item, part) {
 	case PLACE:
 		return JSON.stringify([num(item.x), num(item.y), item.parent ?? null])
 	case SIZE:
-		return JSON.stringify([num(item.w), num(item.h)])
+		return JSON.stringify([num(item.w), isCh(item) ? 0 : num(item.h)])
 	case 'r':
 		return JSON.stringify(num(item.r))
 	case 'lock':
@@ -231,7 +237,7 @@ function collect(list) {
 function overlay(item, part, paths, text) {
 	const out = clone(item)
 	for (const [k, v] of paths) {
-		if (partOf(k, text) === part) {
+		if (partOf(k, text, isCh(item)) === part) {
 			setPath(out, k, clone(v))
 		}
 	}
@@ -241,8 +247,8 @@ function overlay(item, part, paths, text) {
 /**
  * @param {string} part part
  * @param {Map<string, unknown>} expected expected values of the item
- * @param {Set<string>} stays items whose existence was skipped
- * @return {boolean} the part expects to hang on such an item (parent or bound end)
+ * @param {Set<string>} stays items whose existence was skipped, and their groups
+ * @return {boolean} the part expects to hang on such an item (parent or bound end) or to be grouped with it
  */
 function hangsOn(part, expected, stays) {
 	if (part === PLACE) {
@@ -251,6 +257,9 @@ function hangsOn(part, expected, stays) {
 	if (part === 'data.start' || part === 'data.end') {
 		const ep = expected.get(part)
 		return isMap(ep) && stays.has(ep.item)
+	}
+	if (part === 'group') {
+		return stays.has(expected.get('group'))
 	}
 	return false
 }
@@ -276,6 +285,10 @@ export function planHistory(step, dir, { visible, held = new Set(), measure = nu
 	const sent = new Set()
 	const changed = new Set()
 	const stays = new Set()
+	const stay = (id, state) => {
+		stays.add(id)
+		if (typeof state?.group === 'string') stays.add(state.group)
+	}
 	const life = new Set()
 	const texts = new Set()
 	const parts = []
@@ -289,6 +302,7 @@ export function planHistory(step, dir, { visible, held = new Set(), measure = nu
 		if (t.life || e.life) {
 			life.add(id)
 			if (held.has(id)) {
+				stay(id, e.state)
 				continue
 			}
 			// undo of a create, redo of a delete: only the text keeps the item (jobs 167, 176)
@@ -303,7 +317,7 @@ export function planHistory(step, dir, { visible, held = new Set(), measure = nu
 				}
 			} else if (v === 'changed') {
 				changed.add(id)
-				stays.add(id)
+				stay(id, e.state)
 			}
 			continue
 		}
@@ -313,7 +327,7 @@ export function planHistory(step, dir, { visible, held = new Set(), measure = nu
 		}
 		const seen = new Set()
 		for (const k of [...e.paths.keys(), ...t.paths.keys()]) {
-			const part = partOf(k, text)
+			const part = partOf(k, text, isCh(now))
 			if (part !== null && !seen.has(part)) {
 				seen.add(part)
 				parts.push({ id, part, now, t, e, text })
@@ -328,7 +342,14 @@ export function planHistory(step, dir, { visible, held = new Set(), measure = nu
 			changed.add(id)
 			continue
 		}
-		const v = decide(partKey(now, part), partKey(overlay(now, part, e.paths, text), part), partKey(overlay(now, part, t.paths, text), part))
+		const [was, to] = [e, t].map((side) => overlay(now, part, side.paths, text))
+		let v = decide(partKey(now, part), partKey(was, part), partKey(to, part))
+		if (v === 'changed' && isChShape(now) && (part === PLACE || part === SIZE)) {
+			// (job 626) how deep an event or a period lies and reaches follows the others in its chronology, and shows so
+			// whatever is stored (chronoView.js settledBrackets): only its place and width along the line count
+			const along = (item) => partKey({ ...item, y: 0, h: 0 }, part)
+			v = decide(along(now), along(was), along(to))
+		}
 		if (v === 'send') {
 			sent.add(key(id, part))
 		} else if (v === 'changed') {
@@ -363,7 +384,7 @@ export function planHistory(step, dir, { visible, held = new Set(), measure = nu
 			}
 			const p = {}
 			for (const k of Object.keys(op.p)) {
-				const part = partOf(k, texts.has(op.id))
+				const part = partOf(k, texts.has(op.id), isCh(visible(op.id)))
 				if (part === null ? withH.has(op.id) : sent.has(key(op.id, part))) {
 					p[k] = clone(op.p[k])
 				}

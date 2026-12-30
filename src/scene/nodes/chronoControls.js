@@ -8,20 +8,22 @@
  * export; ChronoController.state):
  * - plus: a circle of GHOST_PLUS_PX (screen px) in the main colour with a
  *   white "+" on the line
- * - ghost: the period being drawn, on the line: the main colour at
- *   GHOST_FILL_OPACITY, a dashed GHOST_DASH border of GHOST_STROKE_PX (screen
- *   px), radius 6
+ * - ghost: the period being drawn: its bracket in the main colour (job 626)
  * - badges: dark plates (the date badge of job 523: TIME_BADGE_FILL, 28
  *   high, radius 8, Arial 13 bold white, screen size), above (8 over the
  *   circle) or below (24 under the line) their point
  * - ends: the pills "‹ earlier" and "later ›" (CHIP_FILL, Arial 13 bold,
- *   screen size; hovered or pressed: the main colour, white)
- * - field: the picture field over a card: a dashed box with "Drop a picture
- *   here" (Arial 13, #5c5f63) while readable
+ *   screen size; hovered or pressed: the main colour, white), (job 631)
+ *   outside of them "shorten" (fitLeft, fitRight)
+ * - field: (job 645) the picture field on the card of the selected event
+ *   while a file is dragged: the card tinted and outlined dashed in the main
+ *   colour (its corner radius), "Drop a picture here" (Arial 13, #5c5f63)
+ *   on a white plate with a rim in its middle while readable
  * - (job 533) dot: the pen's spot on the line, a white circle of DOT_R_PX with
  *   a DOT_STROKE_PX ring in the main colour; offer: the buttons "Event · date"
  *   (filled) above and "Period from here" (light) below it (offerChronoPills)
  */
+import { BRACKET_END, BRACKET_W, CARD_RADIUS, bracketPath } from './chronoParts.js'
 import { roundedRect } from './locks.js'
 import { CHIP_FILL, CHIP_INK, GHOST_DASH, GHOST_FILL_OPACITY, GHOST_PLUS_PX, GHOST_STROKE_PX, offerPill, paintOfferPill } from './planControls.js'
 import { END_FONT_PX, END_PAD_PX } from '../../model/chronoEdit.js'
@@ -83,7 +85,7 @@ export function paintChronoUi(c, st, scale, color) {
 	c.save()
 	if (st.field) {
 		const f = st.field
-		roundedRect(c, f.x, f.y, f.w, f.h, 8)
+		roundedRect(c, f.x, f.y, f.w, f.h, CARD_RADIUS)
 		c.globalAlpha = GHOST_FILL_OPACITY
 		c.fillStyle = color
 		c.fill()
@@ -94,25 +96,29 @@ export function paintChronoUi(c, st, scale, color) {
 		c.stroke()
 		c.setLineDash([])
 		if (f.text) {
+			// (job 645) on the card its text lies below: the hint gets a plate of its own (O4)
 			c.font = '13px ' + FONT_FAMILY
+			const max = Math.max(0, f.w - 16)
+			const tw = Math.min(max, c.measureText(chronoTexts().drop).width)
+			const pw = Math.min(f.w - 4, tw + 16)
+			const ph = Math.min(f.h - 4, 26)
+			roundedRect(c, f.x + (f.w - pw) / 2, f.y + (f.h - ph) / 2, pw, ph, Math.min(8, ph / 2))
+			c.fillStyle = '#ffffff'
+			c.fill()
+			c.lineWidth = px
+			c.strokeStyle = color
+			c.stroke()
 			c.fillStyle = '#5c5f63'
 			c.textBaseline = 'middle'
 			c.textAlign = 'center'
-			c.fillText(chronoTexts().drop, f.x + f.w / 2, f.y + f.h / 2, Math.max(0, f.w - 16))
+			c.fillText(chronoTexts().drop, f.x + f.w / 2, f.y + f.h / 2, max)
 		}
 	}
 	if (st.ghost) {
 		const g = st.ghost
-		roundedRect(c, g.x, g.y, g.w, g.h, Math.min(6, g.w / 2))
-		c.globalAlpha = GHOST_FILL_OPACITY
+		const k = Math.max(1, px)
 		c.fillStyle = color
-		c.fill()
-		c.globalAlpha = 1
-		c.setLineDash(GHOST_DASH.map((v) => v * px))
-		c.lineWidth = GHOST_STROKE_PX * px
-		c.strokeStyle = color
-		c.stroke()
-		c.setLineDash([])
+		bracketPath(c, g.x, g.y, g.w, BRACKET_W * k, BRACKET_END * k)
 	}
 	if (st.plus) {
 		const r = GHOST_PLUS_PX / 2 * px
@@ -131,7 +137,7 @@ export function paintChronoUi(c, st, scale, color) {
 		c.stroke()
 	}
 	if (st.ends) {
-		for (const side of ['left', 'right']) {
+		for (const side of ['left', 'right', 'fitLeft', 'fitRight']) {
 			const b = st.ends[side]
 			if (!b) continue
 			const on = st.ends.hover === side || st.ends.pressed === side

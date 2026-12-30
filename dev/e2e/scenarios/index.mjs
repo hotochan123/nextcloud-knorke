@@ -138,7 +138,7 @@
  * cursors hidden; own board, no instance setting) directly after E60, before
  * E09; its flake gate is --only E61 --repeat 3.
  * Factory job 172: E62 (emoji reactions on notes: alice, the guest Gina,
- * carol with vote and bob with view; the bar, the button, "More…" with its
+ * carol with vote and bob with view; the bar, the button, "More …" with its
  * chunk, the names, undo, a duplicate, delete + undo; own board, no
  * instance setting) directly after E61, before E09; its flake gate is
  * --only E62 --repeat 3.
@@ -315,7 +315,7 @@
  * notice at a time and "Show everything" clear of it, 800 px, a guest on a
  * phone; own board, no instance setting) directly after E92, before E09;
  * its flake gate is --only E93 --repeat 3.
- * Factory job 229: E94 (the redesigned tool and zoom bars: eight buttons
+ * Factory job 229: E94 (the redesigned tool and zoom bars: ten buttons
  * under the left island, variants by a second click, a right-click or a
  * long press, "More tools", the shape tool opening the shapes panel, the
  * undo island, the zoom menu; E94@820x1180 a finger on a tablet,
@@ -358,7 +358,7 @@
  * marks, "Open link", B, I, S and list in the open editor, B and Ctrl+I set
  * the marks; own board, no instance setting) directly after E100, before E09;
  * its flake gate is --only E101 --repeat 3.
- * Factory job 287: E102 (board history: "History…" saves a named state, a
+ * Factory job 287: E102 (board history: "History …" saves a named state, a
  * deleted frame copied from the state back into the running board, "Restore
  * as copy" opens a new board; own board, no instance setting) directly after
  * E101, before E09; its flake gate is --only E102 --repeat 3.
@@ -446,6 +446,60 @@
  * field of a chronology's selected event takes it also above the frame; own
  * board, no instance setting) directly after E120, before E09; its flake
  * gate is --only E121 --repeat 3.
+ * Factory job 625: E122 (deleting a chronology and a project plan takes their
+ * content along, locked items too; undo and redo; own board, no instance
+ * setting) directly after E121, before E09; its flake gate is
+ * --only E122 --repeat 3.
+ * Factory job 631: E123 (a chronology shortened at its ends: "shorten" with
+ * the mouse and a finger, "Fit to content" for both, undo; own board, no
+ * instance setting) directly after E122, before E09; its flake gate is
+ * --only E123 --repeat 3.
+ * Factory job 634: E124 (the name of a period in the vertical view beside the
+ * years, desktop and phone; own board, no instance setting) directly after
+ * E123, before E09; its flake gate is --only E124 --repeat 3.
+ * Factory job 637: E127 (the reference boards and their layout check, run by
+ * dev/refboards/run.sh in every job's checks; own boards, no instance setting)
+ * directly after E126, before E09; its
+ * flake gate is --only E127 --repeat 3.
+ * Factory job 644: E128 (the pencil in the context bar of a chronology's
+ * event and period; own board, no instance setting) directly after E127,
+ * before E09; its flake gate is --only E128 --repeat 3.
+ * Factory job 646: E129 (large new items land fully in view, desktop and
+ * phone; own board, no instance setting) directly after E128, before E09;
+ * its flake gate is --only E129 --repeat 3.
+ * Factory job 651: E131 (event names of a chronology readable when zoomed out,
+ * laptop and tablet; own board, no instance setting) directly after E130,
+ * before E09; its flake gate is --only E131 --repeat 3.
+ * Factory job 653: E132 (tablets edit with the finger, phones view and vote;
+ * own board, no instance setting) directly after E131, before E09; its flake
+ * gate is --only E132 --repeat 3.
+ * Factory job 658: E133 (a frame lies above an older frame together with its
+ * content: drawing and a finger's tap; own board, no instance setting)
+ * directly after E132, before E09; its flake gate is --only E133 --repeat 3.
+ * Factory job 660: E134 (new items from "Insert" avoid existing content, desktop
+ * and tablet by finger; own board, no instance setting) directly after E133,
+ * before E09; its flake gate is --only E134 --repeat 3.
+ * Factory job 661: E135 (typing into a mind map's node and a table's selected
+ * cell, a tool letter at a selection that takes no typing; desktop and a
+ * tablet in dark with the finger; own board, no instance setting) directly
+ * after E134, before E09; its flake gate is --only E135 --repeat 3.
+ * Factory job 666: E136 (a new inner frame takes in the notes completely inside
+ * it: a click on the desktop in dark, swimlanes by a finger's tap on a tablet,
+ * undo; own board, no instance setting) directly after E135, before E09; its
+ * flake gate is --only E136 --repeat 3.
+ * Factory job 668: E137 (a frame made on the free board takes in the free notes
+ * completely inside it: a click on the desktop in dark, dragged by its border, undo;
+ * swimlanes by a finger's tap on a tablet; own board, no instance setting)
+ * directly after E136, before E09; its flake gate is --only E137 --repeat 3.
+ * Factory job 674: E138 (the views of a plan and a chronology reached the way a
+ * person scrolls: table, "By category", "Vertical" and a sheet on long content,
+ * wheel and finger swipe only, every control fully in view and clear of the
+ * sticky heads; one case each for laptop, tablet and phone, light and dark; own board,
+ * no instance setting) directly after E137, before E09; its flake gate is --only E138 --repeat 3.
+ * Factory job 781: E139 (what the acceptance run of 0.7.0 found cut or covered: timer dialog,
+ * session bar beside private writing, a sheet above the bar, comment window and buttons; one
+ * case each for laptop, tablet and phone; own board, no instance setting) directly after E138,
+ * before E09; its flake gate is --only E139 --repeat 3.
  * Factory job 214: M01 (a measurement, no test: the vote list on a phone
  * with 3000 notes against the nearest M1 thresholds; own board, no instance
  * setting) comes last and runs only with --only M01 (measure: true).
@@ -501,6 +555,20 @@ import { E76, E77, E79 } from './mindmaps.mjs'
 import { E78 } from './routearound.mjs'
 import { E80 } from './lanes.mjs'
 import { E81 } from './exportvector.mjs'
+import { E125 } from './exportuncut.mjs'
+import { E126 } from './wholetext.mjs'
+import { E127 } from './refboards.mjs'
+import { E128 } from './renamebutton.mjs'
+import { E129 } from './newinview.mjs'
+import { E130, E135 } from './typeinto.mjs'
+import { E131 } from './chronozoomnames.mjs'
+import { E132 } from './tabletedit.mjs'
+import { E133 } from './framestack.mjs'
+import { E134 } from './insertfree.mjs'
+import { E136 } from './innerframe.mjs'
+import { E137 } from './freeframe.mjs'
+import { E138, E138_TABLET, E138_PHONE } from './timereach.mjs'
+import { E139, E139_TABLET, E139_PHONE } from './wholecontrols.mjs'
 import { E82 } from './shapes.mjs'
 import { E83 } from './shapelibs.mjs'
 import { E84 } from './bpmn.mjs'
@@ -541,6 +609,9 @@ import { E118 } from './phone6b.mjs'
 import { E119 } from './keyevent6b.mjs'
 import { E120 } from './chronokeys.mjs'
 import { E121 } from './filedrop.mjs'
+import { E122 } from './containerdelete.mjs'
+import { E123 } from './chronoshorten.mjs'
+import { E124 } from './periodnames.mjs'
 import { M01 } from './votelist.mjs'
 
-export const SCENARIOS = [E01, E02, E03, E04, E04b, E05, E06, E07, E08, E10, E11, E12, E09b, E09c, E13, E14, E15, E17, E18, E19, E20, E21, E22, E23, E24, E25, E26, E31, E31_PHONE, E31_TABLET, E32, E33, E33_PHONE, E33_TABLET, E34, E37, E38, E39, E40, E41, E41_PHONE, E42, E42_PHONE, E43, E44, E45, E46, E47, E48, E48_TABLET, E48_PHONE, E49, E49_TABLET, E50, E51, E52, E52_TABLET, E52_PHONE, E53, E54, E55, E56, E57, E58, E59, E60, E61, E62, E63, E64, E65, E66, E67, E68, E69, E70, E71, E72, E73, E73_TABLET, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E84, E85, E86, E91, E87, E88, E90, E92, E93, E94, E94_TABLET, E94_PHONE, E95, E96, E97, E98, E99, E100, E101, E102, E103, E104, E105, E106, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117, E118, E119, E120, E121, E09, E16, E27, E28, E28_PHONE, E28_TABLET, E29, E30, E35, E36, E89, M01]
+export const SCENARIOS = [E01, E02, E03, E04, E04b, E05, E06, E07, E08, E10, E11, E12, E09b, E09c, E13, E14, E15, E17, E18, E19, E20, E21, E22, E23, E24, E25, E26, E31, E31_PHONE, E31_TABLET, E32, E33, E33_PHONE, E33_TABLET, E34, E37, E38, E39, E40, E41, E41_PHONE, E42, E42_PHONE, E43, E44, E45, E46, E47, E48, E48_TABLET, E48_PHONE, E49, E49_TABLET, E50, E51, E52, E52_TABLET, E52_PHONE, E53, E54, E55, E56, E57, E58, E59, E60, E61, E62, E63, E64, E65, E66, E67, E68, E69, E70, E71, E72, E73, E73_TABLET, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E84, E85, E86, E91, E87, E88, E90, E92, E93, E94, E94_TABLET, E94_PHONE, E95, E96, E97, E98, E99, E100, E101, E102, E103, E104, E105, E106, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117, E118, E119, E120, E121, E122, E123, E124, E125, E126, E127, E128, E129, E130, E131, E132, E133, E134, E135, E136, E137, E138, E138_TABLET, E138_PHONE, E139, E139_TABLET, E139_PHONE, E09, E16, E27, E28, E28_PHONE, E28_TABLET, E29, E30, E35, E36, E89, M01]

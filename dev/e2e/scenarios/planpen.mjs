@@ -19,7 +19,7 @@
  *   (4) a finger drag over the bar pans: the camera moves, the bar not;
  *   (5) a pen tap on the line of C: "Event · <year>" and "Period from
  *       here"; a tap on "Event · <year>": an event in that year;
- *   (6) a pen tap three years later, "Period from here", a tap five years
+ *   (6) a pen tap three years before, "Period from here", a tap five years
  *       before it: a period of those five years (swapped);
  *   (7) no contextmenu event came in all of it.
  * Own board, no instance setting: before E09, directly after E114. Flake
@@ -157,7 +157,7 @@ export const E115 = {
 			t.step('(5) Stift-Tipp auf die Linie, „Event · <Jahr>“')
 			const lineY = CY + CH / 2
 			const yx = (y) => PAD + (y - 2016) * UNIT
-			await penTap(cdp, await K.w2s(pa, yx(2020) + 6, lineY + 10))
+			await penTap(cdp, await K.w2s(pa, yx(2026) + 6, lineY + 10))
 			const o = await until(async () => (await K.scene(pa))?.chronoUi?.offer ?? null, { timeout: 3000 })
 			const Y = o?.event?.match(/^Event · (\d{4})$/)?.[1] ?? null
 			t.must(Y && o.period === 'Period from here', '[S] (5) die beiden Knöpfe, „Event · <Jahr>“', o)
@@ -168,8 +168,8 @@ export const E115 = {
 			if (await until(() => editorOpen(pa), { timeout: 1500 })) await pa.keyboard.press('Escape')
 			await settle([pa])
 
-			t.step('(6) Stift-Tipp drei Jahre später, „Zeitraum ab hier“, Ende fünf Jahre davor')
-			await penTap(cdp, await K.w2s(pa, o.x + 3 * UNIT + 6, lineY))
+			t.step('(6) Stift-Tipp drei Jahre davor, „Zeitraum ab hier“, Ende fünf Jahre davor')
+			await penTap(cdp, await K.w2s(pa, o.x - 3 * UNIT + 6, lineY))
 			const o6 = await until(async () => (await K.scene(pa))?.chronoUi?.offer ?? null, { timeout: 3000 })
 			const S = o6?.event?.match(/^Event · (\d{4})$/)?.[1] ?? null
 			t.must(S && S !== Y, '[S] (6) das Angebot an einem anderen Jahr', o6)

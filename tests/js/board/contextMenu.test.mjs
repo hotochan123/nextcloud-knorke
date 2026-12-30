@@ -28,7 +28,8 @@ import { copyPayload } from '../../../src/board/actions.js'
 import { BoardSession } from '../../../src/board/BoardSession.js'
 import { CLIP_KEY, canReadClipboard, clipboardItemsData, clipboardReader, encodeClip } from '../../../src/board/clipboard.js'
 import { debugApi } from '../../../src/board/debug.js'
-import { menuEntries } from '../../../src/components/contextbar.js'
+import { menuEntries, menuExports } from '../../../src/components/contextbar.js'
+import { bpmnIn } from '../../../src/board/checkOffer.js'
 import { FakeClock } from '../sync/fakeClock.mjs'
 import { FakeModel, FakeScene, ID, frame, memoryStorage, shape, sticky } from './fakes.mjs'
 
@@ -311,7 +312,7 @@ test('T4-02: entries on items act on the selection the scene set; each closes th
 	// duplicate on a multi-selection: two copies, one undo step
 	h.scene.callbacks.onSelection([A, B])
 	h.scene.callbacks.onIntent({ type: 'contextMenu', id: B, at: [5, 5] })
-	assert.deepEqual(menuEntries(h.s.selectionInfo(), B), ['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'sort-colors', 'group', 'frame-around', 'lock', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'], 'job 023: lock for two unlocked notes; job 026: group; job 139: sort-colors for two loose notes; job 230: the groups of "…", delete last')
+	assert.deepEqual(menuEntries(h.s.selectionInfo(), B), ['cut', 'copy', 'duplicate', 'front', 'back', 'connect', 'sort-colors', 'group', 'frame-around', 'lock', 'export', 'delete'], 'job 023: lock for two unlocked notes; job 026: group; job 139: sort-colors for two loose notes; job 230: the groups of "…", delete last')
 	let f = focusCount(h)
 	assert.equal(h.s.menuAction('duplicate'), true)
 	assert.equal(h.s.menu, null)
@@ -381,7 +382,7 @@ test('job 144 AK4: menuAction(\'only-shape\') leaves only S1 and S2 selected, cl
 	h.scene.callbacks.onIntent({ type: 'contextMenu', id: S1, at: [5, 5] })
 	const list = menuEntries(h.s.selectionInfo(), S1)
 	// job 230: the chip of the bar narrows the selection; the menu lists no only- entry, the session still runs it
-	assert.deepEqual(list.slice(list.indexOf('export-png')), ['export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
+	assert.deepEqual(list.slice(list.indexOf('export')), ['export', 'delete'])
 	assert.equal(h.s.selectionInfo().kinds.length, 2, 'the chip offers notes and shapes')
 	const f = focusCount(h)
 	assert.equal(h.s.menuAction('only-shape'), true)
@@ -580,4 +581,48 @@ test('T4-03 paste-here: the stored copy only with text from the clipboard (same 
 	const b = h.model.abs(copy)
 	assert.deepEqual([b.x + b.w / 2, b.y + b.h / 2], [100, 50], 'at W')
 	h.s.destroy()
+})
+
+test('job 639 AK5: selection v2 bpmn – a note no, a BPMN task yes, a frame with a BPMN task in it yes, a frame with a rectangle no; the menu offers "As BPMN" by it', async () => {
+	const G = ID('G1')
+	const h = await open({ items: [
+		sticky(A, { x: 0, y: 0, z: 'a1' }),
+		shape(B, { x: 400, y: 0, z: 'a2', data: { kind: 'bpmnTask', text: 'Check' } }),
+		frame(F, { x: 0, y: 400, z: 'a3' }),
+		shape(C, { x: 10, y: 410, z: 'a4', parent: F, data: { kind: 'bpmnStart', text: '' } }),
+		frame(G, { x: 2000, y: 0, z: 'a5' }),
+		shape(ID(9), { x: 2010, y: 10, z: 'a6', parent: G }),
+	] })
+	const info = (ids) => {
+		h.scene.callbacks.onSelection(ids)
+		return h.s.selectionInfo()
+	}
+	assert.equal(info([A]).bpmn, false, 'a note')
+	assert.equal(info([B]).bpmn, true, 'a BPMN task')
+	assert.equal(info([A, B]).bpmn, true, 'a note and a BPMN task')
+	assert.equal(info([F]).bpmn, true, 'a frame with a start event in it')
+	assert.equal(info([G]).bpmn, false, 'a frame with a rectangle')
+	assert.ok(menuExports(info([B]), B).includes('export-bpmn'))
+	assert.ok(!menuExports(info([A]), A).includes('export-bpmn'))
+	h.s.destroy()
+})
+
+test('job 639: bpmnIn looks below the selected items and stops after 2000, then it offers "As BPMN"', () => {
+	const kids = new Map()
+	const items = new Map()
+	const add = (it, parent = null) => {
+		items.set(it.id, it)
+		if (parent) kids.set(parent, [...(kids.get(parent) ?? []), it.id])
+	}
+	add({ id: 'big', t: 'frame' })
+	for (let i = 0; i < 2500; i++) add({ id: 'n' + i, t: 'sticky' }, 'big')
+	add({ id: 'small', t: 'frame' })
+	add({ id: 'g', t: 'frame' }, 'small')
+	add({ id: 'deep', t: 'shape', data: { kind: 'bpmnDataStore' } }, 'g')
+	const model = { has: (id) => items.has(id), get: (id) => items.get(id), childrenOf: (id) => kids.get(id) ?? [] }
+	assert.equal(bpmnIn(model, [items.get('big')]), true, 'more than 2000 to look at: offered')
+	assert.equal(bpmnIn(model, [items.get('small')]), true, 'two levels down')
+	assert.equal(bpmnIn(model, [items.get('n1')]), false)
+	assert.equal(bpmnIn(model, []), false)
+	assert.equal(bpmnIn(null, [{ t: 'shape', data: { kind: 'bpmnTask' } }]), true)
 })

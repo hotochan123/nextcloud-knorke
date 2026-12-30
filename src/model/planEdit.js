@@ -198,15 +198,26 @@ export function snapDayEdges(tl, box, moving, x0) {
  * @param {object} tl data.tl
  * @param {{x: number, w: number}} box a bar's box
  * @param {number} x0 the axis' x0
- * @return {string} its duration: whole units of the plan ("3 weeks") when it lies on unit lines, else days
+ * @return {{units: number, unit: string}} its duration: whole units of the plan when it lies on unit lines, else days
  */
-export function durationText(tl, box, x0) {
+export function barSpan(tl, box, x0) {
 	const u0 = (box.x - x0) / TL_UNIT_W
 	const u = box.w / TL_UNIT_W
 	const k = Math.round(u)
-	if (k >= 1 && Math.abs(u - k) < ON_LINE && Math.abs(u0 - Math.round(u0)) < ON_LINE) return unitCount(tl.unit, k)
+	if (k >= 1 && Math.abs(u - k) < ON_LINE && Math.abs(u0 - Math.round(u0)) < ON_LINE) return { units: k, unit: tl.unit }
 	const d = barDates(tl, box, x0)
-	return unitCount('day', dayOf(d.end) - d.from + 1)
+	return { units: dayOf(d.end) - d.from + 1, unit: 'day' }
+}
+
+/**
+ * @param {object} tl data.tl
+ * @param {{x: number, w: number}} box a bar's box
+ * @param {number} x0 the axis' x0
+ * @return {string} its duration: whole units of the plan ("3 weeks") when it lies on unit lines, else days
+ */
+export function durationText(tl, box, x0) {
+	const s = barSpan(tl, box, x0)
+	return unitCount(s.unit, s.units)
 }
 
 /**

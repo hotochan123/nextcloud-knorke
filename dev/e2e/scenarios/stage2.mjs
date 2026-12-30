@@ -42,7 +42,7 @@
  *   E28@820x1180, bars without overlap) live in scenarios/stage3.mjs.
  * E29 link password: alice sets a password on the edit link in the dialog
  *   (question "Everyone who joined through this link will have to enter the
- *   password again." first); a guest who joined before, with the board open
+ *   password." first); a guest who joined before, with the board open
  *   and an open editor, lands without a reload first in the rescue dialog
  *   with the editor text, then in the name dialog with the name prefilled and
  *   the password field, and the right password brings it back; bob (link
@@ -91,7 +91,7 @@ const TEXT = {
 	group_sharing_disabled: 'Sharing with groups is turned off.',
 	expiry_too_far: 'The expiry date can be at most 7 days away.',
 	password_wrong: 'Wrong password.',
-	tighten: 'Everyone who joined through this link will have to enter the password again.',
+	tighten: 'Everyone who joined through this link will have to enter the password.',
 	linkGone: 'Your access through the link ended. Open the link again.',
 	anonymous: 'Your votes are anonymous.',
 	scanJoin: 'Scan to join this board',
@@ -129,10 +129,12 @@ async function openShare(page) {
 	await page.locator('.knorke-share').first().waitFor({ state: 'visible', timeout: 10000 })
 }
 
-/** Closes the share dialog (Esc) and waits until it is gone. */
+/** Closes the share dialog (Esc) and waits until it is gone; an unsaved draft is discarded (job 774). */
 async function closeShare(page) {
 	await page.keyboard.press('Escape')
 	await page.locator('.knorke-share').first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {})
+	const discard = page.locator('[data-knorke-dialog=share-unsaved] [data-knorke-action=discard]').first()
+	if (await discard.isVisible().catch(() => false)) await discard.click()
 }
 
 /** The "People" tab: the search field (or the sharing_disabled note) is there afterwards. */
@@ -361,6 +363,11 @@ export const E27 = {
 		t.check(toVote && toVote.uiMode === 'view', '[C] bob: state().role vote, mod false, uiMode view', toVote || await K.state(b.page))
 		t.check(await until(async () => !(await shareButton(b.page)), { timeout: 5000 }), '[C] bob: Teilen-Knopf weg')
 		t.check(!(await hasToolbar(b.page)), '[C] bob: keine Werkzeugleiste')
+
+		// a removed facilitator still knows the links: the app offers new ones; "Cancel" keeps them
+		const renew = a.page.locator('[data-knorke-dialog=renew-links]').first()
+		t.must(await renew.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false), '[C] die Frage „Renew links?“ nach dem Entfernen einer moderierenden Person')
+		await renew.getByRole('button', { name: 'Cancel' }).click()
 
 		t.step('alice entfernt die Gruppen-Freigabe: bob und carol gone (ohne Link-Variante)')
 		await shareItem(a.page, `group:${HGROUP}`).locator('[data-knorke-action=share-remove]').first().click()

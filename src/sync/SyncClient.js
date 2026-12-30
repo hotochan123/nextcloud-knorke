@@ -375,6 +375,17 @@ export class SyncClient {
 		this.loopPromise = this._loop()
 	}
 
+	/** (Job 774) The person signed in again: after 'logged_out' the loop goes on at its cursor, the unsent batch first. */
+	resume() {
+		if (this.finalStatus !== 'logged_out') {
+			return
+		}
+		this.failures = 0
+		this.unauthorizedStreak = 0
+		this.start(this._cursor)
+		this._setStatus('online')
+	}
+
 	/** Stops the loop; an answer still on the wire is ignored. */
 	stop() {
 		this.running = false

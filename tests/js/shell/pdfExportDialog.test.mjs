@@ -56,23 +56,24 @@ test('job 207 the dialog: three page sizes in order, one group, the given one ch
 
 test('job 207 the new strings are in de.json', () => {
 	const de = JSON.parse(read('l10n/de.json')).translations
-	assert.deepEqual(['Save as PDF…', 'Page size', 'A4', 'A3', 'Size of the content'].map((k) => de[k]), ['Als PDF speichern…', 'Seitengröße', 'A4', 'A3', 'Größe des Inhalts'])
+	assert.deepEqual(['As PDF …', 'Page size', 'A4', 'A3', 'Size of the content'].map((k) => de[k]), ['Als PDF …', 'Seitengröße', 'A4', 'A3', 'Größe des Inhalts'])
 	assert.equal(de['Save as PDF'], 'Als PDF speichern', 'the dialog title')
 })
 
 test('job 207 the board view: ui.onExportPdf opens the dialog, Save runs exportVector with the page, both give the canvas the focus', () => {
 	const view = read('src/views/BoardView.vue')
-	assert.match(view, /<PdfExportDialog v-if="pdfExport"\s+:page="pdfExport\.page"\s+@save="savePdf"\s+@close="closePdfExport" \/>/)
+	// job 635: with the choice for cut texts
+	assert.match(view, /<PdfExportDialog v-if="pdfExport"\s+:page="pdfExport\.page"\s+:cut="pdfExport\.cut \?\? 0"\s+:initial-texts="pdfExport\.texts \?\? 'seen'"\s+@save="savePdf"\s+@close="closePdfExport" \/>/)
 	assert.match(view, /onExportPdf: \(x\) => openPdfDialog\(x\)/)
 	// job 217: the dialog is part of the lazy vector part: it opens once loaded; failing, the canvas gets the focus
 	assert.match(view, /const PdfExportDialog = partComponent\('pdfDialog'\)/)
 	const open = view.match(/async function openPdfDialog\(x\) \{[\s\S]*?\n\}/)?.[0] ?? ''
 	assert.match(open, /if \(!x \|\| \(x\.scope !== 'board' && x\.scope !== 'selection' && !Array\.isArray\(x\.scope\)\)\) \{\s+pdfExport\.value = null\s+return\s+\}/)
 	assert.match(open, /if \(await loadPart\('pdfDialog'\)\) \{\s+pdfExport\.value = x\s+\} else \{\s+nextTick\(\(\) => focusCanvasHost\(\)\)/)
-	assert.match(view, /function savePdf\(page\) \{[\s\S]*?pdfExport\.value = null[\s\S]*?focusCanvasHost\(\)[\s\S]*?session\.value\?\.exportVector\(x\.scope, 'pdf', \{ page \}\)/)
+	assert.match(view, /function savePdf\(page, texts\) \{[\s\S]*?pdfExport\.value = null[\s\S]*?focusCanvasHost\(\)[\s\S]*?session\.value\?\.exportVector\(x\.scope, 'pdf', texts === undefined \? \{ page \} : \{ page, texts \}\)/)
 	assert.match(view, /function closePdfExport\(\) \{\s+pdfExport\.value = null\s+nextTick\(\(\) => focusCanvasHost\(\)\)/)
 	const dialog = read('src/components/PdfExportDialog.vue')
-	assert.match(dialog, /@submit="\$emit\('save', choice\)"/, 'Save and Enter emit the choice')
+	assert.match(dialog, /@submit="\$emit\('save', choice, cut > 0 \? texts : undefined\)"/, 'Save and Enter emit the choice (job 635: and the one for cut texts)')
 	assert.match(dialog, /data-knorke-action="export-pdf-save"/)
 	assert.match(dialog, /@keydown\.esc\.stop\.prevent="\$emit\('close'\)"/, 'Esc on a radio closes')
 })

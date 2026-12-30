@@ -5,6 +5,7 @@
 import { createAppConfig } from '@nextcloud/vite-config'
 import { join, resolve, sep } from 'node:path'
 import { LAZY_AREAS } from './build/lazy-areas.mjs'
+import { retryImports } from './build/retry-import.mjs'
 import { styleFreshness } from './build/style-fresh.mjs'
 
 /**
@@ -174,7 +175,7 @@ export default createAppConfig({ main: resolve(join('src', 'main.js')) }, {
 		// plugin's transform hook from the text vite translates, goes to
 		// js/knorke-style.fresh.json for build/check-fresh.mjs (CSS has no map).
 		// The plugin returns no code: js/ and css/ stay as they are.
-		plugins: [styleFreshness(), emojiChunk(), lazyAreas()],
+		plugins: [styleFreshness(), emojiChunk(), lazyAreas(), retryImports()],
 		resolve: { dedupe: ['vue'] },
 		build: {
 			// Exactly one CSS file: css/knorke-style.css

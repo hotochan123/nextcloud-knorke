@@ -240,6 +240,29 @@ export function entryLabel(entry) {
 	return f ? f(translate) : String(entry?.id ?? '')
 }
 
+/** (Job 774) After these parts of a German compound a long name may break, with a hyphen ("Zwischen-ereignis"). */
+const JOINTS = /(Benutzer|Zwischen|Geschäfts|regel|Ereignis|Empfangs|Service|Datei)(?=\p{Ll}{5})/gu
+
+/**
+ * (Job 774) The label on a tile: a built-in one with soft hyphens in its long
+ * words, so a narrow tile never tears them anywhere.
+ *
+ * @param {{id: string}} entry entry
+ * @return {string} its label in the UI language
+ */
+export function tileLabel(entry) {
+	const s = entryLabel(entry)
+	return typeof entry?.name === 'string' ? s : hyphenate(s)
+}
+
+/**
+ * @param {string} s a label
+ * @return {string} with soft hyphens at the joints of its long words
+ */
+export function hyphenate(s) {
+	return s.replace(/\p{L}{13,}/gu, (w) => w.replace(JOINTS, '$1\u00AD'))
+}
+
 /**
  * @param {{id: string}} entry entry
  * @return {string} its English label

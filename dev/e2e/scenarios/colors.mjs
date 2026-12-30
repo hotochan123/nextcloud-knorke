@@ -77,7 +77,7 @@ function sameIds(a, b) {
 
 const HEX = 'input[data-knorke-hex="style.fill"]'
 const SYSTEM = 'input[data-knorke-system-color="style.fill"]'
-// job 230: the colour dot opens the colour panel on its tab "Fill"; the hex row lies behind "Custom color…"
+// job 230: the colour dot opens the colour panel on its tab "Fill"; the hex row lies behind "Custom color …"
 const FILL_TOGGLE = '.knorke-contextbar [data-knorke-section=color]'
 const CUSTOM = '.knorke-contextbar__panel [data-knorke-action=custom-color]'
 
@@ -128,7 +128,7 @@ async function steps(t, pa, pb, board, { A, B, F }) {
 	t.check(dot === '#a2d9fe', '[C] (1) der Farbpunkt des Füllknopfs trägt #a2d9fe', dot)
 	await pa.locator(FILL_TOGGLE).first().click()
 	t.must(await appears(pa, '[data-knorke-panel=color] [data-knorke-tab=fill][aria-selected=true]'), '[C] (1) der Farbpunkt öffnet das Panel [data-knorke-panel=color] auf dem Reiter „Fill“')
-	t.must(await appears(pa, CUSTOM), '[C] (1) „Custom color…“ steht im Panel')
+	t.must(await appears(pa, CUSTOM), '[C] (1) „Custom color …“ steht im Panel')
 	await pa.locator(CUSTOM).first().click()
 	const field = pa.locator(HEX).first()
 	t.must(await appears(pa, HEX), `[C] (1) das Feld ${HEX} ist sichtbar`)
@@ -186,7 +186,7 @@ async function steps(t, pa, pb, board, { A, B, F }) {
 	t.must(await until(async () => sameIds((await K.selection(pa)) || [], [F]), { timeout: 2000 }), '[S] (5) ein Klick auf den Titel wählt F allein', await K.selection(pa))
 	t.must(await appears(pa, FILL_TOGGLE), '[C] (5) der Füllknopf des Frames steht in der Leiste')
 	await pa.locator(FILL_TOGGLE).first().click()
-	t.must(await appears(pa, CUSTOM), '[C] (5) „Custom color…“ steht im Panel')
+	t.must(await appears(pa, CUSTOM), '[C] (5) „Custom color …“ steht im Panel')
 	await pa.locator(CUSTOM).first().click()
 	t.must(await appears(pa, SYSTEM), `[C] (5) der Systemwähler ${SYSTEM} ist sichtbar`)
 	await pa.locator(SYSTEM).first().fill('#ff8800')

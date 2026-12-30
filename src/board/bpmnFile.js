@@ -6,7 +6,7 @@
  * BPMN files (factory job 205), pure: "Save as BPMN" turns the BPMN shapes
  * of job 204, the connectors between them and the frames with lanes into
  * BPMN 2.0 XML with its layout (BPMN DI), as bpmn.io and the Camunda Modeler
- * write it; "Insert BPMN file…" turns such a file into a payload `knorke:1`
+ * write it; "Insert BPMN file …" turns such a file into a payload `knorke:1`
  * that BoardSession pastes like a board file (board/boardFile.js).
  *
  * Saving (bpmnXml):
@@ -72,6 +72,7 @@ import {
 	laneGroupW, laneMembers, newGroupKey, newLanes, orderedLanes,
 } from '../model/lanes.js'
 import { fieldValue, TYPES } from '../model/registry.js'
+import { plainText } from '../model/richText.js'
 import { shapeLabelOf } from '../model/SceneModel.js'
 import { BPMN_GROUPS, LABEL_SIDES } from '../model/shapes.js'
 import { wrapLabel } from '../model/text.js'
@@ -266,7 +267,7 @@ export function bpmnXml(model, ids) {
 		// job 211: an event's or gateway's own label, where Knorke draws it
 		const l = group === 'event' || group === 'gateway' ? shapeLabelOf(it, box) : null
 		nodes.set(id, {
-			id, kind, el, def, group, xid: type + '_' + id, box, name: String(fieldValue(it, 'data.text') ?? ''),
+			id, kind, el, def, group, xid: type + '_' + id, box, name: plainText(fieldValue(it, 'data.text')),
 			label: l ? { x: box.x + l.x, y: box.y + l.y, w: l.w, h: l.h } : null, proc: null, incoming: [], outgoing: [], inputs: [], outputs: [],
 		})
 	}
@@ -315,7 +316,7 @@ export function bpmnXml(model, ids) {
 		for (const [x, y] of [[a, b], [b, a]]) {
 			const t = x !== null && set.has(x) ? model.get(x).t : null
 			if ((t === 'text' || t === 'sticky') && nodes.has(y) && !annotations.has(x)) {
-				const ann = { id: x, xid: 'TextAnnotation_' + x, text: String(fieldValue(model.get(x), 'data.text') ?? ''), box: boxOf(x), proc: nodes.get(y).proc }
+				const ann = { id: x, xid: 'TextAnnotation_' + x, text: plainText(fieldValue(model.get(x), 'data.text')), box: boxOf(x), proc: nodes.get(y).proc }
 				annotations.set(x, ann)
 				ann.proc.artifacts.push(ann)
 			}
@@ -338,7 +339,7 @@ export function bpmnXml(model, ids) {
 	for (const [, , , n, tid] of pairs) {
 		if (n.label !== null || used.has(tid)) continue
 		used.add(tid)
-		n.name = String(fieldValue(model.get(tid), 'data.text'))
+		n.name = plainText(fieldValue(model.get(tid), 'data.text'))
 		n.label = boxOf(tid)
 	}
 	// the pool around the shapes outside every pool
@@ -954,3 +955,5 @@ export function readBpmnFile(text, { size = 0, limits = null } = {}, newId = uli
 	if (size + v.payload.items.length > max) return { ok: false, reason: 'full', max }
 	return { ok: true, payload: { ...v.payload, board: null }, title: '', skipped: r.skipped + v.skipped }
 }
+
+export { decodeFile } from '../util/xmlRead.js'

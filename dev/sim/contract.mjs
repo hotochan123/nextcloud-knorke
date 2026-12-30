@@ -677,13 +677,14 @@ await C('C15', 'put mit revive auf Grabstein → ok, lebt wieder', async (t) => 
 	resIs(t, await ops(alice, b, [rv2]), ['ok'], 'revive auf nie existierende ID = normaler put')
 })
 
-await C('C16', 'Elternregeln: Notiz→Frame ok; Notiz→Notiz, Frame→Frame, nie existierend bad; Grabstein → Wurzel', async (t) => {
+await C('C16', 'Elternregeln: Notiz→Frame ok; Frame→Frame ok (Job 290), Kreis bad; Notiz→Notiz, nie existierend bad; Grabstein → Wurzel', async (t) => {
 	const b = await newBoard('C16')
 	const [F, S1, S2, F2, S3, F3, S4] = [ulid(), ulid(), ulid(), ulid(), ulid(), ulid(), ulid()]
 	await ops(alice, b, [frame(F, { x: 1000, y: 500 }), sticky(S1), sticky(S2), frame(F2, { x: -2000 }), sticky(S3), frame(F3, { x: 300, y: 400 }), sticky(S4)])
 	resIs(t, await ops(alice, b, [patch(S1, { x: 10, y: 20, parent: F })]), ['ok'], 'Notiz → Frame')
 	resIs(t, await ops(alice, b, [patch(S2, { x: 1, y: 1, parent: S1 })]), ['bad'], 'Notiz → Notiz')
-	resIs(t, await ops(alice, b, [patch(F2, { x: 0, y: 0, parent: F })]), ['bad'], 'Frame → Frame')
+	resIs(t, await ops(alice, b, [patch(F2, { x: 0, y: 0, parent: F })]), ['ok'], 'Frame → Frame (Job 290)')
+	resIs(t, await ops(alice, b, [patch(F, { x: 0, y: 0, parent: F2 })]), ['bad'], 'Frame → sein eigener innerer Frame (Kreis)')
 	resIs(t, await ops(alice, b, [patch(S3, { x: 0, y: 0, parent: ulid() })]), ['bad'], 'nie existierender parent (patch)')
 	resIs(t, await ops(alice, b, [sticky(ulid(), { parent: ulid() })]), ['bad'], 'nie existierender parent (put)')
 	await ops(alice, b, [remove(F3)])
@@ -697,7 +698,8 @@ await C('C16', 'Elternregeln: Notiz→Frame ok; Notiz→Notiz, Frame→Frame, ni
 	t.check(i4?.parent === null && i4?.x === 305 && i4?.y === 406, 'S4 an der Wurzel bei (305,406)', i4)
 	const i5 = itemIn(s, S5)
 	t.check(i5?.parent === null && i5?.x === 307 && i5?.y === 408, 'S5 an der Wurzel bei (307,408)', i5)
-	t.check(itemIn(s, S2)?.parent === null && itemIn(s, F2)?.parent === null, 'abgelehnte Elternwechsel ohne Wirkung')
+	t.check(itemIn(s, F2)?.parent === F, 'F2 in F', itemIn(s, F2))
+	t.check(itemIn(s, S2)?.parent === null && itemIn(s, F)?.parent === null, 'abgelehnte Elternwechsel ohne Wirkung')
 })
 
 await C('C17', 'Frame entfernen mit 2 Kindern (DB + im Batch verschoben) → frei, je eine changes-Zeile', async (t) => {
@@ -924,7 +926,8 @@ await C('C25', 'Sicherheitsnetz r: (Löschen, Senken mit TTL, since > cached)', 
 		if (early === null) early = r.data
 		const it = (r.data?.items || []).find((i) => i.id === S)
 		if (it?.data?.text === 'ohne bump') { got = Date.now() - tb; break }
-		await sleep(1000)
+		// close looks around the end of the TTL: the wait between two looks does not count against the limit
+		await sleep(Date.now() - tb < 28000 ? 1000 : 200)
 	}
 	t.check(got !== null && got <= 31000, 'Schreiben ohne Bump spätestens nach TTL-Ablauf geliefert', { ms: got })
 	t.note(`ohne Bump geliefert nach ${got} ms; erste Antwort ${JSON.stringify(early)}`)
@@ -1515,6 +1518,10 @@ await C('C44', 'Gast-Budget je Board und Link (T11): 300 neue Gäste, Rückkehre
 	try {
 		const b = await newBoard('C44')
 		const L1 = await link(b)
+		// the budget slides over fixed windows of 600 s (Access::countNewGuest): joins across an edge weigh a little less and
+		// let one more in, which knorke-snapip-<board> then refuses with slow_down; so never start shortly before one
+		const left = 600 - Math.floor(Date.now() / 1000) % 600
+		if (left < 60) await sleep((left + 1) * 1000)
 		const first = await guest('Erster', L1)
 		let ok = 1
 		let limitedAt = null
@@ -1673,9 +1680,9 @@ await C('C45', 'Link-Richtlinie (U11): verboten → 403 links_disabled (Link, Er
 		t.check(errIs(r, 403, 'link_revoked'), 'Beitritt über abgeschalteten Link → 403 link_revoked', brief(r))
 		const after3 = await stack.boardRow(b3)
 		t.check(after3 && row3 && after3.link_gen === row3.link_gen + 1, 'Abschalten hat link_gen erhöht (wie immer)', { row3, after3 })
-		// the public page has no own state for this
+		// the public page says the link is not available and names no board (job 245)
 		const p = await new Client(env, 'p').publicPage(L)
-		t.check(p.status === 200 && p.state.linkState === 'ok' && p.state.boardId === b, '/p/L → 200 linkState ok (kein eigener Zustand)', { status: p.status, state: p.state.linkState })
+		t.check(p.status === 200 && p.state.linkState === 'disabled' && p.state.boardId === null, '/p/L → 200 linkState disabled, ohne Board (Job 245)', { status: p.status, state: p.state.linkState, board: p.state.boardId })
 		const att1 = await stack.bruteforceAttempts()
 		t.check(att1 === att0, 'kein Fehlversuch gezählt', { att0, att1 })
 		const rowB = await stack.boardRow(b)
@@ -1793,7 +1800,7 @@ async function setLegal(imprint, privacy) {
 	await sleep(APPCONFIG_SETTLE_MS)
 }
 
-await C('C47', 'Rechtslinks auf der Gastseite (U10): Initial-State legal = theming imprintUrl/privacyUrl, nur absolute http(s)-URLs, auf jeder /p-Variante, null für Angemeldete; M2: privacy = {text: null, url: legal.privacyUrl}, privacyAdmin null', async (t) => {
+await C('C47', 'Rechtslinks auf der Gastseite (U10): Initial-State legal = theming imprintUrl/privacyUrl, nur absolute http(s)-URLs, auf jeder /p-Variante und (Job 228) für Angemeldete; M2: privacy = {text: null, url: legal.privacyUrl}, privacyAdmin null', async (t) => {
 	const before = { imprint: await stack.occ('config:app:get', 'theming', 'imprintUrl').catch(() => ''), privacy: await stack.occ('config:app:get', 'theming', 'privacyUrl').catch(() => '') }
 	if (!t.check(before.imprint === '' && before.privacy === '', 'Vorbedingung: theming imprintUrl/privacyUrl nicht gesetzt', before)) return
 	const notice = await stack.occ('config:app:get', 'knorke', 'privacy_notice').catch(() => '')
@@ -1848,7 +1855,7 @@ await C('C47', 'Rechtslinks auf der Gastseite (U10): Initial-State legal = themi
 		t.check(privacyOk(p.state, want.privacyUrl), 'linkState revoked: privacy ebenso (M2)', p.state.privacy)
 		const u = await alice.request('GET', `${APP}/`, { headers: { Accept: 'text/html' }, xrw: false })
 		const us = initialState(u.text)
-		t.check(u.status === 200 && 'legal' in us && us.legal === null, 'Seite für Angemeldete: legal = null', { status: u.status, legal: us.legal, keys: Object.keys(us) })
+		t.check(u.status === 200 && deepEq(us.legal, want), 'Seite für Angemeldete: legal ebenso (Job 228)', { status: u.status, legal: us.legal, keys: Object.keys(us) })
 		t.check(deepEq(Object.keys(us).sort(), [...STATE_KEYS].sort()), 'Seite für Angemeldete: die 12 Schlüssel (M2)', Object.keys(us))
 		t.check(isObj(us.privacy) && 'text' in us.privacy && typeof us.privacy.url === 'string' && us.privacyAdmin === null, 'Seite für Angemeldete: privacy ein Objekt {text, url}, privacyAdmin null (M2)', { privacy: us.privacy, privacyAdmin: us.privacyAdmin })
 	} finally {
@@ -2628,7 +2635,7 @@ await C('C58', 'Frame keep (SPEC-M1 §4.7 Regel 15): patch {x−100, y−50, par
 	t.note(`keep mit 600 Kindern: ${ms} ms`)
 })
 
-await C('C59', 'Rückwärts-Verträglichkeit (SPEC-M1 §3.10, §4.7 Regel 18): M0-Objekte unverändert patchbar; put t pen → bad; gespeicherter unbekannter Typ (per SQL) nicht bindbar (bad), patch/remove generisch erlaubt', async (t) => {
+await C('C59', 'Rückwärts-Verträglichkeit (SPEC-M1 §3.10, §4.7 Regel 18): M0-Objekte unverändert patchbar; put t brush → bad; gespeicherter unbekannter Typ (per SQL) nicht bindbar (bad), patch/remove generisch erlaubt', async (t) => {
 	const b = await newBoard('C59')
 	const [S, F, U] = [ulid(), ulid(), ulid()]
 	await ops(alice, b, [sticky(S, { data: { text: 'M0' } }), frame(F, { x: 1000 })])
@@ -2638,13 +2645,13 @@ await C('C59', 'Rückwärts-Verträglichkeit (SPEC-M1 §3.10, §4.7 Regel 18): M
 	// an item of a later version, written into the database directly
 	rawBoards.add(b)
 	const rev = (await stack.boardRow(b)).rev
-	await stack.sql(`INSERT INTO oc_knorke_items (board_id, id, type, parent_id, z, x, y, w, h, rotation, data, style, version, rev, deleted, created_by, created_at, modified_by, modified_at) VALUES (${b}, '${U}', 'pen', NULL, '${nextZ()}', 300, 40, 120, 80, 0, '{"points":[[0,0],[10,10]]}', NULL, 1, ${rev}, 0, 'u:alice', 0, 'u:alice', 0);`)
+	await stack.sql(`INSERT INTO oc_knorke_items (board_id, id, type, parent_id, z, x, y, w, h, rotation, data, style, version, rev, deleted, created_by, created_at, modified_by, modified_at) VALUES (${b}, '${U}', 'brush', NULL, '${nextZ()}', 300, 40, 120, 80, 0, '{"points":[[0,0],[10,10]]}', NULL, 1, ${rev}, 0, 'u:alice', 0, 'u:alice', 0);`)
 	const s0 = await snap(alice, b)
-	t.check(itemIn(s0, U)?.t === 'pen', 'Snapshot liefert den unbekannten Typ unverändert (Platzhalter beim Client)', itemIn(s0, U))
+	t.check(itemIn(s0, U)?.t === 'brush', 'Snapshot liefert den unbekannten Typ unverändert (Platzhalter beim Client)', itemIn(s0, U))
 	resIs(t, await ops(alice, b, [connector(ulid(), { item: U }, { x: 0, y: 0 }), connector(ulid(), { x: 0, y: 0 }, { item: U, ax: 0, ay: 0 })]), ['bad', 'bad'], 'Verbinder-Ende an einem unbekannten gespeicherten Typ → bad (nicht bindbar)')
 	resIs(t, await ops(alice, b, [patch(U, { 'data.color': 'rot', 'style.width': 3 }), patch(U, { x: 310, y: 50, parent: null }), patch(U, { x: 0, y: 0, parent: F })]), ['ok', 'ok', 'bad'], 'patch generisch: Felder ok, Lage an der Wurzel ok, in einen Frame → bad (GENERIC childOf [])')
 	const u = itemIn(await snap(alice, b), U)
-	t.check(u?.t === 'pen' && deepEq(u?.data, { points: [[0, 0], [10, 10]], color: 'rot' }) && u?.x === 310, 'Typ und unbekannte Daten bleiben erhalten (Regel 18)', u)
+	t.check(u?.t === 'brush' && deepEq(u?.data, { points: [[0, 0], [10, 10]], color: 'rot' }) && u?.x === 310, 'Typ und unbekannte Daten bleiben erhalten (Regel 18)', u)
 	resIs(t, await ops(alice, b, [remove(U)]), ['ok'], 'remove generisch → ok')
 	resIs(t, await ops(alice, b, [connector(ulid(), { item: U }, { x: 0, y: 0 })]), ['bad'], 'auch sein Grabstein ist nicht bindbar → bad')
 })

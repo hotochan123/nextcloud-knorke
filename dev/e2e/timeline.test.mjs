@@ -38,7 +38,7 @@ test('E104: real input for every step, the 3 s, the hooks of the app', () => {
 	assert.match(src, /\[data-knorke-tool=frame\]'\)\.first\(\)\.click\(\{ button: 'right'/)
 	assert.match(src, /\[data-knorke-tool-option=timeline\]/)
 	assert.match(src, /const SEEN_MS = 3000/)
-	for (const name of ['tl-bar', 'tl-milestone', 'tl-csv', 'connect', 'lane-down']) assert.match(src, new RegExp(`menuItem\\(pa, '${name}'\\)`), name)
+	for (const name of ['tl-bar', 'tl-milestone', 'connect', 'lane-down']) assert.match(src, new RegExp(`menuItem\\(pa, '${name}'\\)`), name)
 	assert.match(src, /keyboard\.type\('Design'\)/)
 	assert.match(src, /dragPath\(pa, c3,/)
 	assert.match(src, /data-knorke-action=tl-unit\]\[data-knorke-value=day\]/)

@@ -149,6 +149,55 @@ export function useFavorites(boards, { save = setFavorite, onError = () => {} } 
 	return { busy, toggle }
 }
 
+/**
+ * (Job 774, F1) Keeps a slow list answer from undoing a newer change: every
+ * change of a board runs through track(), and load() asks again when one
+ * started or ended while its answer was on the way.
+ *
+ * @return {{track: (fn: () => Promise<any>) => Promise<any>, load: (fetch: () => Promise<object[]>) => Promise<object[]|null>}}
+ */
+export function createListSync() {
+	let changes = 0
+	let loads = 0
+	const running = new Set()
+	return {
+		/** Runs one change request; its result or error goes through. */
+		async track(fn) {
+			changes++
+			const p = fn()
+			running.add(p)
+			try {
+				return await p
+			} finally {
+				running.delete(p)
+				changes++
+			}
+		},
+		/** The list as of after the last change; null when a newer load() took over. */
+		async load(fetch) {
+			const mine = ++loads
+			for (;;) {
+				await Promise.allSettled([...running])
+				const before = changes
+				try {
+					const list = await fetch()
+					if (mine !== loads) {
+						return null
+					}
+					if (before === changes) {
+						return list
+					}
+				} catch (e) {
+					if (mine !== loads) {
+						return null
+					}
+					throw e
+				}
+			}
+		},
+	}
+}
+
 /** (Job 232) The views of the list, in the order of the switch. */
 export const VIEWS = Object.freeze(['grid', 'list'])
 export const VIEW_KEY = 'knorke.boardView'

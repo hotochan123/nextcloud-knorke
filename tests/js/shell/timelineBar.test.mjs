@@ -27,14 +27,14 @@ const lanes = (o = {}) => ({ index: 1, count: 3, locked: false, group: false, co
 test('menuEntries of a timeline: rows, no columns or groups, then bar, milestone, CSV; locked only the CSV', () => {
 	const point = (list) => list.filter((x) => x.startsWith('lane-') || x.startsWith('column-') || x.startsWith('tl-'))
 	const on = menuEntries(fr, 'id0', { lanes: lanes(), timeline: { locked: false } })
-	assert.deepEqual(point(on), ['lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'tl-bar', 'tl-milestone', 'tl-table', 'tl-csv'])
+	assert.deepEqual(point(on), ['lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'tl-bar', 'tl-milestone', 'tl-table'], 'job 639: the CSV under "Export ▸"')
 	const locked = menuEntries(fr, 'id0', { lanes: lanes({ locked: true }), timeline: { locked: true } })
-	assert.deepEqual(point(locked), ['tl-table', 'tl-csv'], 'job 588: its table too')
+	assert.deepEqual(point(locked), ['tl-table'], 'job 588: its table too')
 	const plain = menuEntries(fr, 'id0', { lanes: lanes() })
 	assert.ok(point(plain).includes('column-add') && point(plain).includes('lane-group') && !point(plain).some((x) => x.startsWith('tl-')), 'swimlanes as before')
 	const env = { timeline: { locked: false } }
 	assert.deepEqual(['lane-rename', 'lane-above', 'lane-below', 'lane-up', 'lane-down', 'lane-delete', 'tl-bar', 'tl-milestone', 'tl-csv'].map((x) => menuLabel(x, null, env)),
-		['Rename row', 'Add row above', 'Add row below', 'Move row up', 'Move row down', 'Delete row', 'Add bar', 'Add milestone', 'Export as CSV'])
+		['Rename row', 'Add row above', 'Add row below', 'Move row up', 'Move row down', 'Delete row', 'Add bar', 'Add milestone', 'As CSV'])
 	assert.equal(menuLabel('lane-rename'), 'Rename lane')
 	for (const x of ['tl-bar', 'tl-milestone', 'tl-csv']) assert.equal(menuShortcut(x, false), null, x)
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
@@ -94,8 +94,8 @@ test('job 526 round 2: a refused date gives way to the shown value (the field is
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
 	const fn = src.slice(src.indexOf('function tlFieldEnter('), src.indexOf('}\n', src.indexOf("emit('tl-field'")) + 2)
 	assert.match(fn, /emit\('tl-field', f, v, e\)\n[\s\S]*el\.value = f === 'date' \? tlShow\(props\.selection\.tlMs\?\.date \?\? ''\) : tlBarValue\(f\)/)
-	assert.match(src, /<span v-for="f in sections\.tlBar\.fields" :key="f \+ tlBarValue\(f\)" class="knorke-contextbar__field">/, 'an accepted value renders the field anew')
-	assert.match(src, /class="knorke-contextbar__field">[\s\S]*?<input type="text"[\s\S]*?class="knorke-contextbar__unit">[^<]*<\/span>\n\t*<\/span>/, '(round 3) the unit stays with its field')
+	assert.match(src, /<label v-for="f in sections\.tlBar\.fields" :key="f \+ tlBarValue\(f\)" class="knorke-contextbar__field">/, 'an accepted value renders the field anew')
+	assert.match(src, /class="knorke-contextbar__field">[\s\S]*?<input type="text"[\s\S]*?class="knorke-contextbar__unit">[^<]*<\/span>\n\t*<\/label>/, '(round 3) the unit stays with its field')
 	const css = readFileSync(new URL('../../../src/styles/knorke.css', import.meta.url), 'utf8')
 	assert.match(css, /\.knorke-contextbar__field \{[^}]*white-space: nowrap;/)
 })
@@ -107,7 +107,7 @@ test('job 526 AK5/AK6: the section tl-bar only for one unlocked bar of a plan; t
 	assert.equal(contextSections({ ...fr, tlBar: null }).tlBar, null, 'locked or no bar of a plan: the session sends null')
 	assert.ok(!barGroups(fr).flat().includes('tl-bar'))
 	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-unit' }), [['tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter']])
-	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-export' }), [['tl-csv', 'export-png', 'export-svg', 'export-pdf']])
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-export' }), [['export-png', 'export-svg', 'export-pdf', 'tl-csv']])
 	assert.deepEqual(['tl-unit-day', 'tl-unit-week', 'tl-unit-month', 'tl-unit-quarter'].map((x) => menuLabel(x)), ['Day', 'Week', 'Month', 'Quarter'])
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
 	assert.deepEqual([de.Bar, de.Dates, de['Outside the plan’s dates.'], de['to {date}']], ['Balken', 'Daten', 'Außerhalb der Daten des Plans.', 'bis {date}'])

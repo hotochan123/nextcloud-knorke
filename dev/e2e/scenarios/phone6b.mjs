@@ -10,7 +10,7 @@
  * (fresh ids), its scale "lens" ("With magnifier"):
  *   (1) a finger tap on the chronology: its vertical view;
  *   (2) the events 1989–1990 except "Mauerfall" (picture card) and "Deutsche
- *       Einheit" (key event) are compact rows 48 (± 1) high; the rows of the
+ *       Einheit" (key event) are compact rows 48 (± 1) high, 67 with a title of two lines; the rows of the
  *       magnifier lie on a grey strip named "Magnifier · months", with months
  *       left of the line ("May 1989" in its first row);
  *   (3) "Mauerfall" shows its picture; no horizontal scrolling (page and
@@ -83,12 +83,12 @@ export const E118 = {
 			t.step('(2) kompakte Zeilen, Streifen, Monate')
 			const rows = await pp.evaluate(() => [...document.querySelectorAll('[data-knorke-timeview-event]')].map((el) => {
 				const r = el.getBoundingClientRect()
-				return { id: el.getAttribute('data-knorke-timeview-event'), compact: el.hasAttribute('data-knorke-timeview-compact'), x: r.x, w: r.width, h: r.height }
+				return { id: el.getAttribute('data-knorke-timeview-event'), compact: el.hasAttribute('data-knorke-timeview-compact'), lines: Math.round((el.querySelector('[data-knorke-timeview-title]')?.getBoundingClientRect().height ?? 0) / 19), x: r.x, w: r.width, h: r.height }
 			}))
 			const want = spot.filter(([, d]) => d.evKind !== 'image' && d.evKind !== 'big').map(([id]) => id)
 			const compact = rows.filter((r) => r.compact)
 			t.check(compact.length === want.length && want.every((id) => compact.some((r) => r.id === id)), '[C] (2) genau die 9 Ereignisse 1989–1990 ohne Bild- und große Karte sind Zeilen', { want: want.length, got: compact.length })
-			t.check(compact.every((r) => Math.abs(r.h - 48) <= 1), '[C] (2) jede Zeile 48 hoch (±1)', compact.map((r) => r.h))
+			t.check(compact.every((r) => (r.lines === 1 || r.lines === 2) && Math.abs(r.h - 48 - 19 * (r.lines - 1)) <= 1), '[C] (2) jede Zeile 48 hoch (±1), mit einem Titel über zwei Zeilen 67 (Job 784)', compact.map((r) => [r.lines, r.h]))
 			const font = await pp.evaluate((id) => {
 				const el = document.querySelector(`[data-knorke-timeview-event="${id}"]`)
 				const st = (q) => { const c = getComputedStyle(el.querySelector(q)); return [c.fontSize, c.fontWeight] }

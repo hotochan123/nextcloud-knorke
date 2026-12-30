@@ -21,17 +21,16 @@
  */
 import { isLocked } from './locks.js'
 import { plainText } from './richText.js'
-import { boldLineWidth } from './text.js'
 import { csvField } from './table.js'
 import {
-	CH_EV_KINDS, CH_FW_MAX, CH_H, CH_IMGR_DEFAULT, CH_IMGR_MAX, CH_IMGR_MIN, CH_UNITS, CH_UNITS_MIN, CH_UNIT_W, DAY_MAX, DAY_MIN, checkCats, checkChrono, checkDate, contentEnd, dateAt, dayValue, isChShape,
-	gapUnits, isoDay, lastDate, lastDayBefore, lineEnd, localToday, padOf, refX, shiftStart, stackLevels, unitDate, unitW, unitsOf, unitsSpanned, xOf, yearDate, yearValue,
+	CH_EV_KINDS, CH_FW_MAX, CH_H, CH_IMGR_DEFAULT, CH_IMGR_MAX, CH_IMGR_MIN, CH_UNITS, CH_UNITS_MIN, CH_UNIT_W, DAY_MAX, DAY_MIN, checkCats, checkChrono, checkDate, contentEnd, dateAt, dayValue, decW, evenUnitsAt, isChShape,
+	gapUnits, isoDay, lastDate, lastDayBefore, lineEnd, localToday, padOf, refX, scaleUnits, shiftStart, stackLevels, unitDate, unitW, unitsOf, unitsSpanned, xOf, yearDate, yearValue,
 } from './chrono.js'
 import { joinImage } from './shapeImage.js'
 
 /** The widest chronology (Lanes::MAX_W, the frame size). */
 export const CH_W_MAX = 100000
-/** A period's narrowest and widest band (the shape size). */
+/** A period's narrowest and widest bracket (the shape size). */
 const BAND_W_MIN = 10
 const BAND_W_MAX = 20000
 /** Room left beyond the outermost event when the line grows. */
@@ -39,8 +38,8 @@ const GROW_PAD = 8
 
 /**
  * (Job 528, design round 6 C1; job 545, round 6b step 5, from the line) a card above ends EV_ABOVE over it, one
- * below starts EV_BELOW under it, EV_BELOW_ROWS when there are rows under the years (a bracket, or the name of a
- * period on the line that does not fit its band); floors FLOOR_GAP apart, cards EDGE inside the frame.
+ * below starts EV_BELOW under it, EV_BELOW_ROWS when there are brackets under the years; floors FLOOR_GAP apart,
+ * cards EDGE inside the frame.
  */
 export const EV_ABOVE = 64
 export const EV_BELOW = 60
@@ -50,20 +49,15 @@ export const EDGE = 12
 /** (Job 528) A point event's box starts POINT_DX left of its point (its ring), its text right of the point. */
 export const POINT_DX = 9
 /**
- * (Job 528) A period on the line: its band; a bracket: its line BRACKET_Y under the line, BRACKET_STEP per level,
- * its box BRACKET_H high. (Job 545, round 6b) The first row under the years at BRACKET_Y (bracket level 0 and the
- * names of periods that do not fit their band), the second BRACKET_STEP further.
+ * (Job 528; job 626: every period) A period's bracket: its middle BRACKET_Y under the line, BRACKET_STEP per level,
+ * its box BRACKET_H high.
  */
-export const CH_LINE_BAND_H = 28
 export const BRACKET_Y = 60
 export const BRACKET_STEP = 22
 export const BRACKET_H = 20
 /** (Job 528; job 545: right under the line, the brackets below them) The middle of the labels of the years, half their height. */
 export const YEAR_Y = 36
 export const YEAR_HALF = 10
-/** (Job 545) A period's name inside its band: its size and the padding on both sides. */
-export const BAND_NAME_SIZE = 14
-export const BAND_PAD = 12
 /** (Job 528; job 545: 56 with the legend) Room over the topmost card (with and without the legend) and under the lowest card or label. */
 export const TOP_LEGEND = 56
 export const TOP_PLAIN = 16
@@ -141,6 +135,18 @@ export function eventSize(data) {
 }
 
 /**
+ * (Job 632) The height of an event's picture on its card as drawn: the picture over the card's width (a card narrower
+ * than its kind is wide shows it smaller), never more than the card.
+ *
+ * @param {{w: number, ph: number}} size its size (eventSize, cardSize)
+ * @param {{w: number, h: number}} card its card as drawn (chronoView.js eventGeometry)
+ * @return {number} the picture's height on the card (0: none)
+ */
+export function cardPictureH(size, card) {
+	return size.ph > 0 && size.w > 0 ? Math.min(card.h, Math.round(size.ph * card.w / size.w)) : 0
+}
+
+/**
  * (Job 528) Where an event's point lies in its box: its box holds its card,
  * stem and point (layoutOps), so the middle of the box is not its date (a
  * point event, a card kept inside the frame at an end). A drag, its preview
@@ -183,9 +189,10 @@ export function legendShown(ch) {
 export function checkChronoFrame(data) {
 	if (!isMap(data)) return true
 	// (job 564) data.chLine only on a chronology
-	if (absent(data.ch)) return absent(data.chLine) && absent(data.chUnitW)
+	if (absent(data.ch)) return absent(data.chLine) && absent(data.chUnitW) && absent(data.chEnd)
 	return checkChrono(data.ch) && absent(data.lanes) && absent(data.cols) && absent(data.tl) && absent(data.lgroups) && absent(data.cgroups)
 		&& (absent(data.chLine) || checkChLine(data.chLine)) && (absent(data.chUnitW) || checkChUnitW(data.chUnitW))
+		&& (absent(data.chEnd) || checkDate(data.chEnd))
 }
 
 /** (Job 566) The narrowest and widest unit of data.chUnitW. */
@@ -401,10 +408,116 @@ export function fitEnd(model, id, today = localToday()) {
 }
 
 /**
+ * (Job 631) "shorten" at the left end of a chronology: the line starts with the whole unit that holds its first date
+ * (logarithmic: with the whole power of ten), at least CH_UNITS_MIN units (steps) before its right end, which keeps
+ * its date. Another child (a note, a picture) stays inside the line, and so does the first magnifier of a "lens"
+ * line: one cut by the start would stretch days before it. An even line keeps as many units before the first date as
+ * its first cards need: without room on the left they would need wider units, and the line would get longer instead
+ * (not one whose cards do not fit anyway: at EVEN_W_MAX it gets no longer).
+ *
+ * @param {object} model SceneModel (get, childrenOf)
+ * @param {string} id a chronology
+ * @param {string} [today] the local date of today
+ * @param {number|null} [n] the units the line will have up to its right end (fitEnd); null: as it is
+ * @return {{ch: (object|null), extend: {left: number, right: number}}|null} the options of layoutOps; null: the left
+ *   end does not reach past its content
+ */
+export function fitStart(model, id, today = localToday(), n = null) {
+	const it = model?.has?.(id) ? model.get(id) : null
+	if (!isChrono(it)) return null
+	const line = chronoLine(model, id)
+	const pad = padOf(line)
+	let first = null
+	let left = Infinity
+	const evs = []
+	for (const cid of model.childrenOf(id) ?? []) {
+		const c = model.get(cid)
+		if (!c || c.parent !== id) continue
+		if (!isChShape(c)) {
+			if (Number.isFinite(c.x) && Number.isFinite(c.w)) left = Math.min(left, Math.max(pad, c.x))
+			continue
+		}
+		if (c.data.kind === 'chEvent' && checkDate(c.data.at)) evs.push({ id: cid, at: c.data.at, data: c.data, side: c.data.side })
+		for (const d of c.data.kind === 'chEvent' ? [c.data.at] : [c.data.from, c.data.to]) {
+			if (checkDate(d) && (first === null || yearValue(d) < yearValue(first))) first = d
+		}
+	}
+	if (first === null) return null
+	if (line.scale === 'log') {
+		const dw = decW(line)
+		const rx = refX(line, it.w)
+		const steps = (x) => Math.ceil((rx - x) / dw - 1e-6)
+		const over = rx - pad - dw * Math.max(CH_UNITS_MIN, steps(xOf(line, first, it.w, today)), Number.isFinite(left) ? steps(left) : 0)
+		return over > 0.5 ? { ch: null, extend: { left: -over, right: 0 } } : null
+	}
+	const len = n ?? unitsSpanned(line, it.w)
+	let k = Math.min(unitsOf(line, first), len - CH_UNITS_MIN, scaleUnits(line)[0]?.ua ?? Infinity)
+	if (Number.isFinite(left)) k = Math.min(k, evenUnitsAt(line, left))
+	// (1e-3: the frame's width is rounded to hundredths)
+	k = Math.floor(k + 1e-3)
+	if (line.scale === 'even' && k >= 1 && evenStemsFit(line, evs)) {
+		// the units the layout gives the line then (layoutOps), up to those that make it as long as now
+		const longer = (j) => {
+			const l = { ...line, start: shiftStart(line, -j) }
+			const max = 2 * pad + (len * unitW(line) + 0.5) / (len - j) * len
+			return !evenStemsFit({ ...l, uw: evenUnitW(l, evs, len, max) }, evs)
+		}
+		if (longer(k)) {
+			let lo = 0
+			while (k - lo > 1) {
+				const mid = Math.floor((lo + k) / 2)
+				if (longer(mid)) k = mid
+				else lo = mid
+			}
+			k = lo
+		}
+	}
+	const start = k >= 1 ? shiftStart(line, -k) : null
+	return start !== null ? { ch: { ...it.data.ch, start }, extend: { left: -k * unitW(line), right: 0 } } : null
+}
+
+/**
+ * (Job 631) What shortens a chronology to its content: at one end, or ("Fit to content", an even or "lens" line) at
+ * both, the right one first.
+ *
+ * @param {object} model SceneModel (get, childrenOf)
+ * @param {string} id a chronology
+ * @param {'left'|'right'|null} side which end; null: both
+ * @param {string} [today] the local date of today
+ * @return {object|null} the options of layoutOps; null: nothing to shorten there
+ */
+export function fitPlan(model, id, side, today = localToday()) {
+	if (side === 'left') return fitStart(model, id, today)
+	const end = fitEnd(model, id, today)
+	const right = end !== null ? { fit: true } : null
+	if (side === 'right') return right
+	const it = model?.has?.(id) ? model.get(id) : null
+	if (!isChrono(it) || it.data.ch.scale === 'log') return null
+	const left = fitStart(model, id, today, end?.n ?? null)
+	return left !== null || right !== null ? { ...left, ...right } : null
+}
+
+/**
+ * (Job 643) Where the end set by hand (data.chEnd) lies on a line: at the start of the whole unit that holds it (at
+ * least CH_UNITS_MIN units), so a line laid to it keeps whole units.
+ *
+ * @param {object} line the line (with its magnifiers)
+ * @param {*} end data.chEnd
+ * @param {number} W the frame's width the x are laid for
+ * @param {string} today the local date of today
+ * @return {number|null} its x (frame x); null: none, or a logarithmic line
+ */
+export function handEndX(line, end, W, today) {
+	if (line?.scale === 'log' || !checkDate(end)) return null
+	const u = unitsOf(line, end)
+	if (!Number.isFinite(u)) return null
+	return xOf(line, unitDate(line, Math.max(CH_UNITS_MIN, Math.ceil(u - 1e-9))), W, today)
+}
+
+/**
  * Where everything of a chronology goes.
  *
- * (Job 528, design round 6 C1) Periods: on the line (a band CH_LINE_BAND_H
- * high around it) or as a bracket below it (periodPlaces). (Job 547, design
+ * (Job 528, job 626) Periods: brackets below the line (periodPlaces). (Job 547, design
  * round 6b step 6) Events: each gets the size of its kind (cardSize: a card
  * in a dense spot is compact) and its card goes into the one row of its side
  * (data.side; key events and picture cards always above): above with its
@@ -438,6 +551,9 @@ export function fitEnd(model, id, today = localToday()) {
  * @param {{u: string, w: number}|null} [o.unitW] (job 566) the new data.chUnitW (unitWidthFor); undefined: as it is
  * @param {boolean} [o.fit] (job 570) "Fit to content": an even or "lens" line ends by its content (fitTo) even when
  *   that end did not move
+ * @param {'hand'|'clear'} [o.end] (job 643) 'hand': the step sets the line's right end by hand ("To", "later ›",
+ *   "Extend line"): data.chEnd becomes the date of the whole unit there; 'clear' ("Fit to content", "shorten" at the
+ *   right end): data.chEnd goes; absent: a line whose content end moves ends no earlier than data.chEnd (handEndX)
  * @param {boolean} [o.widen] (job 569) false: an even line is laid as before job 569, its cards fanned instead of the
  *   line widened (the test boards of chronologies laid before it)
  */
@@ -453,7 +569,7 @@ export function layoutOps(model, id, o = {}) {
 /**
  * layoutOps, laid once. o.gaps false (job 620): without the squeezed gaps of a "lens" line.
  */
-function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), add = null, drop = new Set(), today = localToday(), extend = null, data = new Map(), unitW: uwSet = undefined, widen = true, fit = false, gaps: withGaps = true } = {}) {
+function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), add = null, drop = new Set(), today = localToday(), extend = null, data = new Map(), unitW: uwSet = undefined, widen = true, fit = false, gaps: withGaps = true, end: endBy = undefined } = {}) {
 	const it = model.get(id)
 	const cur = it.data.ch
 	// the line without its future area (job 513); the layout gives it the area it needs
@@ -506,13 +622,15 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 	const changed = list.filter((k) => k.id === null || dates.has(k.id))
 	const off = (sp, lo, hi) => sp.some((x, i) => (list[i].id === null || dates.has(list[i].id)) && ((x.p ?? x.l) < lo - 0.5 || (x.p ?? x.r) > hi + 0.5))
 	let widened = null
+	let handTo = null
 	if (next.scale === 'log') {
 		// the past part P (the reference at its right end, the left margin in it), grown to the left
 		const P0 = W0 + extL - pad - fw0
 		const sp = spans(P0 + pad)
 		const min = Math.min(pad, ...sp.map((s) => s.p ?? s.l))
 		let P = P0
-		if (min < pad) {
+		// (job 627) 1e-6: a date at the left end is no date before it by the float
+		if (min < pad - 1e-6) {
 			P = Math.ceil(P0 - (min - pad) + GROW_PAD)
 			if (P > CH_W_MAX - pad) {
 				if (changed.length > 0 && off(sp, pad, Infinity)) return { error: 'long' }
@@ -531,11 +649,14 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		if (cur.scale !== 'log' && Number.isInteger(cur.fw) && cur.fw > 0) W -= cur.fw
 		// (job 620) a step that changes the squeezed gaps keeps the date at the line's end: the line gets shorter
 		// (longer) by what is squeezed more (less) than before
-		if (cur.scale !== 'log' && next.unit === cur.unit && next.start === cur.start && uwSet === undefined) {
+		// (job 627) also while the line starts earlier (extend.left), counted from the start before; then its magnifiers
+		// count too: a child released left of the line may leave one
+		if (cur.scale !== 'log' && next.unit === cur.unit && (next.start === cur.start || extL !== 0) && uwSet === undefined) {
 			const line0 = chronoLine(model, id, origin)
 			if (unitW(line0) === UW) {
 				const n0 = unitsSpanned(line0, W0)
-				const d = UW * (squeezed(gapUnits(next), n0) - squeezed(gapUnits(line0), n0))
+				const spots = extL !== 0 ? scaleUnits : gapUnits
+				const d = UW * (squeezed(spots(next), n0 + extL / UW) - squeezed(spots(line0), n0))
 				if (Number.isFinite(d) && Math.abs(d) > 0.005) W = q2(Math.max(2 * pad + UW, W + d))
 			}
 		}
@@ -562,18 +683,41 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		const min = Math.min(pad, ...sp.map((s) => s.p ?? s.l))
 		const k = min < pad ? Math.ceil((pad + UW - min) / UW - 1e-9) : 0
 		const start = k > 0 ? shiftStart(next, k) : next.start
-		const W1 = W + k * UW
+		let W1 = W + k * UW
+		let more = k * UW
+		if (k > 0 && start !== null && next.scale === 'lens') {
+			// (job 774) the new years may lie in a squeezed gap: the line gets longer by what they take on it, not by
+			// their full length; its right end stays in the world. Another scale before: the old start stays instead
+			const G = scaleUnits({ ...next, start })
+			const width = (n) => 2 * pad + UW * (n + squeezed(G, n))
+			const same = cur.scale !== 'log' && next.unit === cur.unit && uwSet === undefined && (next.start === cur.start || extL !== 0)
+			const wide = W0 - (Number.isInteger(cur.fw) ? cur.fw : 0) + extL + extR
+			W1 = q2(width((same ? unitsSpanned(chronoLine(model, id, origin), W0) + (extL + extR) / UW : Math.max(0, (W - 2 * pad) / UW)) + k))
+			more = q2(same ? Math.max(0, W1 - wide) : width(k) - 2 * pad)
+		}
 		const max = start !== null ? Math.max(0, ...spans(W1, { ...next, start }).map((s) => s.p ?? s.r)) : 0
 		const grown = max > W1 - pad ? pad + Math.ceil((max - pad + GROW_PAD) / UW) * UW + pad : W1
+		// (job 630) a changed date before the line's start makes the line longer: its right end keeps its date (pasted
+		// children come with the dates they have: chronoPaste.js)
+		const keeps = k > 0 && list.some((c) => c.item !== null && dates.has(c.id) && ['at', 'from', 'to'].some((f) => c.d[f] !== c[f])) && extL === 0 && uwSet === undefined && cur.scale !== 'log' && next.unit === cur.unit && next.start === cur.start
+		let kept = false
 		if (start !== null && grown <= CH_W_MAX) {
 			if (k > 0) {
 				next.start = start
 				if (ch === null) ch = next
-				shift += k * UW
+				shift += more
 			}
 			W = Math.max(W1, grown)
+			if (keeps) {
+				// the units up to the end before this change and the k new ones, with the magnifiers and gaps of now
+				const n = unitsSpanned(chronoLine(model, id, origin), W0) + k
+				W = q2(2 * pad + UW * (n + squeezed(scaleUnits(next), n)))
+				kept = true
+			}
 		} else {
 			if (changed.length > 0 && off(sp, pad, W - pad)) return { error: 'long' }
+			// (job 774) a line that cannot show all its dates with a magnifier does not become one
+			if (next.scale === 'lens' && cur.scale !== 'lens') return { error: 'long' }
 			// as before job 530: no start earlier, the right end up to CH_W_MAX
 			const max0 = Math.max(0, ...sp.map((s) => s.p ?? s.r))
 			if (max0 > W - pad) W = Math.max(W, Math.min(CH_W_MAX, pad + Math.ceil((max0 - pad + GROW_PAD) / UW) * UW + pad))
@@ -582,26 +726,32 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		// the line does not reach it; else it keeps its length (one made longer by hand stays so)
 		const endAfter = contentEnd(next, lastDate(list.flatMap((k) => (k.kind === 'chEvent' ? [k.d.at] : [k.d.from, k.d.to]))))
 		if (endAfter !== null) {
-			const endBefore = contentEnd(cur, storedLast(model, id))
+			// (job 627) a line that starts earlier (later) by its left end: the same start for both, else the least length
+			// (CH_UNITS_MIN) alone would move the end
+			const endBefore = contentEnd(extL !== 0 ? { ...cur, start: next.start } : cur, storedLast(model, id))
 			let xE = xOf(next, endAfter.at, W, today)
 			// (job 570) "Fit to content": the line shortens to its content, only as far as its other children allow
 			if (fit) xE = Math.max(xE, fitTo(next, endAfter, W, otherRights(model, id, shift), W - pad, today).x)
 			// (job 566) a new unit width keeps the line's length (unitWidthFor): it only grows to its content
-			const moved = fit || (uwSet === undefined && endAfter.at !== endBefore?.at)
+			// (job 628) a line that starts earlier by its left end gets longer: its right end stays also when the child
+			// released on the zone there held the last date, and then counts as set by hand; (job 630) so does one that
+			// starts earlier for a changed date (kept)
+			const moved = fit || (uwSet === undefined && extL === 0 && !kept && endAfter.at !== endBefore?.at)
+			// (job 643) an end set by hand stays: the line follows its content only beyond it
+			if (moved && !fit && endBy === undefined) {
+				const xH = handEndX(next, it.data.chEnd, W, today)
+				if (xH !== null && xH + pad <= CH_W_MAX) xE = Math.max(xE, xH)
+			}
 			if ((moved || W - pad < xE - 0.5) && xE + pad <= CH_W_MAX) W = q2(xE + pad)
 		}
+		// (job 643) the end this step set by hand: the whole unit at the line's end
+		if (endBy === 'hand') handTo = unitDate(next, Math.round(unitsSpanned(next, W)))
 	}
 	if (W > CH_W_MAX) return { error: 'long' }
 	const clamp = (v) => Math.max(0, Math.min(W, Number.isFinite(v) ? v : 0))
-	// the periods: on the line or brackets (job 528)
-	const pl = periodPlaces(list.filter((k) => k.kind === 'chPeriod').map((k, i) => ({ id: k.id ?? '￿' + i, from: k.d.from, to: k.d.to, display: k.data?.display })))
-	const bandW = (k) => q2(Math.min(BAND_W_MAX, Math.max(BAND_W_MIN, clamp(xOf(next, k.d.to, W, today)) - clamp(xOf(next, k.d.from, W, today)))))
-	// (job 545) a name under its band takes the first row under the years, as a bracket does
-	const nameBelow = list.filter((k) => k.kind === 'chPeriod').some((k, i) => {
-		const name = periodName(k.data)
-		return name !== '' && !pl.places.get(k.id ?? '￿' + i)?.bracket && !nameFits(name, bandW(k))
-	})
-	const m = chronoMetrics(pl.levels, nameBelow)
+	// the periods: brackets in their levels (job 626)
+	const pl = periodPlaces(periodSpans(list.filter((k) => k.kind === 'chPeriod').map((k, i) => ({ id: k.id ?? '￿' + i, from: k.d.from, to: k.d.to, xW: k.data?.xW })), next, W, today))
+	const m = chronoMetrics(pl.levels)
 	// (job 547, round 6b step 6) the events: one row of cards on each side, compact cards in dense spots
 	const evs = list.filter((k) => k.kind === 'chEvent')
 		.map((k) => ({ k, key: k.id ?? '￿', y: yearValue(k.d.at), px: clamp(xOf(next, k.d.at, W, today)) }))
@@ -634,17 +784,21 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 			if (Number.isFinite(c?.x) && Number.isFinite(c?.w)) need = Math.max(need, c.x + shift + c.w - W)
 		}
 		// (job 566) in steps of CH_UNIT_W whatever the unit width (data.ch.fw is an integer; a new unit keeps the room)
-		const room = need > 0.5 ? Math.max(0, Math.min(Math.ceil(need / CH_UNIT_W - 1e-9) * CH_UNIT_W, Math.floor(CH_W_MAX - W))) : 0
+		const room = need > 0.5 ? Math.max(0, Math.min(Math.ceil(need / CH_UNIT_W - 1e-9) * CH_UNIT_W, CH_FW_MAX, Math.floor(CH_W_MAX - W))) : 0
 		if (room >= 1) next.fw = room
 		W += room
 		if (right > W + 0.5) cards = placeRows(cards, m, W)
 	}
+	// (job 626) a locked card below stays as it lies, the brackets' room below it or not (settledBrackets shows it under them)
+	for (const c of cards) {
+		const k = c.side === 'below' && isLocked(c.e.k.item) ? c.e.k.item : null
+		if (k) c.y = Math.max(c.y, k.h - c.h)
+	}
 	// the height: one row on each side (with the legend's room above), below it the cards or the rows under the line;
 	// (job 547) the frame shrinks to it too, but keeps its other children inside
-	const top = Math.max(0, ...cards.filter((c) => c.side === 'above').map((c) => -c.y)) + (legendShown(next) ? TOP_LEGEND : TOP_PLAIN)
-	// (job 545) the rows of the brackets and names lie under the years
-	const rowsEnd = m.rows ? BRACKET_Y + BRACKET_STEP * Math.max(0, pl.levels - 1) + BRACKET_H / 2 : m.yearY + YEAR_HALF
-	const bottom = Math.max(rowsEnd, ...cards.filter((c) => c.side === 'below').map((c) => c.y + c.h)) + BOTTOM_PAD
+	const row = Math.max(0, ...cards.filter((c) => c.side === 'above').map((c) => -c.y))
+	const top = row + (legendShown(next) ? TOP_LEGEND : TOP_PLAIN)
+	const bottom = Math.max(m.rowsEnd, ...cards.filter((c) => c.side === 'below').map((c) => c.y + c.h)) + BOTTOM_PAD
 	// (job 564) the line may leave the middle: above it the room of the upper row, below it that of the lower one;
 	// the other children count from the line where it lies now
 	const L0 = lineYOf(it.data, H0)
@@ -658,9 +812,12 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 	}
 	const up = Math.ceil(Math.max(top, restUp))
 	const down = Math.ceil(Math.max(bottom, restDown))
-	const H = Math.min(CH_H_MAX, Math.max(CH_H, up + down))
+	// (job 626) a locked child would move with the line: it stays where it is while the upper row fits over it (without
+	// its margin)
+	const held = row + (legendShown(next) ? TOP_LEGEND : 0) <= L0 && Number.isInteger(L0) && [...kids.map((k) => k.item), ...others.map((cid) => model.get(cid))].some((c) => isLocked(c))
+	const H = Math.min(CH_H_MAX, Math.max(CH_H, (held ? L0 : up) + down))
 	// a frame of the least height keeps its line in the middle while both sides fit there
-	const lineY = Math.min(H - 1, Math.max(up, Math.min(H / 2, H - down)))
+	const lineY = held ? L0 : Math.min(H - 1, Math.max(up, Math.min(H / 2, H - down)))
 	// the line stays where it is in the world
 	const dy = lineY - L0
 	const chLine = lineY === H / 2 ? null : { y: lineY, h: H }
@@ -681,13 +838,10 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		if (k.kind !== 'chPeriod') continue
 		const l = clamp(xOf(next, k.d.from, W, today))
 		const r = clamp(xOf(next, k.d.to, W, today))
-		const place = pl.places.get(k.id ?? '￿' + pi) ?? { bracket: false, level: 0 }
+		const level = pl.places.get(k.id ?? '￿' + pi) ?? 0
 		pi++
 		const w = q2(Math.min(BAND_W_MAX, Math.max(BAND_W_MIN, r - l)))
-		const box = place.bracket
-			? { x: q2(l), y: q2(lineY + BRACKET_Y + place.level * BRACKET_STEP - BRACKET_H / 2), w, h: BRACKET_H }
-			: { x: q2(l), y: q2(lineY - CH_LINE_BAND_H / 2), w, h: CH_LINE_BAND_H }
-		boxes.push({ k, box })
+		boxes.push({ k, box: { x: q2(l), y: q2(lineY + bracketTop(level)), w, h: BRACKET_H } })
 	}
 	for (const { k, box, side } of boxes) {
 		if (k.id === null) {
@@ -695,6 +849,12 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 			continue
 		}
 		const c = k.item
+		// (job 626) a locked child stays as it is stored and where it is in the world: settledBrackets shows it at the
+		// line, a period at its level, a card below under the brackets; only its date, its width or its card's size move it
+		if (isLocked(c) && !dates.has(k.id) && !origin.has(k.id) && c.parent === id && box.x === c.x && box.w === c.w
+			&& (k.kind === 'chPeriod' || (side === c.data.side && (side === 'below' || box.h === c.h)))) continue
+		// what is stored (SceneModel.stored): brackets shown elsewhere than stored are saved as shown
+		const s = model.stored?.(k.id) ?? c
 		const o = origin.get(k.id)
 		const changed = dates.get(k.id) ?? {}
 		const p = {}
@@ -702,7 +862,7 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		const ox = o ? o.x : c.x
 		const oy = o ? o.y : c.y
 		const op = o ? o.parent : c.parent
-		if (o || box.x !== c.x || box.y !== c.y || c.parent !== id) {
+		if (o || box.x !== c.x || box.y !== s.y || c.parent !== id) {
 			Object.assign(p, { x: box.x, y: box.y, parent: id })
 			Object.assign(inv, { x: ox, y: oy, parent: op ?? null })
 		}
@@ -710,7 +870,7 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 			p.w = box.w
 			inv.w = c.w
 		}
-		if (box.h !== c.h) {
+		if (box.h !== s.h) {
 			p.h = box.h
 			inv.h = c.h
 		}
@@ -740,6 +900,7 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 	}
 	const fp = {}
 	const fi = {}
+	const raw = isLocked(it) ? it : model.stored?.(id) ?? it
 	if (ch !== null || next.fw !== cur.fw) {
 		fp['data.ch'] = storedCh(next)
 		fi['data.ch'] = { ...cur }
@@ -748,7 +909,7 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		fp.w = W
 		fi.w = W0
 	}
-	if (H !== H0) {
+	if (H !== raw.h) {
 		fp.h = H
 		fi.h = H0
 	}
@@ -759,8 +920,16 @@ function layOnce(model, id, { ch = null, dates = new Map(), origin = new Map(), 
 		fp['data.chUnitW'] = uwOut === null ? null : { ...uwOut }
 		fi['data.chUnitW'] = uwStored === null ? null : { ...uwStored }
 	}
+	// (job 643) the end set by hand: set ('hand', an even or "lens" line) or gone ('clear')
+	const hand0 = it.data.chEnd ?? null
+	const handOut = endBy === 'hand' && handTo !== null ? handTo : endBy === 'clear' ? null : hand0
+	if (handOut !== hand0) {
+		fp['data.chEnd'] = handOut
+		fi['data.chEnd'] = hand0
+	}
 	const line0 = isMap(it.data.chLine) ? it.data.chLine : null
-	if ((chLine === null) !== (line0 === null) || (chLine !== null && (chLine.y !== line0.y || chLine.h !== line0.h))) {
+	const lineRaw = isMap(raw.data.chLine) ? raw.data.chLine : null
+	if (chLine?.y !== lineRaw?.y || chLine?.h !== lineRaw?.h) {
 		fp['data.chLine'] = chLine
 		fi['data.chLine'] = line0 === null ? null : { ...line0 }
 	}
@@ -1191,9 +1360,9 @@ export function laidWithGaps(line, gaps, W, kids) {
 }
 
 /**
- * @param {Array<{ua: number, ub: number, k: number}>} G gapUnits
+ * @param {Array<{ua: number, ub: number, k: number}>} G gapUnits, (job 627) or scaleUnits
  * @param {number} n units of the even line from its start
- * @return {number} (job 620) how many units the gaps take from the first n (≤ 0)
+ * @return {number} (job 620) how many units the gaps take from the first n (≤ 0); (job 627) magnifiers add some
  */
 function squeezed(G, n) {
 	let s = 0
@@ -1229,68 +1398,71 @@ export function alwaysAbove(kind) {
  */
 export function cardSize(data, dense) {
 	const s = eventSize(data)
-	return dense && s.kind === 'card' ? { ...s, w: COMPACT_W, h: COMPACT_H, compact: true } : { ...s, compact: false }
+	// (job 635) an export with uncut texts: its own model gives a card the room its whole text needs (never stored)
+	const x = Number.isFinite(data?.xH) && data.xH > 0 ? data.xH : 0
+	return dense && s.kind === 'card' ? { ...s, w: COMPACT_W, h: COMPACT_H + x, compact: true } : { ...s, h: s.h + x, compact: false }
 }
 
 /**
- * (Job 528, F14) Which periods lie on the line and which are brackets. (Job
- * 567) The one created first wins: those with display 'line' first, then
- * the automatic ones, each by id (item ids are ULIDs and sort by creation
- * time; a period not yet created, '￿' + i, is the newest). One with
- * display 'bracket' is a bracket, any other lies on the line unless it
- * overlaps one already there (sharing an end is no overlap), then it is a
- * bracket too. Brackets take stack levels (stackLevels).
+ * (Job 635) The periods of a chronology for periodPlaces: in an export with uncut texts (a period with data.xW, the
+ * width of its whole label, set only in the export's own model) each with x0, x1, its bracket and its label centred on
+ * it, so two labels never share a level where they would meet; else as given.
  *
- * @param {Array<{id: string, from: string, to: string, display?: string}>} periods (chdates checked)
- * @param {'created'|'start'} [order] 'start': the rule before job 567 (by the year of from, then id; display 'line'
- *   no different from an automatic one), for a chronology laid out by it (shownPlaces)
- * @return {{places: Map<string, {bracket: boolean, level: number}>, levels: number}} levels: the number of bracket levels
+ * @param {Array<{id: string, from: string, to: string, xW?: number}>} periods
+ * @param {object} line the line (chronoLine)
+ * @param {number} W the chronology's width
+ * @param {string} today the local date of today
+ * @return {Array<object>} the periods, with x0 and x1 when one has xW
  */
-export function periodPlaces(periods, order = 'created') {
-	const list = periods.map((p) => {
-		const a = yearValue(p.from)
-		const b = yearValue(p.to)
-		return { ...p, a: Math.min(a, b), b: Math.max(a, b) }
+export function periodSpans(periods, line, W, today) {
+	if (!periods.some((p) => Number.isFinite(p.xW) && p.xW > 0)) return periods
+	return periods.map((p) => {
+		const a = xOf(line, p.from, W, today)
+		const b = xOf(line, p.to, W, today)
+		const lo = Math.min(a, b)
+		const hi = Math.max(a, b)
+		const half = (Number.isFinite(p.xW) && p.xW > 0 ? p.xW : 0) / 2 + SPAN_GAP
+		const mid = (lo + hi) / 2
+		return { ...p, x0: Math.min(lo, mid - half), x1: Math.max(hi, mid + half) }
 	})
-	const byId = (p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0)
-	const rank = (p) => (p.display === 'line' ? 0 : 1)
-	const line = []
-	const brackets = []
-	const sorted = order === 'start' ? [...list].sort((p, q) => p.a - q.a || byId(p, q)) : [...list].sort((p, q) => rank(p) - rank(q) || byId(p, q))
-	for (const p of sorted) {
-		if (p.display !== 'bracket' && !line.some((q) => p.a < q.b && q.a < p.b)) line.push(p)
-		else brackets.push(p)
+}
+
+/** (Job 635) The least gap between two labels of periods on one level (export with uncut texts). */
+const SPAN_GAP = 6
+
+/**
+ * (Job 528, F14; job 626: every period) The levels of the brackets (stackLevels). A stored data.display ('line',
+ * 'bracket') is valid and means nothing any more.
+ *
+ * @param {Array<{id: string, from: string, to: string}>} periods (chdates checked)
+ * @return {{places: Map<string, number>, levels: number}} each period's level from 0; levels: their number
+ */
+export function periodPlaces(periods) {
+	// (job 635) by their spans when periodSpans gave them (an export with uncut texts)
+	if (periods.length > 0 && periods.every((p) => Number.isFinite(p.x0) && Number.isFinite(p.x1))) {
+		const list = [...periods].sort((p, q) => p.x0 - q.x0 || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
+		const ends = []
+		const places = new Map()
+		for (const p of list) {
+			let k = ends.findIndex((e) => e <= p.x0)
+			if (k < 0) {
+				k = ends.length
+				ends.push(p.x1)
+			} else ends[k] = p.x1
+			places.set(p.id, k)
+		}
+		return { places, levels: ends.length }
 	}
-	const places = new Map()
-	for (const p of line) places.set(p.id, { bracket: false, level: 0 })
-	const lv = stackLevels(brackets)
-	let levels = 0
-	for (const p of brackets) {
-		const l = lv.get(p.id) ?? 0
-		places.set(p.id, { bracket: true, level: l })
-		levels = Math.max(levels, l + 1)
-	}
-	return { places, levels }
+	const places = stackLevels(periods.map((p) => (yearValue(p.to) < yearValue(p.from) ? { ...p, from: p.to, to: p.from } : p)))
+	return { places, levels: Math.max(-1, ...places.values()) + 1 }
 }
 
 /**
- * (Job 567) Where the periods of a chronology are drawn: as its layout placed them. A chronology laid out before job
- * 567 by the old rule (periodPlaces 'start') keeps that look until its next layout (layoutOps always takes the new
- * one), so a band is never drawn in a bracket's box nor a bracket over the line. Placed = a box that crosses the
- * line lies on it, one below it is a bracket.
- *
- * @param {Array<{id: string, from: string, to: string, display?: string, y?: number, h?: number}>} periods y, h:
- *   the stored box in the chronology (missing: not checked)
- * @param {number} lineY the line's y in the chronology
- * @return {{places: Map<string, {bracket: boolean, level: number}>, levels: number}} as periodPlaces
+ * @param {number} level a bracket's level
+ * @return {number} the top of its box below the line
  */
-export function shownPlaces(periods, lineY) {
-	const fits = (pl) => periods.every((p) => !Number.isFinite(p.y) || !Number.isFinite(p.h) || !Number.isFinite(lineY)
-		|| (p.y < lineY && p.y + p.h > lineY) === !pl.places.get(p.id)?.bracket)
-	const now = periodPlaces(periods)
-	if (fits(now)) return now
-	const old = periodPlaces(periods, 'start')
-	return fits(old) ? old : now
+export function bracketTop(level) {
+	return BRACKET_Y + level * BRACKET_STEP - BRACKET_H / 2
 }
 
 /**
@@ -1302,29 +1474,17 @@ export function periodName(data) {
 }
 
 /**
- * @param {string} name a period's name
- * @param {number} w the width of its band
- * @return {boolean} (job 545; the rule chronoView.js draws by since job 528) the name fits inside the band
- */
-export function nameFits(name, w) {
-	return boldLineWidth(name, BAND_NAME_SIZE) + 2 * BAND_PAD <= w
-}
-
-/**
  * (Job 528; job 545, round 6b step 5) The rows under the line: the labels of the years right under it (YEAR_Y),
- * then the rows of the brackets and of the names of periods on the line that do not fit their band (BRACKET_Y,
- * BRACKET_STEP); the cards below start at EV_BELOW without such rows, else at EV_BELOW_ROWS, lower by
- * BRACKET_STEP per bracket level beyond two.
+ * then the brackets (BRACKET_Y, BRACKET_STEP); the cards below start at EV_BELOW without brackets, else at
+ * EV_BELOW_ROWS, lower by BRACKET_STEP per level beyond two.
  *
  * @param {number} levels the number of bracket levels
- * @param {boolean} [nameBelow] the name of a period on the line lies under its band
- * @return {{shift: number, yearY: number, belowStart: number, rows: boolean}} shift: how far the cards below move
- *   down for brackets beyond two levels; yearY the labels' middle, belowStart the top of the cards below (from the line)
+ * @return {{belowStart: number, rowsEnd: number}} belowStart the top of the cards
+ *   below, rowsEnd the end of the rows (from the line)
  */
-export function chronoMetrics(levels, nameBelow = false) {
-	const rows = levels > 0 || nameBelow === true
-	const shift = BRACKET_STEP * Math.max(0, levels - 2)
-	return { shift, yearY: YEAR_Y, belowStart: rows ? EV_BELOW_ROWS + shift : EV_BELOW, rows }
+export function chronoMetrics(levels) {
+	const rows = levels > 0
+	return { belowStart: rows ? EV_BELOW_ROWS + BRACKET_STEP * Math.max(0, levels - 2) : EV_BELOW, rowsEnd: rows ? bracketTop(levels - 1) + BRACKET_H : YEAR_Y + YEAR_HALF }
 }
 
 /**
@@ -1366,8 +1526,9 @@ export function parentChrono(model, item) {
  * @param {string} [today] the local date of today
  * @param {{x: number, w: number}|null} [start] (job 528) its box where the drag started (world): an event's date is read at
  *   its point's place in it (eventPointDx; the model may already hold the moved item); null: the item as stored
- * @return {{x: number, y: number, at?: string, from?: string, to?: string, stopped?: string}|null} world x, y and the new
- *   dates (job 550: stopped, the last date of the line it stopped at); null: no such item
+ * @return {{x: number, y: number, at?: string, from?: string, to?: string, stopped?: string, stoppedStart?: string}|null} world
+ *   x, y and the new dates (job 550: stopped, the last date of the line it stopped at; stoppedStart: the first one);
+ *   null: no such item
  */
 export function snapDrag(model, item, box, today = localToday(), start = null) {
 	const pc = parentChrono(model, item)
@@ -1376,13 +1537,17 @@ export function snapDrag(model, item, box, today = localToday(), start = null) {
 	const y = a.y + item.y
 	// (job 550, design round 6b step 8) an even or "lens" line stops it at its last date (stopped: that date)
 	const last = ch.scale !== 'log' ? lastOn(ch, dateAt(ch, lineEnd(ch, a.w), a.w, today)) : null
+	// every line stops it at its first date (stoppedStart: that date)
+	const first = firstOn(ch, a.w, today)
 	if (item.data.kind === 'chEvent') {
 		// (job 528) the date at its point, not at the middle of its box
 		const dx = eventPointDx(ch, a.w, start ? { x: start.x - a.x, w: start.w, data: item.data } : item, today)
 		let at = dateAt(ch, box.x + dx - a.x, a.w, today)
 		const c = last !== null ? clampDates(ch, a.w, { at }, last, today) : null
 		if (c?.stopped) at = c.dates.at
-		return { x: a.x + xOf(ch, at, a.w, today) - dx, y, at, ...(c?.stopped ? { stopped: last } : {}) }
+		const s = clampStart(ch, a.w, { at }, first, today)
+		if (s.stopped) at = s.dates.at
+		return { x: a.x + xOf(ch, at, a.w, today) - dx, y, at, ...(c?.stopped ? { stopped: last } : {}), ...(s.stopped ? { stoppedStart: first } : {}) }
 	}
 	if (!checkDate(item.data.from) || !checkDate(item.data.to)) return null
 	const from = dateAt(ch, box.x - a.x, a.w, today)
@@ -1392,7 +1557,8 @@ export function snapDrag(model, item, box, today = localToday(), start = null) {
 		: dateAt(ch, xOf(ch, from, a.w, today) + (xOf(ch, item.data.to, a.w, today) - xOf(ch, item.data.from, a.w, today)), a.w, today)
 	const c = last !== null ? clampDates(ch, a.w, { from, to }, last, today) : null
 	if (c?.stopped) return { x: a.x + xOf(ch, c.dates.from, a.w, today), y, from: c.dates.from, to: c.dates.to, stopped: last }
-	return { x: a.x + xOf(ch, from, a.w, today), y, from, to }
+	const s = clampStart(ch, a.w, { from, to }, first, today)
+	return { x: a.x + xOf(ch, s.dates.from, a.w, today), y, from: s.dates.from, to: s.dates.to, ...(s.stopped ? { stoppedStart: first } : {}) }
 }
 
 /**
@@ -1426,6 +1592,44 @@ export function clampDates(ch, W, d, last, today) {
 }
 
 /**
+ * @param {object} ch the line
+ * @param {number} W its frame's width
+ * @param {string} today the local date of today
+ * @return {string} the first date a child may take in a drag: the one at the line's left end. A logarithmic line
+ *   rounds its dates: the first rounded one that does not lie left of that end (else the line would grow for it)
+ */
+export function firstOn(ch, W, today) {
+	const pad = padOf(ch)
+	const d = dateAt(ch, pad, W, today)
+	if (ch.scale !== 'log') return d
+	for (let i = 0; i <= 64; i++) {
+		const r = dateAt(ch, pad + i / 4, W, today)
+		if (xOf(ch, r, W, today) >= pad) return r
+	}
+	return d
+}
+
+/**
+ * Dates stopped at the first date of the line (the left counterpart of clampDates): an event on it, a period with its
+ * start on it and its length on the line kept.
+ *
+ * @param {object} ch the line
+ * @param {number} W its frame's width
+ * @param {{at?: string, from?: string, to?: string}} d the dates
+ * @param {string} first the first date (firstOn)
+ * @param {string} today the local date of today
+ * @return {{dates: object, stopped: boolean}}
+ */
+export function clampStart(ch, W, d, first, today) {
+	const lim = yearValue(first)
+	if (d.at !== undefined) return yearValue(d.at) < lim - 1e-9 ? { dates: { at: first }, stopped: true } : { dates: d, stopped: false }
+	if (!checkDate(d.from) || yearValue(d.from) >= lim - 1e-9) return { dates: d, stopped: false }
+	const len = xOf(ch, d.to, W, today) - xOf(ch, d.from, W, today)
+	const to = dateAt(ch, xOf(ch, first, W, today) + len, W, today)
+	return { dates: { from: first, to: yearValue(to) < lim ? first : to }, stopped: true }
+}
+
+/**
  * The live edges of a period whose end is dragged by a handle.
  *
  * @param {object} model SceneModel
@@ -1444,6 +1648,8 @@ export function snapEdges(model, item, box, moving, today = localToday()) {
 	// (job 550) the right edge stops at the last date of an even or "lens" line
 	const last = moving.right && ch.scale !== 'log' ? lastOn(ch, dateAt(ch, lineEnd(ch, a.w), a.w, today)) : null
 	if (last !== null && yearValue(to) > yearValue(last) + 1e-9) to = last
+	// the left edge at the first date of any line
+	if (moving.left) from = clampStart(ch, a.w, { at: from }, firstOn(ch, a.w, today), today).dates.at
 	if (yearValue(to) < yearValue(from)) {
 		if (moving.left) from = to
 		else to = from
@@ -1456,7 +1662,7 @@ export function snapEdges(model, item, box, moving, today = localToday()) {
 /** The names of chronoCsv's head and of its looks (job 528), untranslated. */
 export const CSV_HEAD = Object.freeze({
 	kind: 'Kind', text: 'Text', start: 'Start date', end: 'End date', event: 'Event', period: 'Period', look: 'Look', category: 'Category',
-	point: 'Dot', card: 'Card', image: 'Picture card', big: 'Key event', line: 'On the line', bracket: 'Bracket',
+	point: 'Dot', card: 'Card', image: 'Picture card', big: 'Key event', bracket: 'Bracket',
 })
 
 /**
@@ -1465,7 +1671,7 @@ export const CSV_HEAD = Object.freeze({
  * @param {string} [sep] separator (table.js csvSeparator)
  * @param {object} [head] the names (translated, CSV_HEAD's keys; a missing one in English)
  * @return {string|null} UTF-8 with BOM, CRLF after every line; null for no chronology. (Job 528) the columns
- *   Look (as drawn: an event's kind, a period on the line or a bracket) and Category (its name) after the dates
+ *   Look (an event's kind, a period's bracket) and Category (its name) after the dates
  */
 export function chronoCsv(model, id, sep = ',', head = CSV_HEAD) {
 	const it = model?.has?.(id) ? model.get(id) : null
@@ -1481,10 +1687,9 @@ export function chronoCsv(model, id, sep = ',', head = CSV_HEAD) {
 		if (!checkDate(start) || (!ev && !checkDate(c.data.to))) continue
 		kids.push({ cid, c, ev, start })
 	}
-	const pl = shownPlaces(kids.filter((k) => !k.ev).map((k) => ({ id: k.cid, from: k.c.data.from, to: k.c.data.to, display: k.c.data.display, y: k.c.y, h: k.c.h })), lineYOf(it.data, it.h))
 	const rows = kids.map(({ cid, c, ev, start }) => {
 		const text = plainText(typeof c.data.text === 'string' ? c.data.text : '')
-		const look = ev ? hd[eventSize(c.data).kind] : hd[pl.places.get(cid)?.bracket ? 'bracket' : 'line']
+		const look = ev ? hd[eventSize(c.data).kind] : hd.bracket
 		const cat = ev ? (cats.get(c.data.cat) ?? '') : ''
 		return { y: yearValue(start), top: c.y, line: [ev ? hd.event : hd.period, text, start, ev ? '' : c.data.to, look, cat] }
 	})

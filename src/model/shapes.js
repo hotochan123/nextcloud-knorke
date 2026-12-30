@@ -379,7 +379,7 @@ export const SHAPES = deepFreeze({
 		create: { w: 22, h: 22, style: { fill: TL_MS_FILL, stroke: TL_MS_STROKE, strokeWidth: TL_MS_STROKE_W } },
 	},
 	// job 509: an event of a chronology (a card with its date and text, a stem and a point on the line; the card above
-	// or below by data.side, scene/nodes/shape.js) and a period (a band along the line); model/chrono.js, BoardSession places them
+	// or below by data.side, scene/nodes/shape.js) and a period (a bracket below the line); model/chrono.js, BoardSession places them
 	chEvent: {
 		hit: 'box', outline: null, corner: 8, pad: 8, text: [0, 0, 1, 1], anchors: SIDES,
 		create: { w: 160, h: 120, style: { fill: CH_EVENT_FILL, stroke: CH_EVENT_STROKE, strokeWidth: 1, align: 'left', valign: 'top', fontSize: 14 } },

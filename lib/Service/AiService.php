@@ -714,13 +714,22 @@ class AiService {
         $sel = $this->live($board, $ids);
         $frameIds = array_map(static fn (array $it): string => $it['id'], array_filter($sel, static fn (array $it): bool => $it['t'] === 'frame'));
         $kids = [];
-        if ($frameIds !== []) {
-            $childIds = array_keys($this->items->liveChildren($board, array_values($frameIds)));
-            if (count($childIds) + count($sel) > AiLayout::MAX_ITEMS) {
+        $seen = array_fill_keys(array_column($sel, 'id'), true);
+        $read = [];
+        // level by level: frames lie in frames, and the limit counts all of it
+        while ($frameIds !== []) {
+            $read += array_fill_keys($frameIds, true);
+            $childIds = array_map('strval', array_keys($this->items->liveChildren($board, array_values($frameIds))));
+            $seen += array_fill_keys($childIds, true);
+            if (count($seen) > AiLayout::MAX_ITEMS) {
                 throw new HttpError(400, 'ai_too_much', '', ['max' => AiLayout::MAX_ITEMS]);
             }
-            foreach ($this->live($board, array_map('strval', $childIds)) as $k) {
+            $frameIds = [];
+            foreach ($this->live($board, $childIds) as $k) {
                 $kids[(string)$k['parent']][] = $k;
+                if ($k['t'] === 'frame' && !isset($read[$k['id']])) {
+                    $frameIds[] = $k['id'];
+                }
             }
         }
         $in = AiLayout::summaryInput($sel, $kids);

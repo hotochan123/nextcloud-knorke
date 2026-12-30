@@ -10,6 +10,7 @@ namespace OCA\Knorke\Listener;
 use OCA\Knorke\Service\Access;
 use OCA\Knorke\Service\BoardService;
 use OCA\Knorke\Service\CommentService;
+use OCA\Knorke\Service\HistoryStore;
 use OCA\Knorke\Service\SyncService;
 use OCA\Knorke\Service\ShapeLibStore;
 use OCA\Knorke\Service\TemplateStore;
@@ -34,7 +35,9 @@ use Psr\Log\LoggerInterface;
  * 203, ShapeLibStore::onUserDeleted) go with its suggestions; adopted
  * libraries stay. Its @-mentions in comments become "Deleted user" (factory
  * job 249, CommentService::onUserDeleted), so a later account with the same
- * uid never shows up there. Nothing may escape from here: an exception would abort
+ * uid never shows up there. Its emoji reactions stay as those of a deleted
+ * account (SyncService::forgetReactions). Last, the saved history states
+ * forget it too, in the background (HistoryStore::forgetAccount). Nothing may escape from here: an exception would abort
  * Nextcloud's own clean-up of the account; each part runs on its own.
  *
  * @template-implements IEventListener<UserDeletedEvent>
@@ -49,6 +52,7 @@ class UserDeletedListener implements IEventListener {
         private TemplateStore $templates,
         private ?ShapeLibStore $shapeLibs = null,
         private ?CommentService $comments = null,
+        private ?HistoryStore $history = null,
     ) {
     }
 
@@ -73,6 +77,11 @@ class UserDeletedListener implements IEventListener {
             $this->logger->error('Knorke: removing a deleted account from its locks failed', ['exception' => $e, 'app' => 'knorke']);
         }
         try {
+            $this->sync->forgetReactions('u:' . $uid, (int)floor(microtime(true) * 1000));
+        } catch (\Throwable $e) {
+            $this->logger->error('Knorke: rewriting the reactions of a deleted account failed', ['exception' => $e, 'app' => 'knorke']);
+        }
+        try {
             $this->templates->onUserDeleted($uid);
         } catch (\Throwable $e) {
             $this->logger->error('Knorke: cleaning up the templates of a deleted account failed', ['exception' => $e, 'app' => 'knorke']);
@@ -86,6 +95,11 @@ class UserDeletedListener implements IEventListener {
             $this->comments?->onUserDeleted($uid);
         } catch (\Throwable $e) {
             $this->logger->error('Knorke: rewriting the mentions of a deleted account failed', ['exception' => $e, 'app' => 'knorke']);
+        }
+        try {
+            $this->history?->forgetAccount($uid, (int)floor(microtime(true) * 1000));
+        } catch (\Throwable $e) {
+            $this->logger->error('Knorke: taking a deleted account out of the board history failed', ['exception' => $e, 'app' => 'knorke']);
         }
     }
 }

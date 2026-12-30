@@ -29,6 +29,7 @@ import { flowLayout, GAP_Y, laneLayout } from '../board/aiFlow.js'
 import { WS_FILLS, workshopParts } from '../board/aiWorkshop.js'
 import { mindmapFromOutline, mindmapLayout } from '../model/mindmap.js'
 import { hasLabel } from '../model/shapes.js'
+import { wrapLabel } from '../model/text.js'
 import { t } from '../util/l10n.js'
 
 /** Characters of a node's label in the preview. */
@@ -94,6 +95,30 @@ function seeded() {
 	}
 }
 
+/** (Job 774) Font size and line height of a box's text in a preview, the width a label below its box may take. */
+const FS = 15
+const LINE = 18
+const BELOW_W = 120
+
+/**
+ * (Job 774) The lines of a box's label: wrapped inside its box (a diamond's
+ * inside its middle), one below the box (ty) at BELOW_W, the last line that
+ * fits ends in "…".
+ *
+ * @param {{label: string, x: number, y: number, w: number, h: number, ty?: number, slim?: boolean}} b box
+ * @return {{text: string, y: number}[]} each line with its middle
+ */
+export function labelRows(b) {
+	const below = b.ty !== undefined
+	const w = below ? Math.max(b.w, BELOW_W) : b.w * (b.slim ? 0.62 : 1) - 16
+	const max = below ? 2 : Math.max(1, Math.floor((b.h * (b.slim ? 0.6 : 1) - 8) / LINE))
+	const all = wrapLabel(b.label, Math.max(FS, w), FS).map((x) => x.text.trim())
+	const rows = all.slice(0, max)
+	if (all.length > max) rows[max - 1] = rows[max - 1].replace(/.$/u, '…')
+	const mid = below ? b.ty : b.y + b.h / 2 - ((rows.length - 1) * LINE) / 2
+	return rows.map((text, i) => ({ text, y: r(mid + i * LINE) }))
+}
+
 /** (Job 269) Room right of the boxes for each back arrow of a flowchart preview. */
 const BACK_STEP = 14
 
@@ -137,7 +162,7 @@ export function flowPreview(flow) {
 	const dx = -l.x
 	const boxes = l.nodes.map((nd, i) => ({
 		key: 'n' + i, x: nd.x + dx, y: nd.y, w: nd.w, h: nd.h, root: false, stroke: '#3d4044', fill: '#ffffff',
-		label: previewLabel(nd.text), d: flowOutline(nd.kind, nd.x + dx, nd.y, nd.w, nd.h),
+		label: previewLabel(nd.text), slim: nd.kind === 'diamond', d: flowOutline(nd.kind, nd.x + dx, nd.y, nd.w, nd.h),
 	}))
 	const lines = []
 	const labels = []
@@ -146,7 +171,8 @@ export function flowPreview(flow) {
 		const a = boxes[e.from]
 		const b = boxes[e.to]
 		const label = e.label === '' ? '' : previewLabel(e.label)
-		if (e.back) {
+		// (job 774) a second arrow between the same two boxes runs around them too
+		if (e.back || e.twin > 0) {
 			lane += BACK_STEP
 			const y1 = a.y + a.h / 2
 			const y2 = b.y + b.h / 2
@@ -248,7 +274,7 @@ export function lanePreview(flow, shape) {
 		const below = process && hasLabel(nd.kind)
 		return {
 			key: 'n' + i, x: nd.x, y: nd.y, w: nd.w, h: nd.h, root: false, stroke: '#3d4044', fill: '#ffffff',
-			label: previewLabel(nd.text), ty: below ? nd.y + nd.h + 16 : undefined,
+			label: previewLabel(nd.text), ty: below ? nd.y + nd.h + 16 : undefined, slim: nd.kind === 'diamond',
 			sw: nd.kind.startsWith('bpmnEnd') ? 4 : 2,
 			d: process ? bpmnOutline(nd.kind, nd.x, nd.y, nd.w, nd.h) : flowOutline(nd.kind, nd.x, nd.y, nd.w, nd.h),
 		}
@@ -262,7 +288,12 @@ export function lanePreview(flow, shape) {
 		const b = boxes[e.to]
 		const label = e.label === '' ? '' : previewLabel(e.label)
 		let d
-		if (e.back) {
+		if (e.twin > 0) {
+			// (job 774) a second arrow between the same two boxes below them
+			const y = Math.max(a.y + a.h, b.y + b.h) + 8 + 6 * e.twin
+			d = `M${r(a.x + a.w / 2)} ${r(a.y + a.h)}V${r(y)}H${r(b.x + b.w / 2)}V${r(b.y + b.h)}`
+			if (label) labels.push({ x: r(a.x + a.w / 2 + 4), y: r(y - 3), text: label })
+		} else if (e.back) {
 			// (round 1) above the boxes: the label of an event or gateway is below it
 			const y = Math.max(2, Math.min(a.y, b.y) - 12 - BACK_DROP * backs++)
 			d = `M${r(a.x + a.w / 2)} ${r(a.y)}V${r(y)}H${r(b.x + b.w / 2)}V${r(b.y)}`

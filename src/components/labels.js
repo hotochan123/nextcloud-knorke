@@ -453,3 +453,37 @@ export function planFieldNotice(field) {
 	if (field === 'progress') return t('knorke', 'Type a whole number from 0 to 100.')
 	return t('knorke', 'Not a date. Type e.g. {example}.', { example: inputDay('2026-11-30', language()) + ', 30.11.2026' })
 }
+
+/**
+ * (Job 647) The name of a search hit's kind (board/search.js hitWhat), as
+ * Knorke names the item elsewhere; a real or unknown shape is "Shape".
+ *
+ * @param {{what?: string, kind?: string, resolved?: boolean}} h a hit
+ * @return {string} label
+ */
+export function searchHitLabel(h) {
+	const what = typeof h?.what === 'string' ? h.what : h?.kind
+	if (typeof what === 'string' && what.startsWith('bpmn:')) {
+		const kind = what.slice(5)
+		const l = shapeKindLabel(kind)
+		return l === kind ? t('knorke', 'Shape') : l
+	}
+	switch (what) {
+	case 'note': return t('knorke', 'Note')
+	case 'text': return t('knorke', 'Text')
+	case 'table': return t('knorke', 'Table')
+	case 'frame': return frameKindLabel('frame')
+	case 'chrono': return frameKindLabel('chrono')
+	case 'plan': return frameKindLabel('timeline')
+	case 'lanes': return frameKindLabel('lanes')
+	case 'event': return t('knorke', 'Event')
+	case 'period': return t('knorke', 'Period')
+	case 'bar': return t('knorke', 'Bar')
+	case 'milestone': return t('knorke', 'Milestone')
+	case 'symbol': return t('knorke', 'Symbol')
+	case 'pad': return noteTypeLabel('pad')
+	case 'mmnode': return t('knorke', 'Mind map node')
+	case 'comment': return h.resolved ? t('knorke', 'Resolved comment') : t('knorke', 'Open comment')
+	default: return t('knorke', 'Shape')
+	}
+}

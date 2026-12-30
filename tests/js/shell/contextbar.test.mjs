@@ -480,7 +480,7 @@ test('job 135 (AK3): the row "On this board": only with board colours, up to BOA
 		assert.match(sw, i === 1 ? /aria-pressed="true"/ : /aria-pressed="false"/, 'the common colour is pressed')
 	}
 	assert.ok(html.indexOf('data-knorke-board-colors') > html.indexOf('knorke-contextbar__colors--grid'), 'job 230: after the grid')
-	assert.ok(html.indexOf('data-knorke-board-colors') < html.indexOf('data-knorke-action="custom-color"'), 'job 230: before "Custom color…" and its hex row')
+	assert.ok(html.indexOf('data-knorke-board-colors') < html.indexOf('data-knorke-action="custom-color"'), 'job 230: before "Custom color …" and its hex row')
 	assert.ok(html.indexOf('data-knorke-board-colors') < html.indexOf('aria-label="Opacity"'), 'before the opacity row')
 	// at most BOARD_COLORS_MAX; a value that is no colour is left out
 	const many = Array.from({ length: 10 }, (_, i) => '#00000' + i)

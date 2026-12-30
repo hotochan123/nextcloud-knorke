@@ -16,6 +16,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { readFileSync } from 'node:fs'
 import { changePreview } from '../../../src/board/aiChange.js'
 import { checkable } from '../../../src/board/checkOffer.js'
@@ -106,9 +107,8 @@ test('AK2 an inclusive join is only a hint; too many states a hint, never a hang
 		nodes.push([`x${b}`, 'bpmnExclusive'], [`a${b}`, 'bpmnTask'], [`c${b}`, 'bpmnTask'], [`m${b}`, 'bpmnExclusive'])
 		edges.push(['p', `x${b}`], [`x${b}`, `a${b}`, 'a'], [`x${b}`, `c${b}`, 'c'], [`a${b}`, `m${b}`], [`c${b}`, `m${b}`], [`m${b}`, 'j'])
 	}
-	const t0 = performance.now()
-	assert.deepEqual(rules(g(nodes, edges)), [['too-large', 'hint', ['s']]])
-	assert.ok(performance.now() - t0 < 5000, 'stops at STATE_MAX')
+	const { result } = assertFast(5000, () => rules(g(nodes, edges)), { label: 'stops at STATE_MAX' })
+	assert.deepEqual(result, [['too-large', 'hint', ['s']]])
 	assert.equal(STATE_MAX, 20000)
 })
 
@@ -209,16 +209,11 @@ test('AK5 the same diagram gives the same list; 50 nodes and 100 flows in time',
 	// 100 flows: each flow twice (implicit splits and joins, many more states)
 	const big = g(nodes, edges)
 	assert.equal(big.nodes.length, 46)
-	const t0 = performance.now()
-	const a = checkGraph(big)
-	assert.ok(performance.now() - t0 < 500, 'under 500 ms')
+	const a = assertFast(500, () => checkGraph(big), { label: 'checkGraph 46 nodes' }).result
 	assert.deepEqual(a.findings, [])
 	const many = g(nodes, [...edges, ...edges])
 	assert.ok(many.edges.length >= 100)
-	const t1 = performance.now()
-	const b1 = checkGraph(many)
-	const ms = performance.now() - t1
-	assert.ok(ms < 500, 'under 500 ms with 100 flows: ' + ms)
+	const b1 = assertFast(500, () => checkGraph(many), { label: 'checkGraph 100 flows' }).result
 	assert.deepEqual(checkGraph(many), b1, 'the same result twice')
 	assert.deepEqual(checkGraph(structuredClone(XOR)), checkGraph(XOR))
 })

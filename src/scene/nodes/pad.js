@@ -29,6 +29,7 @@ import {
 } from '../../model/tokens.js'
 import { paintShade } from './shade.js'
 import { SHAPE_BASE, makeGroup, place, positive, str } from './common.js'
+import { isCutText, uncutText } from '../exportUncut.js'
 
 /**
  * (Job 263) The colours of a pad from its fill.
@@ -79,10 +80,39 @@ function addTitle(ctx, entry, item, abs) {
 		ellipsis: true,
 		padding: 0,
 		visible: !entry.textHidden,
+		// (job 635) in scope of an export with uncut texts
+		uncut: true,
 	})
 	title.transformsEnabled('position')
 	entry.root.add(title)
 	entry.parts.text = title
+}
+
+/**
+ * (Job 635) An export with uncut texts: a title cut at the pad's width wraps at words; the binding grows by the lines
+ * it gained and the pad (box and sheets, line and tear line with it) as much downwards. Its whole outline is the
+ * root's uncutRect (the export's bounds).
+ *
+ * @param {object} ctx builder context (uncut, Text)
+ * @param {object} entry node entry
+ * @param {{w:number, h:number}} abs absolute box
+ */
+function uncutTitle(ctx, entry, abs) {
+	const title = entry.parts.text
+	if (ctx.uncut !== true || !title || !isCutText(title)) return
+	const l = padLayout(abs.w, abs.h)
+	const one = l.font * title.lineHeight()
+	const a = uncutText(ctx, { ...title.getAttrs(), height: one })
+	const extra = Math.max(0, a.height - one)
+	if (!(extra > 0)) return
+	const { sheets, body, band, line, tear } = entry.parts
+	for (const sheet of sheets) sheet.height(abs.h + extra)
+	body.height(abs.h + extra)
+	band.height(l.bind + extra)
+	line.points([0, l.bind + extra, abs.w, l.bind + extra])
+	tear.points([l.tearX0, l.tear + extra, l.tearX1, l.tear + extra])
+	title.setAttrs({ wrap: 'word', ellipsis: false, height: l.bind + extra })
+	entry.root.setAttr('uncutRect', { x: 0, y: 0, w: abs.w, h: abs.h + extra + PAD_SHEETS * PAD_SHEET_OFFSET })
 }
 
 /**
@@ -169,6 +199,7 @@ export const pad = {
 		const entry = { root, parts: { shade, sheets, body, band, line, tear, text: null }, lod, transforms: null, textHidden }
 		if (lod === 0) {
 			addTitle(ctx, entry, item, abs)
+			uncutTitle(ctx, entry, abs)
 		}
 		place(entry, abs)
 		return entry

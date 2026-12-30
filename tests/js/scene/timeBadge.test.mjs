@@ -146,11 +146,11 @@ describe('job 523 AK6: the date badge', () => {
 		setup([chrono(), { id: P, t: 'shape', x: 80, y: 170, w: 160, h: 20, r: 0, z: 'i1', parent: F, data: { kind: 'chPeriod', from: '2017', to: '2019' }, style: {} }])
 		h.scene.setSelection([P])
 		h.frame()
-		h.pointer('pointerdown', 344, 294)
-		h.pointer('pointermove', 344 + 100, 294)
+		h.pointer('pointerdown', 344, 354)
+		h.pointer('pointermove', 344 + 100, 354)
 		h.frame()
 		assert.equal(h.scene.stats().timeBadge, '2017 – 2020')
-		h.pointer('pointerup', 344 + 100, 294)
+		h.pointer('pointerup', 344 + 100, 354)
 	})
 
 	test('a note and two bars show none; (job 539) a bar dragged below the plan stops in its last row', () => {

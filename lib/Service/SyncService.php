@@ -94,8 +94,10 @@ class SyncService {
     /** The two ends of a connector, each ONE register (SPEC-M1 §4.7 rule 14). */
     private const END_PATHS = ['data.start', 'data.end'];
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
+    /** (job 625) `locked` of a tombstone whose lock its revive brings back; a 1 there is a leftover and never comes back. */
+    private const LOCKED_KEPT = 2;
     /** Containers are walked upwards at most this far (cycle guard, §4.7 rule 6). */
-    private const MAX_ANCESTORS = 8;
+    public const MAX_ANCESTORS = 8;
 
     /** (job 275) The board of the running writeBatch and its meta.private (false = not read yet); null outside a batch. */
     private ?int $batchBoard = null;
@@ -189,10 +191,11 @@ class SyncService {
      *  - patch (any path, keep too) or remove of a locked item: `itemlocked`,
      *    before checkPatch, the text lease and the references, for every
      *    role (no silent bypass: a moderator unlocks first)
-     *  - put: never checked here (a live item is `dup`; a tombstone is never
-     *    locked: the remove of writeBatch step 5 clears the three lock
-     *    columns, and ItemStore::reviveItem clears them again); vote ops
-     *    (VoteService passes them here) never see the lock
+     *  - put: never checked here (a live item is `dup`; the remove of
+     *    writeBatch step 5 clears the lock of a tombstone, except the one
+     *    authorizeWith() let go, job 625); vote ops (VoteService passes them
+     *    here) never see the lock
+     * A remove with `with` (job 625) goes through authorizeWith() as well.
      * A gone item ($cur null) is left to the state machine (`gone`).
      *
      * Private writing (job 275), inside a batch only (meta.private read once
@@ -243,6 +246,56 @@ class SyncService {
         }
         $mine = ($lock['by'] ?? null) !== null && $lock['by'] === $p->id;
         return $mine || $p->canModerate() ? null : 'itemlocked';
+    }
+
+    /**
+     * (Job 625) The right to remove an item as content of the chronology or
+     * project plan `with`, which its client deletes too (last, perhaps in a
+     * later request). While that container lives:
+     *  - $p may not remove it at this point of the batch (locked, or the frame
+     *    of private writing) → the same code for the item, so a plan someone
+     *    locks meanwhile is never left empty
+     *  - a locked item goes with it when the container is a chronology or a
+     *    plan and the item lies in it (a connector: both ends)
+     * Otherwise $deny, the answer of authorize(), stands.
+     */
+    private function authorizeWith(Principal $p, int $board, array &$work, array &$rows, string $id, string $with, ?string $deny): ?string {
+        $cont = self::liveCur($work, $rows, $with);
+        if ($cont === null) {
+            return $deny;
+        }
+        $no = $this->authorize($p, ['o' => 'remove', 'id' => $with], $cont, $rows[$with] ?? null);
+        if ($no !== null) {
+            return $no;
+        }
+        if ($deny !== 'itemlocked' || $cont['t'] !== 'frame' || (($cont['data']['tl'] ?? null) === null && ($cont['data']['ch'] ?? null) === null)) {
+            return $deny;
+        }
+        $cur = $work[$id]['cur'];
+        $inside = $cur['t'] === 'connector'
+            ? [self::boundItem($cur['data']['start'] ?? null), self::boundItem($cur['data']['end'] ?? null)]
+            : [$id];
+        foreach ($inside as $one) {
+            if ($one === null || !$this->liesIn($board, $work, $rows, $one, $with)) {
+                return $deny;
+            }
+        }
+        return null;
+    }
+
+    /** (Job 625) Does item $id lie in container $in, at any depth (working copies first, stored rows else)? */
+    private function liesIn(int $board, array &$work, array &$rows, string $id, string $in): bool {
+        for ($i = 0; $i <= self::MAX_ANCESTORS; $i++) {
+            if (!isset($work[$id]) && !isset($rows[$id])) {
+                $rows += $this->items->loadItems($board, [$id]);
+            }
+            $up = isset($work[$id]) ? ($work[$id]['cur']['parent'] ?? null) : (isset($rows[$id]) ? self::fromRow($rows[$id])['parent'] : null);
+            if ($up === null || $up === $in) {
+                return $up === $in;
+            }
+            $id = $up;
+        }
+        return false;
     }
 
     /**
@@ -316,6 +369,9 @@ class SyncService {
             self::touch($work, $rows, $id);
             $state = $work[$id]['state'];
             $deny = $this->authorize($p, $n, in_array($state, self::LIVE, true) ? $work[$id]['cur'] : null, $rows[$id] ?? null);
+            if (isset($n['with']) && in_array($state, self::LIVE, true)) {
+                $deny = $this->authorizeWith($p, $board, $work, $rows, $id, $n['with'], $deny);
+            }
             if ($deny !== null) {
                 $res[$i] = $deny;
                 continue;
@@ -405,6 +461,9 @@ class SyncService {
                 }
                 $live++;
                 $bytes += $size;
+                // (job 625) an item removed while locked (authorizeWith) comes back with that lock
+                $keeps = $state === 'removed' || ($state === 'gone' && (int)($rows[$id]['locked'] ?? 0) === self::LOCKED_KEPT);
+                $item['lock'] = $keeps ? $work[$id]['cur']['lock'] ?? null : null;
                 $work[$id]['cur'] = $item;
                 // A new or revived item remembers no lock (reviveItem clears the columns, job 152).
                 $work[$id]['kept'] = null;
@@ -612,11 +671,13 @@ class SyncService {
                         // parent, z and the bound ends stay (rules 6 and 14 read
                         // only columns, revive brings the full object). The
                         // payload stays in the put/patch rows of the change log.
-                        // Nor a lock (M2, R20): authorize() lets only an unlocked
-                        // working copy be removed, but [unlock X, remove X] in one
-                        // batch has the lock still in the row, and a revive must
-                        // never bring it back.
-                        $this->items->updateItem($board, $id, ['deleted' => 1, 'data' => '{}', 'style' => '{}'] + self::lockCols(null), $rev, $p->id, $nowMs);
+                        // Nor a lock (M2, R20): [unlock X, remove X] in one batch has
+                        // the lock still in the row, and a revive must never bring it
+                        // back. (job 625) Only an item removed while locked, with its
+                        // chronology or plan, keeps it for its revive (LOCKED_KEPT).
+                        $lock = $w['cur']['lock'] ?? null;
+                        $this->items->updateItem($board, $id, ['deleted' => 1, 'data' => '{}', 'style' => '{}']
+                            + ($lock === null ? [] : ['locked' => self::LOCKED_KEPT]) + self::lockCols($lock), $rev, $p->id, $nowMs);
                         $this->items->insertChange($board, $rev, $id, 'remove', null, $p->id, $client, $nowMs);
                         $bytesDelta -= self::storedBytes($rows[$id]);
                         $wrote = true;
@@ -844,6 +905,62 @@ class SyncService {
         return $n;
     }
 
+    /**
+     * The reactions of a deleted account (UserDeletedListener,
+     * OrphanReconciler) become a deleted account's (Reactions::forget): the
+     * count stays, the name goes, and an account created later with the same
+     * uid, so the same pid, does not own them. Board by board like
+     * clearLocker: a short transaction, the notes get the new rev, open
+     * clients receive them through itemsSince, no change rows, bumpRev after
+     * COMMIT. A board that fails does not stop the others; the first failure
+     * is thrown at the end.
+     *
+     * @param string $principalId u:<uid>
+     * @return int notes changed
+     */
+    public function forgetReactions(string $principalId, int $nowMs): int {
+        $n = 0;
+        $failed = null;
+        foreach ($this->items->boardsWithReactions() as $board) {
+            $key = Reactions::keyOf($this->pidOf($board)($principalId));
+            try {
+                if ($this->items->notesReactedBy($board, $key) === []) {
+                    continue;
+                }
+                [$rev, $notes] = $this->atomic(function () use ($board, $key, $nowMs): array {
+                    $head = $this->items->lockAndBumpRev($board, $nowMs) ?? throw new NothingWritten([], 0);
+                    $gone = Reactions::goneKey();
+                    $notes = 0;
+                    $bytes = 0;
+                    foreach ($this->items->notesReactedBy($board, $key) as $id => $data) {
+                        $new = Reactions::forget($data, $key, $gone);
+                        if ($new !== null) {
+                            $this->items->rewriteData($board, (string)$id, $new, $head['rev']);
+                            $bytes += strlen($new) - strlen($data);
+                            $notes++;
+                        }
+                    }
+                    if ($notes === 0) {
+                        throw new NothingWritten([], $head['rev'] - 1);
+                    }
+                    $this->items->addItemCount($board, 0, $bytes);
+                    return [$head['rev'], $notes];
+                }, $this->db);
+            } catch (NothingWritten) {
+                continue;
+            } catch (\Throwable $e) {
+                $failed ??= $e;
+                continue;
+            }
+            $n += $notes;
+            $this->cache->bumpRev($board, $rev);
+        }
+        if ($failed !== null) {
+            throw $failed;
+        }
+        return $n;
+    }
+
     /** Working-copy entry of $id from its row (or "none"). */
     private static function touch(array &$work, array $rows, string $id): void {
         if (isset($work[$id])) {
@@ -878,7 +995,8 @@ class SyncService {
 
     /**
      * Ids an op references besides its own (SPEC-M1 §4.13.2 step 6): the
-     * parent of a put or patch, and the bound ends (data.start.item,
+     * parent of a put or patch, the container of a remove with `with` (job
+     * 625), and the bound ends (data.start.item,
      * data.end.item) of a connector put or of a patch of data.start/data.end
      * (the patched item's type is only known under the lock; loading a few
      * ids too many is harmless). Only ULIDs.
@@ -893,6 +1011,8 @@ class SyncService {
                 $out[] = self::boundItem($n['item']['data']['start'] ?? null);
                 $out[] = self::boundItem($n['item']['data']['end'] ?? null);
             }
+        } elseif ($n['o'] === 'remove') {
+            $out[] = $n['with'] ?? null;
         } elseif ($n['o'] === 'patch') {
             $out[] = $n['p']['parent'] ?? null;
             $out[] = self::boundItem($n['p']['data.start'] ?? null);

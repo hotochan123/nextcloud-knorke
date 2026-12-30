@@ -43,7 +43,7 @@ const declOf = (body, prop) => body.match(new RegExp(`(?:^|[;\\s])${prop}:\\s*([
 // job 228: the two islands of the top bar instead of the full-width bar; job 229: the undo island instead of the
 // round "?" button, the tool bar's popovers on the panel level
 const BARS = ['.knorke-island', '.knorke-toolbar', '.knorke-contextbar', '.knorke-zoom', '.knorke-undo', '.knorke-sessionbar', '.knorke-votestepper', '.knorke-banner', '.knorke-touchtip']
-const PANELS = ['.knorke-contextbar__panel', '.knorke-privacy-info', '.knorke-popover', '.knorke-votepanel', '.knorke-reactpicker', '.knorke-reactnames', '.knorke-contextmenu', '.knorke-comments', '.knorke-thread', '.knorke-commentfield__mentions', '.knorke-tags', '.knorke-shapes', '.knorke-toolpop', '.knorke-menus .v-popper__inner', '.knorke-board .v-popper__inner']
+const PANELS = ['.knorke-contextbar__panel', '.knorke-privacy-info', '.knorke-popover', '.knorke-votepanel', '.knorke-reactpicker', '.knorke-reactnames', '.knorke-wholetext', '.knorke-contextmenu', '.knorke-comments', '.knorke-thread', '.knorke-commentfield__mentions', '.knorke-tags', '.knorke-shapes', '.knorke-toolpop', '.knorke-menus .v-popper__inner', '.knorke-board .v-popper__inner']
 const DIALOGS = ['.knorke-dialog .modal-container']
 const LEVELS = [
 	{ name: 'bar', surfaces: BARS, radius: 'var(--k-radius-bar)', shadow: 'var(--k-shadow-bar)' },
@@ -277,6 +277,7 @@ const SWITCHED_ON = [
 	'.knorke-toolbar__button--active',
 	"button.knorke-toolpop__tile[aria-pressed='true']",
 	".knorke-contextbar .button-vue[aria-pressed='true']",
+	".knorke-contextbar .button-vue[aria-haspopup='dialog'][aria-expanded='true']",
 	".knorke-contextbar__panel .button-vue[aria-pressed='true']",
 	"button.knorke-contextbar__filter[aria-expanded='true']",
 	".knorke-contextbar__more .action-item__menutoggle[aria-expanded='true']",
@@ -363,7 +364,7 @@ test('job 244 AK8: every NcActions of Knorke brings its own icon (Phosphor\'s "â
 	assert.match(read('src/components/ShapesPanel.vue'), /:data-knorke-shape-lib-menu="sec\.key">\s*<template #icon>\s*<NcIconSvgWrapper :path="icons\.dotsHorizontal" \/>/)
 })
 
-test('job 226 AK5: icons are 20 px; 16 px only for the link chip (job 228: and the guest chip) and the small option arrows; (job 229) 28 px pictures on the tiles of the tool bar\'s popovers', () => {
+test('job 226 AK5: icons are 20 px; 16 px only for the link chip (job 228: and the guest chip) and the small option arrows; (job 229) 28 px pictures on the tiles of the tool bar\'s popovers; (job 649) the eye of the 12 px note "View only"', () => {
 	const files = [...readdirSync(new URL('../../../src/components/', import.meta.url)).map((f) => 'src/components/' + f), ...readdirSync(new URL('../../../src/views/', import.meta.url)).map((f) => 'src/views/' + f), 'src/App.vue', 'src/PublicApp.vue'].filter((f) => f.endsWith('.vue'))
 	const odd = []
 	for (const f of files) {
@@ -372,7 +373,7 @@ test('job 226 AK5: icons are 20 px; 16 px only for the link chip (job 228: and t
 			if (m[1] === '20') continue
 			// job 229: a tile shows a picture above its name, like the shapes panel's 28 px previews
 			const tile = m[1] === '28' && ['src/components/ToolVariants.vue', 'src/components/Toolbar.vue'].includes(f)
-			const ok = tile || (m[1] === '16' && (/icons\.link/.test(m[0]) || /icons\.chevronDown/.test(m[0]) || (f === 'src/components/TopBar.vue' && /icons\.account/.test(m[0]))))
+			const ok = tile || (m[1] === '16' && (/icons\.link/.test(m[0]) || /icons\.chevronDown/.test(m[0]) || (f === 'src/components/TopBar.vue' && /icons\.account/.test(m[0])) || (f === 'src/components/TimeView.vue' && /icons\.eye/.test(m[0]))))
 			if (!ok) odd.push(`${f}: ${m[0]}`)
 		}
 		for (const m of src.matchAll(/<svg\b[^>]*viewBox="0 0 24 24"[^>]*>/g)) {

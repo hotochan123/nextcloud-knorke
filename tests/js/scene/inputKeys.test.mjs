@@ -61,6 +61,8 @@ describe('focus rule', () => {
 		assert.deepEqual(h.intents(), [], 'Delete/arrows without focus: no intent')
 		h.focusCanvas()
 		assert.equal(h.dom.doc.activeElement, h.container)
+		// (job 648) tool letters only without a selection
+		h.scene.setSelection([])
 		h.key('n')
 		assert.equal(h.scene.getTool(), 'sticky')
 		assert.deepEqual(h.log.filter((e) => e[0] === 'onTool').map((e) => e[1]), ['sticky'])
@@ -691,6 +693,8 @@ describe('group keys (job 026, M2 R20 Gruppieren)', () => {
 		assert.deepEqual(h.intents('group'), [], 'not during a press')
 		h.pointer('pointerup', 100, 100)
 		h.focusCanvas()
+		// (job 648) single letters only without a selection
+		h.scene.setSelection([])
 		const grid = h.scene.getGrid()
 		h.key('g')
 		assert.equal(h.scene.getGrid(), !grid, 'G alone: the grid (R12)')
@@ -811,8 +815,8 @@ describe('the key ? (factory job 145, shortcuts overview)', () => {
 	})
 
 	test('AK1: no call (and no preventDefault) without the canvas focus, in a text field or the editor, with Ctrl/⌘ or Alt, on auto-repeat, during a press', () => {
+		// (job 648) nothing selected: on a selected note AltGr+? (Ctrl+Alt) writes into it
 		h = setupScene([note(A)])
-		h.scene.setSelection([A])
 		const events = []
 		events.push(h.key('?', { target: h.dom.doc.body }))
 		const input = h.dom.doc.createElement('input')
@@ -854,7 +858,7 @@ describe('the key C (factory job 147, other people\'s cursors)', () => {
 
 	test('AK6: c and C (Caps Lock) with the canvas focus call onCursors once each, without preventDefault; no intent, selection, tool and grid stay', () => {
 		h = setupScene([note(A), note(B, { x: 300 })])
-		h.scene.setSelection([A, B])
+		// (job 648) only without a selection: with one C does nothing (typeInto.test.mjs)
 		h.scene.setTool('sticky')
 		h.focusCanvas()
 		h.log.length = 0
@@ -866,7 +870,7 @@ describe('the key C (factory job 147, other people\'s cursors)', () => {
 		assert.equal(asked(), 2)
 		assert.deepEqual(h.log.filter((e) => e[0] !== 'onCursors'), [], 'no intent, selection, tool, camera or grid callback')
 		assert.deepEqual(h.log.filter((e) => e[0] === 'onCursors'), [['onCursors'], ['onCursors']], 'no arguments')
-		assert.deepEqual(h.scene.getSelection(), [A, B])
+		assert.deepEqual(h.scene.getSelection(), [])
 		assert.equal(h.scene.getTool(), 'sticky')
 		assert.equal(h.scene.getGrid(), false)
 	})

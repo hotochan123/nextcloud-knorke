@@ -30,6 +30,9 @@ namespace OCA\Knorke\Service;
  *   data.chUnitW (job 566) {"u": unit, "w": number}: one unit u of an even line is w wide
  *             (UW_MIN ≤ w ≤ UW_MAX, an int or a float); only on a chronology; the clients
  *             take 80 when u is not data.ch's unit (an older client changed it)
+ *   data.chEnd (job 643) chdate: the right end of the line set by hand ("To", "later ›",
+ *             "Extend line"); only on a chronology; the clients lay the line no shorter
+ *             than it until "Fit to content" removes it (an older client ignores it)
  *   chdate    "YYYY-MM-DD" (a real date of 0001–9999), "YYYY" (0001–9999) or
  *             "-N" (N years before Christ, 1 ≤ N ≤ 10^11, no leading zero)
  */
@@ -162,14 +165,19 @@ final class Chrono {
     /**
      * A frame's data.ch, when present (not null): of the form above, on a frame
      * without lanes, columns, groups and a timeline (Lanes::checkFrame); (job 564)
-     * data.chLine, when present, of its form and only with data.ch; (job 566) data.chUnitW the same.
+     * data.chLine, when present, of its form and only with data.ch; (job 566) data.chUnitW the same; (job 643)
+     * data.chEnd the same.
      *
      * @param array<string, mixed> $data the frame's data
      */
     public static function checkFrame(array $data): bool {
         if (($data['ch'] ?? null) === null) {
             // (job 564) a line's place only on a chronology
-            return ($data['chLine'] ?? null) === null && ($data['chUnitW'] ?? null) === null;
+            return ($data['chLine'] ?? null) === null && ($data['chUnitW'] ?? null) === null && ($data['chEnd'] ?? null) === null;
+        }
+        // (job 643) the end set by hand
+        if (($data['chEnd'] ?? null) !== null && !self::checkDate($data['chEnd'])) {
+            return false;
         }
         if (($data['chUnitW'] ?? null) !== null && !self::checkUnitW($data['chUnitW'])) {
             return false;

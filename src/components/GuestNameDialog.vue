@@ -163,19 +163,22 @@ function measureNotice() {
 }
 
 /**
- * The name field takes the first focus: the notice's legal links now come
- * before it in the tab order, and the dialog's focus trap would otherwise
- * start on them. The trap keeps a focus that is already inside the dialog.
+ * The name field takes the first focus, the password field when only the
+ * password is missing (a hint at it, the name is there): the notice's legal
+ * links now come before them in the tab order, and the dialog's focus trap
+ * would otherwise start on them. The trap keeps a focus that is already
+ * inside the dialog.
  */
-function focusName() {
-	const el = notice.value?.parentElement?.querySelector('[data-knorke-field=guest-name]')
+function focusFirst() {
+	const field = props.needsPassword && props.passwordError !== '' && (voteForm.value || name.value.trim() !== '') ? 'guest-password' : 'guest-name'
+	const el = notice.value?.parentElement?.querySelector(`[data-knorke-field=${field}]`)
 	const input = el && (el.matches('input') ? el : el.querySelector('input'))
 	input?.focus?.()
 }
 
 onMounted(async () => {
 	await nextTick()
-	focusName()
+	focusFirst()
 	measureNotice()
 	if (typeof ResizeObserver === 'function' && noticeTextEl.value) {
 		noticeObserver = new ResizeObserver(() => measureNotice())

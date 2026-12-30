@@ -64,6 +64,15 @@ describe('AK1 the bar', () => {
 		assert.deepEqual(placeBar(b, { ...ROOM, U }), { place: 'pinned', left: 300, top: 100 })
 	})
 
+	test('F19 the tool bar is a limit, at the left and (right to left) at the right; a bar too wide for the rest keeps the edges', () => {
+		const at = (x) => ({ box: r(x, 400, 100, 100), keep: r(x, 340, 100, 160) })
+		assert.equal(placeBar(at(60), { ...ROOM, inL: 58 }).left, 66)
+		assert.equal(placeBar(at(880), { ...ROOM, inR: 58 }).left, 1000 - 66 - 400)
+		assert.equal(placeBar(at(60), { ...ROOM, w: 960, inL: 58 }).left, 8)
+		const p = placePanel({ place: 'above', left: 66, top: 288, w: 400, h: 44 }, { W, T: 100, U: 792, pw: 460, ph: 120, inL: 58 })
+		assert.equal(p.left, 66)
+	})
+
 	test('a bar 990 px wide: left 8', () => {
 		assert.equal(placeBar({ box: r(430, 344, 140, 120), keep: r(400, 300, 200, 200) }, { ...ROOM, w: 990 }).left, 8)
 	})
@@ -171,7 +180,7 @@ describe('job 230 AK3: the panel gives way to the selection and never covers the
 	test('the bar passes the keep box of the scene (else its box)', async () => {
 		const { readFileSync } = await import('node:fs')
 		const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
-		assert.match(src, /placePanel\([^)]*\{ W: r\.W, T: r\.T, U: r\.U, pw: ps\.w, ph: ps\.h, keep: props\.at\?\.keep \?\? props\.at\?\.box \?\? null \}\)/)
+		assert.match(src, /placePanel\([^)]*\{ W: r\.W, T: r\.T, U: r\.U, inL: r\.inL, inR: r\.inR, pw: ps\.w, ph: ps\.h, keep: props\.at\?\.keep \?\? props\.at\?\.box \?\? null \}\)/)
 	})
 })
 

@@ -149,14 +149,15 @@ describe('Konva usage', () => {
 		assert.match(read(join(ROOT, 'src/scene/nodes/common.js')), /SHAPE_BASE = Object\.freeze\(\{ listening: false, perfectDrawEnabled: false \}\)/)
 	})
 
-	test('the builder context is {Group, Rect, Text, Shape, Line, shadows, measureCell, measureNode, measureTitle, tags, viewLeft}', () => {
+	test('the builder context is {Group, Rect, Text, Shape, Line, shadows, measureCell, measureNode, measureTitle, tags, viewSpan, plans}', () => {
 		const m = code.match(/this\.#ctx = \{([^}]*)\}/)
 		assert.ok(m, 'ctx assignment')
-		const keys = m[1].split(',').map((x) => x.trim().split(':')[0].trim())
+		const keys = m[1].split(/,\s+(?=\w+(?:[:,]|\s*$))/).map((x) => x.trim().split(':')[0].trim())
 		// job 173: measureCell, the renderer's text measurement of a table cell; job 191: tags, the board's tag map;
 		// job 195: measureNode, the text size of a mind map node; job 243: measureTitle, the width of a frame title (its tab);
-		// job 567: viewLeft, the left edge of the visible part of the view (a period's name stays in it)
-		assert.deepEqual(keys, ['Group', 'Rect', 'Text', 'Shape', 'Line', 'shadows', 'measureCell', 'measureNode', 'measureTitle', 'tags', 'viewLeft'])
+		// job 567: viewSpan, the edges of the visible part of the view (a period's label stays in it); job 637: plans, a
+		// project plan's view (its flags: a month's name keeps clear of them)
+		assert.deepEqual(keys, ['Group', 'Rect', 'Text', 'Shape', 'Line', 'shadows', 'measureCell', 'measureNode', 'measureTitle', 'tags', 'viewSpan', 'plans'])
 	})
 
 	test('transform preview: the activeGroup gets exactly one setAttrs per call; no other node transform API', () => {

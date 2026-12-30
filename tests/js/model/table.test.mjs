@@ -82,6 +82,14 @@ describe('table golden (AK1)', () => {
 		}
 	})
 
+	test('job 774 F29: the CSV holds a cell\'s text without its Markdown marks', () => {
+		const it = structuredClone(golden.csv.item)
+		const d = it.data
+		const [r, c] = [orderedRows(d)[0].key, orderedCols(d)[0].key]
+		d.cells = { ...d.cells, [c]: { ...d.cells?.[c], [r]: '**fett** und *kursiv*' } }
+		assert.match(tableCsv(it, ';'), /^\ufefffett und kursiv;/)
+	})
+
 	test('the CSV of the example table, byte for byte: \'=1+1, -5 unchanged, quotes, CRLF, BOM', () => {
 		const csv = tableCsv(golden.csv.item)
 		assert.equal(csv, golden.csv.text)

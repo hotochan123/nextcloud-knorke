@@ -250,7 +250,7 @@ test('AK4 the file: BOM, CRLF after every row, the separator, formulas defused (
 	assert.ok(boardCsv(rows, ';').includes(';"a;b";'), 'a;b quoted with ";"')
 	assert.ok(boardCsv(rows, ',').includes(',a;b,'), 'a;b plain with ","')
 	assert.equal(boardCsv(rows), boardCsv(rows, ','), 'the default is ","')
-	for (const text of [...csvHeader(), 'Note', 'Text', 'Shape', 'Table', 'Save as CSV']) {
+	for (const text of [...csvHeader(), 'Note', 'Text', 'Shape', 'Table', 'As CSV']) {
 		assert.ok(typeof de[text] === 'string' && de[text] !== '', text + ' in de.json')
 	}
 })
@@ -364,6 +364,13 @@ test('job 186 AK2 types sticky and text: the text "0" too, the table stays empty
 
 test('job 186 AK2 scope F: P "0", O and Q empty, N still "4" outside F', () => {
 	assert.deepEqual(votesBy(ak2(), closed({ scope: VF })), { P: '0', N: '4', O: '', T: '', table: '', Q: '' })
+})
+
+test('a vote in a frame: a note in a frame inside it could get votes too', () => {
+	const inner = VF.slice(0, -1) + 'Z'
+	const items = ak2Items().map((it) => (it.id === VP ? { ...it, parent: inner } : it))
+	const m = modelOf([...items, { ...items.find((it) => it.id === VF), id: inner, parent: VF, x: 10, y: 10 }])
+	assert.equal(votesBy(m, closed({ scope: VF })).P, '0')
 })
 
 test('job 186 AK2 an incomplete ranking (total 2 for one entry) or no total: N "4", all others empty', () => {

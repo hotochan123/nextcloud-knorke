@@ -16,25 +16,25 @@
  *   layout puts it, kept inside the box), the point on the line (x at its
  *   date; outside the box: the box's middle), its texts (date, title, a key
  *   event's second line) and picture; a box stored before job 528 draws the
- *   same way; (job 545, round 6b A1) its anchor on the edge towards the card
- *   (ANCHOR_BAND_EDGE on the band of a period on the line, else ANCHOR_EDGE)
- *   and the distance to its nearest neighbour (gap)
- * - a period: on the line or a bracket (chronoFrame.js periodPlaces), its
- *   name inside the band when it fits, else under it up to the next period
- *   on the line; a bracket's text "name · dates"
+ *   same way; (job 545, round 6b A1) its anchor on the edge of the line
+ *   towards the card (ANCHOR_EDGE) and the distance to its nearest
+ *   neighbour (gap)
+ * - a period: its bracket's level (chronoFrame.js periodPlaces), its name
+ *   and dates and the room of its label (periodLabel)
  * - the chronology: its line's y, margin and the move of the years' labels
  *   for the brackets, its categories and legend, the points of its events
  *   and (job 551, round 6b step 9) below chronoZoom.js CARD_STEP the labels
  *   of its events or the overview at a zoom (labels, overview; kept per zoom
  *   level)
  */
-import { chLabel, chRange, checkDate, chronoTexts, durationText, isChShape, lensUnits, localToday, padOf, scaleUnits, unitW, unitsOf, xOf, yearValue } from './chrono.js'
+import { chLabel, chRange, checkDate, chronoTexts, durationText, isChShape, lensUnits, localToday, padOf, scaleUnits, unitW, unitsOf, xOf } from './chrono.js'
 import {
-	BAND_NAME_SIZE, BAND_PAD, BRACKET_H, CH_LINE_BAND_H, EDGE, POINT_DX, cardSize, catsOf, denseIds, denseRuns, denseScale, eventPointDx, chronoMetrics, eventSize, eventTexts, isChrono,
-	legendShown, chronoLine, lensOf, lineOfData, lineYOf, nameFits, periodName, shownPlaces,
+	BOTTOM_PAD, BRACKET_H, CH_H_MAX, EDGE, FLOOR_GAP, cardPictureH, POINT_DX, TOP_PLAIN, bracketTop, cardSize, catsOf, denseIds, denseRuns, denseScale, eventPointDx, chronoMetrics, eventSize, eventTexts, isChrono,
+	legendShown, chronoLine, lensOf, lineOfData, lineYOf, periodName, periodPlaces, periodSpans,
 } from './chronoFrame.js'
-import { PALETTE, contrastTextOn, frameStroke, shownColor } from './tokens.js'
-import { labelLayout, overviewLayout } from './chronoZoom.js'
+import { PALETTE, contrastTextOn, frameStroke } from './tokens.js'
+import { cutTitle, labelLayout, overviewLayout } from './chronoZoom.js'
+import { boldLineWidth } from './text.js'
 
 /** The tones of an event without a category (F14: grey). */
 export const NO_CAT = Object.freeze({ light: '#e0e0dd', strong: '#6f6f6d' })
@@ -51,14 +51,8 @@ export const NO_CAT = Object.freeze({ light: '#e0e0dd', strong: '#6f6f6d' })
 export function bigCardInk(light) {
 	return contrastTextOn(light) === '#ffffff' ? '#ffffff' : '#191b1d'
 }
-/** A period's name inside its band: its size and the padding on both sides (job 545: chronoFrame.js). */
-export { BAND_NAME_SIZE, BAND_PAD }
-/**
- * (Job 545, round 6b A1) How far the middle of an event's anchor lies from the middle of the line, towards its
- * card: on a period on the line the edge of its band, else the edge of the line.
- */
+/** (Job 545, round 6b A1) How far the middle of an event's anchor lies from the middle of the line, towards its card: the line's edge. */
 export const ANCHOR_EDGE = 3
-export const ANCHOR_BAND_EDGE = CH_LINE_BAND_H / 2
 /** An event's card keeps at least this much of its box for the stem. */
 export const STEM_MIN = 8
 
@@ -195,6 +189,134 @@ export function eventCardInk(model, id) {
 }
 
 /**
+ * (Job 640) The ground of an event's card with a picture as the board draws it (a picture card white, a key event its
+ * category's light tone), for the editor covering that card while its text is edited; null for any other event or item.
+ *
+ * @param {object} model SceneModel (get, has)
+ * @param {string} id an item
+ * @return {string|null} the card's fill, #rrggbb
+ */
+export function eventCardFill(model, id) {
+	const it = model?.has?.(id) ? model.get(id) : null
+	const fid = it?.parent ?? null
+	const f = fid !== null && model.has(fid) ? model.get(fid) : null
+	if (it?.t !== 'shape' || it.data?.kind !== 'chEvent' || !isChrono(f)) return null
+	const size = eventSize(it.data)
+	if (size.ph <= 0) return null
+	if (size.kind !== 'big') return '#ffffff'
+	const cat = catsOf(chronoLine(model, fid)).find((c) => c.id === it.data.cat)
+	return (cat ? tonesOf(cat.color) : NO_CAT).light
+}
+
+/**
+ * @param {{x: number, w: number}} b a bracket
+ * @param {Array<{x: number, w: number}>} others the others of its level
+ * @param {number} W the width they lie in
+ * @return {number} (job 626) the width its label may take around its middle: half the gap to the next one on both sides,
+ *   all of it to the edge
+ */
+export function labelRoom(b, others, W) {
+	return b.w + Math.max(0, Math.min(2 * b.x, 2 * (W - b.x - b.w), ...others.map((o) => Math.max(o.x - b.x - b.w, b.x - o.x - o.w))))
+}
+
+/**
+ * (Job 626) The label of a bracket: "name · dates" on its line where it fits there, else under the line, as wide as the
+ * room beside the bracket allows (view.room); where that is too narrow the name alone, at last cut with "…".
+ *
+ * @param {{name: string, range: string, room: number}} view the period's view
+ * @param {number} w the bracket's width
+ * @param {number} size the text's size (screen px)
+ * @param {number} k world units of a screen px
+ * @return {{text: string, w: number, under: boolean}|null} w: its width (screen px); null: no room at all
+ */
+export function periodLabel(view, w, size, k) {
+	const inside = w / k - 28
+	const room = view.room / k - 6
+	const short = view.name || view.range
+	// (job 635) an export with uncut texts: "name · dates" whole, on the line where it fits there, else under it
+	if (view.uncut === true) {
+		const text = view.name ? view.name + ' · ' + view.range : short
+		if (!text) return null
+		const tw = boldLineWidth(text, size)
+		return { text, w: tw, under: tw > inside }
+	}
+	for (const text of [view.name ? view.name + ' · ' + view.range : short, short]) {
+		const tw = boldLineWidth(text, size)
+		if (tw <= inside || tw <= room) return { text, w: tw, under: tw > inside }
+	}
+	const text = room < 24 ? '' : cutTitle(short, room, size)
+	return text.length < 2 ? null : { text, w: boldLineWidth(text, size), under: true }
+}
+
+/**
+ * @param {object} f a chronology
+ * @param {object[]} kids its children
+ * @return {object} a model of only them (get, abs, childrenOf), for chronoLine
+ */
+function kidModel(f, kids) {
+	const byId = new Map([[f.id, f], ...kids.map((c) => [c.id, c])])
+	return { get: (i) => byId.get(i), abs: (i) => byId.get(i), childrenOf: () => kids.map((c) => c.id) }
+}
+
+/**
+ * (Job 626) Where a chronology shows what is stored off its place: every period at its bracket (before job 626 one was a
+ * band on the line), the cards below the line no higher than under the brackets, a card that lay below a moved one
+ * below it again, every box at the line, the frame as high as that needs. So neither an old chronology nor an undo
+ * that puts back only a part (a child locked or changed by somebody else meanwhile) covers a card. The frame's
+ * corner, every x and all other children stay, the line too unless a card above would lie outside. Nothing is
+ * stored: every device computes the same, and the next layout of the chronology (layoutOps) saves it.
+ *
+ * @param {object} f the chronology as stored (isChrono)
+ * @param {object[]} kids its events and periods as stored (isChShape)
+ * @return {Map<string, {y?: number, h: number, data?: object}>} what shows differently, by id; empty: nothing
+ */
+export function settledBrackets(f, kids) {
+	const out = new Map()
+	const pers = kids.filter((c) => c.data.kind === 'chPeriod' && checkDate(c.data.from) && checkDate(c.data.to))
+	const evs = kids.filter((c) => c.data.kind === 'chEvent' && checkDate(c.data.at))
+	const L0 = lineYOf(f.data, f.h)
+	const off = (a, b) => Math.abs(a - b) >= 1
+	// without a bracket only what lies off the line or outside the frame
+	if (pers.length === 0 && evs.every((c) => (c.data.side === 'below' ? !off(c.y, L0) && c.y + c.h < f.h + 1 : !off(c.y + c.h, L0) && c.y > -1))) return out
+	const up = Math.max(0, ...evs.filter((c) => c.data.side !== 'below').map((c) => c.h))
+	const L = up > L0 + 1 ? Math.ceil(up + TOP_PLAIN) : L0
+	// (job 635) an export's own model with uncut texts: the levels by the spans of the labels
+	const spans = pers.map((c) => ({ id: c.id, from: c.data.from, to: c.data.to, xW: c.data.xW }))
+	const pl = periodPlaces(spans.some((q) => q.xW > 0) ? periodSpans(spans, chronoLine(kidModel(f, kids), f.id), f.w, localToday()) : spans)
+	for (const c of pers) {
+		const y = L + bracketTop(pl.places.get(c.id))
+		if (off(c.y, y)) out.set(c.id, { y, h: BRACKET_H })
+	}
+	const m = chronoMetrics(pl.levels)
+	let down = m.rowsEnd
+	const byId = new Map([[f.id, f], ...kids.map((c) => [c.id, c])])
+	const model = { get: (i) => byId.get(i), abs: (i) => byId.get(i), childrenOf: () => kids.map((c) => c.id) }
+	const today = localToday()
+	const line = chronoLine(model, f.id)
+	const dense = denseEvents(model, f.id, today)
+	const cards = []
+	for (const c of evs) {
+		if (c.data.side === 'below') {
+			const g = eventGeometry(line, f.w, c, today, dense.has(c.id)).card
+			cards.push({ c, x: c.x + g.x, w: g.w, h: g.h, y: g.y, to: 0 })
+		} else if (off(c.y + c.h, L)) out.set(c.id, { y: L - c.h, h: c.h })
+	}
+	cards.sort((p, q) => p.y - q.y || (p.c.id < q.c.id ? -1 : 1))
+	cards.forEach((p, i) => {
+		p.to = pers.length > 0 ? Math.max(p.y, m.belowStart) : p.y
+		for (const q of cards.slice(0, i)) {
+			if (q.to > q.y && q.y + q.h <= p.y && q.x < p.x + p.w && p.x < q.x + q.w) p.to = Math.max(p.to, q.to + q.h + FLOOR_GAP)
+		}
+		const y = off(p.c.y, L) ? { y: L } : null
+		if (y || p.to > p.y) out.set(p.c.id, { ...y, h: p.c.h + p.to - p.y })
+		down = Math.max(down, p.to + p.h)
+	})
+	const h = Math.min(CH_H_MAX, Math.ceil(L + down + BOTTOM_PAD))
+	if (L !== L0 || (h > f.h && (out.size > 0 || L + down > f.h))) out.set(f.id, { h: Math.max(h, f.h), data: { ...f.data, chLine: { y: Math.round(L), h: Math.max(h, f.h) } } })
+	return out
+}
+
+/**
  * @param {object} model SceneModel (get, has, abs, childrenOf)
  * @param {string} id a chronology
  * @param {object} [o] options
@@ -226,20 +348,7 @@ export function chronoViews(model, id, o = {}) {
 			;(c.data.kind === 'chEvent' ? evs : pers).push({ id: cid, c })
 		}
 	}
-	// (job 567) as its layout placed them (a chronology laid out before keeps its look until its next layout)
-	const pl = shownPlaces(pers.map(({ id: pid, c }) => ({ id: pid, from: c.data.from, to: c.data.to, display: c.data.display, y: c.y, h: c.h })), lineY)
-	// (job 545) the periods on the line (their years) and whether a name lies under its band
-	const bands = []
-	let nameBelow = false
-	for (const { id: pid, c } of pers) {
-		if (pl.places.get(pid)?.bracket) continue
-		const a = yearValue(c.data.from)
-		const b = yearValue(c.data.to)
-		bands.push({ a: Math.min(a, b), b: Math.max(a, b) })
-		const name = periodName(c.data)
-		if (name !== '' && !nameFits(name, c.w)) nameBelow = true
-	}
-	const m = chronoMetrics(pl.levels, nameBelow)
+	const pl = periodPlaces(periodSpans(pers.map(({ id: pid, c }) => ({ id: pid, from: c.data.from, to: c.data.to, xW: c.data.xW })), ch, W, today))
 	// (job 547) the cards in dense spots are compact
 	const dense = ch.scale === 'lens'
 		? lensOf(ch, evs.map(({ id: eid, c }) => ({ id: eid, at: c.data.at, data: c.data }))).dense
@@ -260,13 +369,13 @@ export function chronoViews(model, id, o = {}) {
 	const frame = {
 		kind: 'chrono', W, H: a.h, lineY, pad: padOf(ch), line: ch, lenses: lensUnits(ch).map((l) => ({ x0: xOf(ch, l.a, W, today), x1: xOf(ch, l.b, W, today), k: l.k, a: l.a, b: l.b })),
 		// (job 620) its squeezed gaps: where they lie and their label ("40 years later": from the content before to the content after)
-		gaps: scaleUnits(ch).filter((g) => g.gap).map((g) => ({ x0: xOf(ch, g.a, W, today), x1: xOf(ch, g.b, W, today), a: g.a, b: g.b, text: chronoTexts().gapLater.replace('{d}', durationText(g.from, g.to)) })), metrics: m, cats: cats.map((c) => ({ ...c, ...tonesOf(c.color) })), legend: legendShown(ch), points,
+		gaps: scaleUnits(ch).filter((g) => g.gap).map((g) => ({ x0: xOf(ch, g.a, W, today), x1: xOf(ch, g.b, W, today), a: g.a, b: g.b, text: chronoTexts().gapLater.replace('{d}', durationText(g.from, g.to)) })), cats: cats.map((c) => ({ ...c, ...tonesOf(c.color) })), legend: legendShown(ch), points,
 		today,
 		// (job 552) the language of its dates (the list of a magnifier names its range in it)
 		lang,
 		/** @param {number} s the camera scale @return {Map<string, object>} (job 551) the labels of its events (chronoZoom.js labelLayout) */
 		labels(s) {
-			return keep(memo.labels, s, (q) => labelLayout({ W, H: a.h, lineY, rows: m.rows }, points, q))
+			return keep(memo.labels, s, (q) => labelLayout({ W, H: a.h, lineY, rows: pl.levels }, points, q))
 		},
 		/** @param {number} s the camera scale @return {object} (job 551) its overview (chronoZoom.js overviewLayout) */
 		overview(s) {
@@ -280,12 +389,9 @@ export function chronoViews(model, id, o = {}) {
 		const t = eventTexts(c.data)
 		const date = chLabel(c.data.at, o.lang)
 		points.push({ id: eid, x: px, at: c.data.at, title: t.title, date, ek: size.kind, pic: size.ph > 0, cat: c.data.cat, strong: tones.strong })
-		// (job 545, A1) the anchor on the edge towards the card: of the band of a period on the line, else of the line
-		const Y = yearValue(c.data.at)
-		const edge = bands.some((q) => Y >= q.a && Y <= q.b) ? ANCHOR_BAND_EDGE : ANCHOR_EDGE
 		items.set(eid, {
 			kind: 'chEvent', id: eid, ek: size.kind, compact: size.compact, ...tones, below,
-			card, point, edge, anchor: { x: point.x, y: below ? point.y + edge : point.y - edge },
+			card, point, anchor: { x: point.x, y: below ? point.y + ANCHOR_EDGE : point.y - ANCHOR_EDGE },
 			// the distance to the nearest other point (world units; set below)
 			gap: Infinity,
 			title: t.title, rest: t.rest, date, pic: size.pic,
@@ -293,7 +399,7 @@ export function chronoViews(model, id, o = {}) {
 			box: { x: c.x, y: c.y },
 			// job 530: its symbol (null: the circle)
 			icon: typeof c.data.icon === 'string' && c.data.icon !== 'circle' ? c.data.icon : null,
-			ph: size.ph > 0 && size.w > 0 ? Math.min(card.h, Math.round(size.ph * card.w / size.w)) : 0,
+			ph: cardPictureH(size, card),
 			frame,
 		})
 	}
@@ -305,19 +411,15 @@ export function chronoViews(model, id, o = {}) {
 		const r = i < byX.length - 1 ? byX[i + 1].x - byX[i].x : Infinity
 		v.gap = Math.min(l, r)
 	}
-	// the periods on the line by x: the room of a name under its band ends at the next one
-	const onLine = pers.filter(({ id: pid }) => !pl.places.get(pid)?.bracket).map(({ id: pid, c }) => ({ id: pid, x: c.x })).sort((p, q) => p.x - q.x)
 	for (const { id: pid, c } of pers) {
-		const place = pl.places.get(pid) ?? { bracket: false, level: 0 }
+		const level = pl.places.get(pid) ?? 0
 		const fill = typeof c.style?.fill === 'string' ? c.style.fill : '#b3e8b3'
-		const name = periodName(c.data)
-		const nextX = onLine.find((q) => q.x > c.x + 0.5)?.x ?? (W - padOf(ch))
 		items.set(pid, {
-			kind: 'chPeriod', id: pid, bracket: place.bracket, level: place.level, light: shownColor(fill), strong: frameStroke(fill),
-			name, range: chRange(c.data.from, c.data.to, o.lang),
-			inside: nameFits(name, c.w),
-			room: Math.max(c.w, nextX - c.x - 6),
-			barH: BRACKET_H,
+			kind: 'chPeriod', id: pid, level, strong: frameStroke(fill),
+			name: periodName(c.data), range: chRange(c.data.from, c.data.to, o.lang),
+			room: labelRoom(c, pers.filter((q) => q.id !== pid && pl.places.get(q.id) === level).map((q) => q.c), W),
+			// (job 635) an export with uncut texts: its whole label (periodLabel)
+			uncut: o.uncut === true,
 			// (job 551) the line's middle in its box
 			ly: lineY - c.y,
 			frame,

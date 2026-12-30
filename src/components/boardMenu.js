@@ -24,17 +24,17 @@
  *   (job 181) download-board ("Download board") after them for every person
  *   who can see the board (every role, guests, every mode, frozen too);
  *   (job 182) save-template right after it for an account with a template
- *   right (templateRight of route 28: 'suggest' "Suggest as template…",
- *   'save' "Save as template…" for admins; null – the guest page, an account
+ *   right (templateRight of route 28: 'suggest' "Suggest as template …",
+ *   'save' "Save as template …" for admins; null – the guest page, an account
  *   of the Guests app, before the first answer, after an error – none) in
- *   every role and mode, frozen too; (job 180) insert-template ("Insert template…") while this person edits
+ *   every role and mode, frozen too; (job 180) insert-template ("Insert template …") while this person edits
  *   (mode edit, board not frozen), (job 181) insert-board-file ("Insert
  *   board file…") right after it, (job 205) insert-bpmn-file ("Insert BPMN
- *   file…"), (job 361) insert-process-text ("Process text…") and (job 220) import-csv ("Import CSV…") as the last actions,
+ *   file…"), (job 361) insert-process-text ("Process text …") and (job 220) import-csv ("Import CSV …") as the last actions,
  *   under the same condition;
- *   (job 191) filter-tags ("Filter by tags…") first, for every person in
+ *   (job 191) filter-tags ("Filter by tags …") first, for every person in
  *   every mode, frozen too, once the board has tags (tags); (job 287) history
- *   ("History…") right after it for the owner and facilitators (history); (job 366)
+ *   ("History …") right after it for the owner and facilitators (history); (job 366)
  *   check-board ("Check diagram") and process-text-board ("Process text") after
  *   them on the root while the board is loaded, holds a diagram and this
  *   person does not edit now (modes view and vote, a frozen board): the whole
@@ -90,7 +90,7 @@ export const BOARD_SUBMENUS = Object.freeze(['export', 'insert', 'legal'])
  *   now (mode edit, board not frozen; job 180: insert-template, job 181: insert-board-file); templateRight: 'suggest'
  *   or 'save' of route 28 (job 182: save-template), else none; guest: the guest page (job 228: the legal links follow
  *   `legal` on every page; audit point 9: leave-board once the board is loaded); legal: the initial state `legal` ({imprintUrl, privacyUrl});
- *   (job 228) shortcuts: "Keyboard shortcuts" on the root (not in the narrow layout); (job 287) history: "History…"
+ *   (job 228) shortcuts: "Keyboard shortcuts" on the root (not in the narrow layout); (job 287) history: "History …"
  *   on the root right after filter-tags, for the owner and facilitators of a board opened by an account (board/history.js
  *   mayUseHistory); (job 366) diagram: the board holds a diagram (checkOffer.js boardCheckable), with ready and
  *   without edit check-board ("Check diagram") and process-text-board ("Process text") on the root after history
@@ -109,10 +109,10 @@ export function boardMenuItems({ ready = false, canEdit = false, edit = false, t
 		action('root', 'search', t('knorke', 'Search on the board'), icons.search)
 	}
 	if (ready === true && tags === true) {
-		action('root', 'filter-tags', t('knorke', 'Filter by tags…'), icons.tag)
+		action('root', 'filter-tags', t('knorke', 'Filter by tags …'), icons.tag)
 	}
 	if (ready === true && history === true) {
-		action('root', 'history', t('knorke', 'History…'), icons.refresh)
+		action('root', 'history', t('knorke', 'History …'), icons.refresh)
 	}
 	// job 366: "Check diagram" and "Process text" of the whole board for people who do not edit now (no selection there)
 	if (ready === true && edit !== true && diagram === true) {
@@ -122,7 +122,7 @@ export function boardMenuItems({ ready = false, canEdit = false, edit = false, t
 	if (ready === true) {
 		action('export', 'export-png', t('knorke', 'As image (PNG)'), icons.image)
 		action('export', 'export-svg', t('knorke', 'As SVG'), icons.image)
-		action('export', 'export-pdf', t('knorke', 'As PDF…'), icons.image)
+		action('export', 'export-pdf', t('knorke', 'As PDF …'), icons.image)
 		action('export', 'export-bpmn', t('knorke', 'As BPMN'), icons.download)
 		if (canEdit === true) {
 			action('export', 'export-csv', t('knorke', 'As CSV'), icons.table)
@@ -133,12 +133,12 @@ export function boardMenuItems({ ready = false, canEdit = false, edit = false, t
 		}
 	}
 	if (ready === true && edit === true) {
-		action('insert', 'insert-template', t('knorke', 'Template…'), icons.frame)
-		action('insert', 'insert-board-file', t('knorke', 'Board file…'), icons.upload)
-		action('insert', 'insert-bpmn-file', t('knorke', 'BPMN file…'), icons.upload)
+		action('insert', 'insert-template', t('knorke', 'Template …'), icons.frame)
+		action('insert', 'insert-board-file', t('knorke', 'Board file …'), icons.upload)
+		action('insert', 'insert-bpmn-file', t('knorke', 'BPMN file …'), icons.upload)
 		// job 361: a diagram from a process text
-		action('insert', 'insert-process-text', t('knorke', 'Process text…'), icons.processText)
-		action('insert', 'import-csv', t('knorke', 'CSV…'), icons.table)
+		action('insert', 'insert-process-text', t('knorke', 'Process text …'), icons.processText)
+		action('insert', 'import-csv', t('knorke', 'CSV …'), icons.table)
 	}
 	if (ready === true && shortcuts === true) {
 		action('root', 'keyboard-shortcuts', t('knorke', 'Keyboard shortcuts'), icons.keyboard)
@@ -169,8 +169,8 @@ export function menuEvent(key) {
  * (Job 182) The label of save-template in the board menu and the context menu.
  *
  * @param {string|null} right the template right of route 28
- * @return {string} "Save as template…" for admins ('save'), else "Suggest as template…"
+ * @return {string} "Save as template …" for admins ('save'), else "Suggest as template …"
  */
 export function saveTemplateLabel(right) {
-	return right === 'save' ? t('knorke', 'Save as template…') : t('knorke', 'Suggest as template…')
+	return right === 'save' ? t('knorke', 'Save as template …') : t('knorke', 'Suggest as template …')
 }

@@ -78,6 +78,8 @@ test('"From Files": the picker of the page, WebDAV with the request token, every
 	assert.deepEqual(seen.slice(1).map((s) => s.slice(1)), [['tok', 'same-origin']])
 	const nothing = { dialogs: { filepicker: (t, cb) => cb('') } }
 	assert.equal(await pickFromFiles('C', { oc: nothing, user: 'alice', token: 't', fetch }), null)
-	assert.equal(await pickFromFiles('C', { oc, user: 'alice', token: 't', fetch: async () => ({ ok: false }), root: '/dav/files/alice' }), null)
+	// job 774 F47: a picked file that does not load is an error, not a closed picker
+	await assert.rejects(pickFromFiles('C', { oc, user: 'alice', token: 't', fetch: async () => ({ ok: false, status: 503 }), root: '/dav/files/alice' }), /503/)
+	await assert.rejects(pickFromFiles('C', { oc, user: 'alice', token: 't', fetch: async () => { throw new TypeError('offline') }, root: '/dav/files/alice' }), /offline/)
 	assert.equal(await pickFromFiles('C', { oc, user: '', token: 't', fetch }), null, 'a guest: no picker')
 })

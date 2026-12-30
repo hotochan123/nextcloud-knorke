@@ -30,7 +30,7 @@ import { planEditTexts, planGeo } from '../../model/planEdit.js'
 import { lineWidth } from '../../model/planView.js'
 import { boldLineWidth } from '../../model/text.js'
 import { readable } from '../../model/timeFormat.js'
-import { TL_UNIT_W, isTlShape } from '../../model/timeline.js'
+import { TL_UNIT_W, isEmptyPlan } from '../../model/timeline.js'
 import { FONT_FAMILY } from '../../model/tokens.js'
 import { roundedRect } from './locks.js'
 import { GHOST_DASH, GHOST_FILL_OPACITY, GHOST_STROKE_PX } from './planControls.js'
@@ -96,13 +96,16 @@ export function emptyHints(model, ids, scale) {
 		if (!it || isLocked(it)) continue
 		if (it.t === 'frame' && it.data?.tl !== undefined) {
 			const g = planGeo(model, id)
-			if (g === null || g.bands.length === 0 || hasKid(model, id, isTlShape)) continue
+			if (g === null || g.bands.length === 0 || !isEmptyPlan(model, id)) continue
 			const band = g.bands[0]
 			const x = g.x0 + TL_UNIT_W
 			const w = Math.min(g.x0 + 5 * TL_UNIT_W, g.end - 8) - x
 			if (!(w > 0) || band.h < PLAN_HINT_DY + PLAN_HINT_H) continue
 			const text = readable(PLAN_HINT_FONT, s) ? planEditTexts().empty : null
-			out.push({ kind: 'plan', id, box: { x, y: g.a.y + band.y + PLAN_HINT_DY, w, h: PLAN_HINT_H }, text })
+			const box = { x, y: g.a.y + band.y + PLAN_HINT_DY, w, h: PLAN_HINT_H }
+			// (job 658) a newer frame over the hint hides it
+			if (model.hiddenAt?.(id, box.x + box.w / 2, box.y + box.h / 2)) continue
+			out.push({ kind: 'plan', id, box, text })
 		} else if (isChrono(it)) {
 			const L = lineOf(model, id)
 			if (L === null || hasKid(model, id, isChShape)) continue
@@ -112,7 +115,9 @@ export function emptyHints(model, ids, scale) {
 			if (!(w > 0) || !(h > 0)) continue
 			const cx = L.a.x + L.a.w / 2
 			const lines = readable(CH_HINT_FONT, s) ? wrapBold(chronoTexts().empty, CH_HINT_FONT, w - 32) : []
-			out.push({ kind: 'chrono', id, box: { x: cx - w / 2, y, w, h }, stem: { x: cx, y0: y + h, y1: L.lineY }, lines })
+			const box = { x: cx - w / 2, y, w, h }
+			if (model.hiddenAt?.(id, box.x + box.w / 2, box.y + box.h / 2)) continue
+			out.push({ kind: 'chrono', id, box, stem: { x: cx, y0: y + h, y1: L.lineY }, lines })
 		}
 	}
 	return out
@@ -226,6 +231,8 @@ export function laterStubs(model, ids, scale, pills = null) {
 		const below = !beside && R >= LATER_BELOW_DX + tw + LATER_EDGE
 		const len = beside ? LATER_LEN : Math.min(LATER_LEN, R - LATER_EDGE)
 		if (len < LATER_LEN_MIN) continue
+		// (job 658) the end of a line under a newer frame
+		if (model.hiddenAt?.(id, x - 1, y)) continue
 		const st = { id, x, y, len, text: null }
 		if ((beside || below) && id !== pills && readable(LATER_FONT, s)) {
 			st.text = word

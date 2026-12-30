@@ -23,20 +23,22 @@ declare(strict_types=1);
 //
 // Fixed text format (frozen contract, SPEC-M0 §4.1/§10.2): the shell tests of
 // the frontend read this file as text. Exactly one route per line, keys in the
-// order name, url, verb(, requirements), requirements only as $id or $tok, and
-// no comments inside the 'routes' array.
+// order name, url, verb(, requirements), requirements only as $id, $tok or $raw, and
+// no comments inside the 'routes' array. $raw is for the guest page only: a
+// link cut short or with a full stop at its end reaches Knorke's own page.
 //
 // APCu route cache: a route added here answers 404 until the Nextcloud
 // container restarts (dev/restart.sh). 404 = cache, 401 = route exists.
 $id = ['id' => '\d{1,18}'];
 $tok = ['token' => '[A-Za-z0-9]{24}'];
+$raw = ['token' => '[^/]{1,200}'];
 
 return [
     'routes' => [
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
         ['name' => 'page#board', 'url' => '/b/{id}', 'verb' => 'GET', 'requirements' => $id],
         ['name' => 'page#join', 'url' => '/join/{token}', 'verb' => 'GET', 'requirements' => $tok],
-        ['name' => 'publicPage#show', 'url' => '/p/{token}', 'verb' => 'GET', 'requirements' => $tok],
+        ['name' => 'publicPage#show', 'url' => '/p/{token}', 'verb' => 'GET', 'requirements' => $raw],
         ['name' => 'boardApi#index', 'url' => '/api/v1/boards', 'verb' => 'GET'],
         ['name' => 'boardApi#create', 'url' => '/api/v1/boards', 'verb' => 'POST'],
         ['name' => 'boardApi#update', 'url' => '/api/v1/boards/{id}', 'verb' => 'PATCH', 'requirements' => $id],

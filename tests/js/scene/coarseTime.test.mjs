@@ -20,7 +20,7 @@ import assert from 'node:assert/strict'
 import Konva from 'konva/lib/Core'
 import { TODAY, autumn1989, germanHistory, websiteRelaunch } from '../../../dev/e2e/fixtures/boards6b.mjs'
 import { isChShape } from '../../../src/model/chrono.js'
-import { LINE_MIN, halfBand } from '../../../src/model/chronoZoom.js'
+import { LINE_MIN } from '../../../src/model/chronoZoom.js'
 import { planViews, rowColor } from '../../../src/model/planView.js'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 import { isTlShape } from '../../../src/model/timeline.js'
@@ -63,7 +63,7 @@ function recorder() {
 }
 
 describe('job 568: a chronology at LOD 2', () => {
-	test('AK1: the overview after the frame (line, bands, strip); no box, outline or border of an event or period', () => {
+	test('AK1: the overview after the frame (line, brackets, strip); no box, outline or border of an event or period', () => {
 		const { m, id, views } = boardOf(germanHistory)
 		const kids = m.childrenOf(id).filter((c) => isChShape(m.get(c)))
 		assert.ok(kids.length > 20)
@@ -78,9 +78,9 @@ describe('job 568: a chronology at LOD 2', () => {
 		const ov = fv.overview(S)
 		assert.ok(ov.bins.length > 5)
 		assert.equal(f.chrono.strip.length, ov.bins.reduce((n, b) => n + b.boxes.length, 0))
-		const onLine = kids.filter((c) => views(id).items.get(c)?.kind === 'chPeriod' && !views(id).items.get(c).bracket)
+		const onLine = kids.filter((c) => views(id).items.get(c)?.kind === 'chPeriod')
 		assert.ok(onLine.length > 0)
-		assert.equal(f.chrono.bands.length, onLine.length)
+		assert.equal(f.chrono.brackets.length, onLine.length)
 		const { ctx, calls } = recorder()
 		paintCoarse(ctx, plan, S)
 		const a = m.abs(id)
@@ -88,15 +88,14 @@ describe('job 568: a chronology at LOD 2', () => {
 		const line = calls.find((c) => c[0] === 'fillRect' && c[1] === CH_LINE)
 		assert.ok(line, 'the line')
 		assert.ok(Math.abs(line[3] + line[5] / 2 - ly) < 1e-6, 'centred on the line')
-		const hb = halfBand(S, 'over')
 		for (const c of onLine) {
 			const pv = views(id).items.get(c)
-			assert.ok(calls.some((x) => x[0] === 'fillRect' && x[1] === pv.light && Math.abs(x[3] - (ly - hb)) < 1e-6 && Math.abs(x[5] - 2 * hb) < 1e-6), 'band of ' + pv.name)
+			assert.ok(calls.some((x) => x[0] === 'fillRect' && x[1] === pv.strong && x[3] > ly && x[3] < a.y + a.h && Math.abs(x[5] * S - 2) < 1e-6), 'bracket of ' + pv.name)
 		}
 		const colours = new Set(ov.bins.flatMap((b) => b.boxes))
 		for (const col of colours) assert.ok(calls.some((x) => x[0] === 'fillRect' && x[1] === col && x[4] < ly), 'strip box in ' + col)
-		// the line before the bands, both before nothing else of the frame's children
-		assert.ok(calls.indexOf(line) < calls.findIndex((x) => x[0] === 'fillRect' && x[1] === views(id).items.get(onLine[0]).light))
+		// the line before the brackets, both before nothing else of the frame's children
+		assert.ok(calls.indexOf(line) < calls.findIndex((x) => x[0] === 'fillRect' && x[1] === views(id).items.get(onLine[0]).strong))
 		assert.deepEqual(calls.filter((c) => c[0] === 'fillText').map((c) => c[1]), ['Deutsche Geschichte seit 1945'])
 		assert.deepEqual(calls.filter((c) => c[0] === 'stroke' || c[0] === 'fill'), [])
 		assert.deepEqual(calls.filter((c) => c[0] === 'strokeRect').length, 1, 'only the frame border')
@@ -125,10 +124,10 @@ describe('job 568: a chronology at LOD 2', () => {
 		const plan = planCoarse(m, all(m), (x) => x === id || kids.includes(x), coarseOrder(m), null, S, views)
 		assert.equal(plan.frames.some((x) => x.id === id), false)
 		assert.deepEqual(plan.painted, [])
-		const per = kids.find((c) => views(id).items.get(c)?.kind === 'chPeriod' && !views(id).items.get(c).bracket)
+		const per = kids.find((c) => views(id).items.get(c)?.kind === 'chPeriod')
 		const one = planCoarse(m, all(m), (x) => x === per, coarseOrder(m), null, S, views)
 		const full = planCoarse(m, all(m), () => false, coarseOrder(m), null, S, views)
-		assert.equal(one.frames[0].chrono.bands.length, full.frames[0].chrono.bands.length - 1)
+		assert.equal(one.frames[0].chrono.brackets.length, full.frames[0].chrono.brackets.length - 1)
 	})
 
 	test('job 606 AK5: no box of the strip above the frame; a chronology without room for it has none', () => {

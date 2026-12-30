@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Knorke\Db;
 
 use OCA\Knorke\Service\PrivateWriting;
+use OCA\Knorke\Service\Reactions;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
@@ -485,6 +486,49 @@ class ItemStore {
         return $this->exec(
             'UPDATE *PREFIX*knorke_items SET locked_by = NULL, locked_name = NULL, version = version + 1, rev = ? WHERE board_id = ? AND locked_by = ?',
             [$rev, $board, $principalId], [self::INT, self::INT, self::STR],
+        );
+    }
+
+    /**
+     * The boards with a reaction on a live note (SyncService::
+     * forgetReactions), ascending: a full read of knorke_items, once per
+     * account deletion and per orphan. The text is only a pre-filter.
+     *
+     * @return list<int>
+     */
+    public function boardsWithReactions(): array {
+        $rows = $this->rows(
+            "SELECT DISTINCT board_id FROM *PREFIX*knorke_items WHERE type = 'sticky' AND deleted = 0 AND data LIKE ? ORDER BY board_id",
+            ['%"' . Reactions::FIELD . '":{%'], [self::STR],
+        );
+        return array_map(static fn (array $r): int => (int)$r['board_id'], $rows);
+    }
+
+    /**
+     * The live notes of a board whose data names the reaction key $key
+     * (p + hex, nothing to escape in the LIKE), id => data.
+     *
+     * @return array<string, string>
+     */
+    public function notesReactedBy(int $board, string $key): array {
+        $out = [];
+        foreach ($this->rows(
+            "SELECT id, data FROM *PREFIX*knorke_items WHERE board_id = ? AND type = 'sticky' AND deleted = 0 AND data LIKE ? ORDER BY id",
+            [$board, '%"' . $key . '":{%'], [self::INT, self::STR],
+        ) as $r) {
+            $out[(string)$r['id']] = (string)$r['data'];
+        }
+        return $out;
+    }
+
+    /**
+     * Writes the data of an item with $rev, without an author (like
+     * clearLockerRows): the caller holds the board row lock; no change row.
+     */
+    public function rewriteData(int $board, string $id, string $data, int $rev): void {
+        $this->exec(
+            'UPDATE *PREFIX*knorke_items SET data = ?, version = version + 1, rev = ? WHERE board_id = ? AND id = ?',
+            [$data, $rev, $board, $id], [self::STR, self::INT, self::INT, self::STR],
         );
     }
 

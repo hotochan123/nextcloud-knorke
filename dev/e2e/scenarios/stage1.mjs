@@ -23,7 +23,7 @@
  *   type, Esc → three notes side by side (+20), three undo steps.
  * E23 connectors (round 1b): key L with the canvas focused, drag from note A
  *   to note B → a connector bound to both (placement none, creation defaults
- *   route elbow and end cap arrow since job 153); __knorke.connector(id) starts on A's
+ *   route elbow and end cap triangle since job 153 and design round 3); __knorke.connector(id) starts on A's
  *   border and ends on B's (±2). A is dragged and held: the route follows at
  *   alice (local preview) and at bob (remote drag preview through the box
  *   resolver), and after the release by A's displacement, the stored ends
@@ -645,13 +645,13 @@ export const E23 = {
 		let it = (await itemMap(p)).get(KC)
 		t.check(it?.data?.start?.item === A && it?.data?.end?.item === B, '[S] Enden gebunden: start an A, end an B', it?.data)
 		t.check(it && it.x === 0 && it.y === 0 && it.w === 0 && it.h === 0 && it.r === 0 && it.parent === null, '[C] Lage none: x = y = w = h = r = 0, parent null (Regel 12)', it && fmt(boxOf(it)))
-		t.check(it?.data?.route === 'elbow' && it?.style?.endCap === 'arrow' && !it?.style?.startCap, '[C] Anlege-Vorgaben gespeichert: Route elbow, Endspitze arrow, keine Anfangsspitze (§6.2, Job 153)', { route: it?.data?.route, style: it?.style })
+		t.check(it?.data?.route === 'elbow' && it?.style?.endCap === 'triangle' && !it?.style?.startCap, '[C] Anlege-Vorgaben gespeichert: Route elbow, Endspitze triangle, keine Anfangsspitze (§6.2, Job 153)', { route: it?.data?.route, style: it?.style })
 		const g0 = await K.connector(p, KC)
 		t.must(g0?.start && g0?.end, '[S] __knorke.connector(id) liefert die Route (start, end)', g0)
 		t.check(onBorder(g0.start, await boxIn(p, A), 2) && onBorder(g0.end, await boxIn(p, B), 2), '[S] die Route beginnt am Rand von A und endet am Rand von B (±2)', routeFmt(g0))
 		const srv0 = (await serverMap('alice', board)).get(KC)
 		t.check(srv0?.data?.start?.item === A && srv0?.data?.end?.item === B, '[B] beim Server: Verbinder mit beiden Enden gebunden', srv0?.data)
-		t.check(srv0?.data?.route === 'elbow' && srv0?.style?.endCap === 'arrow', '[B] beim Server: Route elbow, Endspitze arrow (Job 153)', { route: srv0?.data?.route, style: srv0?.style })
+		t.check(srv0?.data?.route === 'elbow' && srv0?.style?.endCap === 'triangle', '[B] beim Server: Route elbow, Endspitze triangle', { route: srv0?.data?.route, style: srv0?.style })
 		await settle([p, b.page])
 		const gb0 = await K.connector(b.page, KC)
 		t.check(gb0 && nearPt(gb0.start, g0.start, 2) && nearPt(gb0.end, g0.end, 2), '[C] bob sieht den Verbinder mit derselben Route (±2)', { alice: routeFmt(g0), bob: routeFmt(gb0) })
@@ -686,7 +686,12 @@ export const E23 = {
 		it = (await itemMap(p)).get(KC)
 		t.check(it?.data?.start?.item === A && it?.data?.end?.item === B, '[C] das Verschieben ändert die gebundenen Enden nicht (moveItems v2)', it?.data)
 		await settle([p, b.page])
-		const gb1 = await K.connector(b.page, KC)
+		// bob's preview glides to its end state
+		let gb1 = null
+		await until(async () => {
+			gb1 = await K.connector(b.page, KC)
+			return gb1 && nearPt(gb1.start, g1.start, 2) && nearPt(gb1.end, g1.end, 2)
+		}, { timeout: 5000 })
 		t.check(gb1 && nearPt(gb1.start, g1.start, 2) && nearPt(gb1.end, g1.end, 2), '[C] bob: der Verbinder folgt A (Endstand ±2)', { alice: routeFmt(g1), bob: routeFmt(gb1) })
 
 		t.step('B löschen: das Ende wird an der letzten Andockstelle frei (±2)')
@@ -938,6 +943,8 @@ export const E24 = {
 	async run(t, world) {
 		const b1 = await world.board('E24 Quelle')
 		const b2 = await world.board('E24 Ziel')
+		// a note at the edge: on an empty board the start card's templates lie under the click
+		await seedOps('alice', b2, [put.sticky(ulid(), { x: -600, y: -400, data: { text: 'Rand' } })])
 		const src = await seedSource(b1)
 		const a = await world.actor('alice-clip', { user: 'alice' })
 		await recordToasts(a.ctx)

@@ -28,22 +28,25 @@
  * - (job 607) a label of the axis the line of today would run through lies on a
  *   ground in the axis' colour above the line (todayPlate, addAxisLabel)
  */
-import { DAY } from '../../model/chrono.js'
 import { colTop, laneBands, laneHeadW } from '../../model/lanes.js'
+import { AXIS_UNIT_Y, isoWeek, planAxis as axisOfPlan, unitTexts } from '../../model/planAxis.js'
 import { FLAG_H, FLAG_SIZE, planTexts, rowColor } from '../../model/planView.js'
 import { boldLineWidth, lineWidth } from '../../model/text.js'
 import { dateLanguage } from '../../model/timeFormat.js'
 import { TL_UNIT_W, dayOf, unitStartDay, unitsAt } from '../../model/timeline.js'
 import { axisOf } from '../../model/timelineFrame.js'
+import { naturalHeight, uncutText } from '../exportUncut.js'
 import { FONT_FAMILY, FRAME_TITLE_BAND, TL_TODAY, shownColor } from '../../model/tokens.js'
 import { PLATE_PAD } from './chronoParts.js'
 import { SHAPE_BASE, positive } from './common.js'
+import { wrapBold } from './emptyHints.js'
 import { PLAN_INK, PLAN_MUTED } from './planParts.js'
 
 export const AXIS_TOP_Y = 16
-export const AXIS_UNIT_Y = 46
+/** (Job 637) A month's name keeps FLAG_GAP from a flag of a milestone across all rows; with less than MONTH_MIN left it is left out. */
+export const FLAG_GAP = 8
+export const MONTH_MIN = 36
 export const UNIT_LINE_Y = 30
-export const TOP_MIN_W = 48
 export const STRONG_LINE = '#6f6f6d'
 export const STRONG_OPACITY = 0.45
 export const HAIR = '#e0e0dd'
@@ -54,6 +57,7 @@ export const NAME_X = 34
 export const ROW_NAME_SIZE = 15
 export const TINT_OPACITY = 0.45
 export const TODAY_STEM = 6
+export { AXIS_UNIT_Y, isoWeek }
 
 /**
  * (Job 607) The ground of an axis label the line of today would run through: the box of its drawn text (by its
@@ -100,97 +104,37 @@ export function addAxisLabel(ctx, group, small, attrs, g) {
 
 
 /**
- * @param {string|undefined} lang language
- * @param {object} o Intl options
- * @return {{format: function(Date): string}} a UTC format of that language (English when unknown)
- */
-function fmt(lang, o) {
-	try {
-		return new Intl.DateTimeFormat(lang, { ...o, timeZone: 'UTC' })
-	} catch (e) {
-		return new Intl.DateTimeFormat('en', { ...o, timeZone: 'UTC' })
-	}
-}
-
-/**
- * @param {number} n UTC day number
- * @return {number} its ISO week number
- */
-export function isoWeek(n) {
-	const wd = (((n + 3) % 7) + 7) % 7
-	const th = n - wd + 3
-	const y = new Date(th * DAY).getUTCFullYear()
-	return 1 + Math.floor((th - Math.round(Date.UTC(y, 0, 1) / DAY)) / 7)
-}
-
-/**
- * The axis of a Z1 plan: the pieces of its top line and the labels of its units.
+ * planAxis (model/planAxis.js) with the texts of the running app.
  *
  * @param {{start: string, unit: string}} tl data.tl (checked)
  * @param {number} hw the head column (x of unit 0)
  * @param {number} w the frame's width
  * @param {{lang?: string, week?: string}} [o] language and the text of a week ("W{n}")
- * @return {{tops: Array<{x0: number, x1: number, text: string|null}>, units: Array<{x: number, left: string, right: string,
- *   center: boolean, size: number}>, lines: number[]}} lines: the unit borders that are no piece's start
+ * @return {object} model/planAxis.js planAxis
  */
 export function planAxis(tl, hw, w, o = {}) {
-	const lang = o.lang ?? dateLanguage()
-	const week = o.week ?? planTexts().week
-	const n = Math.max(0, Math.min(5000, Math.ceil((w - hw) / TL_UNIT_W)))
-	const xAt = (d) => hw + TL_UNIT_W * unitsAt(tl, d)
-	const byYear = tl.unit === 'month' || tl.unit === 'quarter'
-	const first = unitStartDay(tl, 0)
-	const last = unitStartDay(tl, n)
-	// the starts of the pieces: months, or years
-	const starts = []
-	const d0 = new Date(first * DAY)
-	let y = d0.getUTCFullYear()
-	let m = byYear ? 0 : d0.getUTCMonth()
-	starts.push(first)
-	for (;;) {
-		if (byYear) y++
-		else if (++m > 11) {
-			m = 0
-			y++
-		}
-		const s = Math.round(Date.UTC(y, m, 1) / DAY)
-		if (s >= last) break
-		if (s > first) starts.push(s)
-	}
-	const longM = fmt(lang, { month: 'long' })
-	const longMY = fmt(lang, { month: 'long', year: 'numeric' })
-	const yearF = fmt(lang, { year: 'numeric' })
-	const tops = starts.map((s, i) => {
-		const x0 = Math.max(hw, xAt(s))
-		const x1 = i + 1 < starts.length ? xAt(starts[i + 1]) : w
-		const d = new Date(s * DAY)
-		const text = byYear ? yearF.format(d) : (i === 0 || d.getUTCMonth() === 0 ? longMY : longM).format(d)
-		return { x0, x1: Math.min(w, x1), start: s, text: x1 - x0 >= TOP_MIN_W ? text : null }
-	})
-	// the day as the language writes it before a month ("4." in German, "4" in English)
-	const dmF = fmt(lang, { day: 'numeric', month: 'numeric' })
-	const dayF = {
-		format: (d) => {
-			const p = dmF.formatToParts(d)
-			const i = p.findIndex((x) => x.type === 'day')
-			return p[i].value + (p[i + 1]?.type === 'literal' && p[i + 1].value === '.' ? '.' : '')
-		},
-	}
-	const monthF = fmt(lang, { month: 'short' })
-	const units = []
-	const strong = new Set(tops.slice(1).map((t) => Math.round(t.x0 * 100)))
-	const lines = []
-	for (let i = 0; i < n; i++) {
-		const s = unitStartDay(tl, i)
-		const x = hw + i * TL_UNIT_W
-		if (i > 0 && !strong.has(Math.round(x * 100))) lines.push(x)
-		const d = new Date(s * DAY)
-		if (tl.unit === 'week') units.push({ x, left: dayF.format(d), right: week.replace('{n}', String(isoWeek(s))), center: false, size: 13 })
-		else if (tl.unit === 'day') units.push({ x, left: dayF.format(d), right: '', center: true, size: 12 })
-		else if (tl.unit === 'quarter') units.push({ x, left: 'Q' + (Math.floor(d.getUTCMonth() / 3) + 1), right: '', center: false, size: 13 })
-		else units.push({ x, left: monthF.format(d), right: '', center: false, size: 13 })
-	}
-	return { tops, units, lines }
+	return axisOfPlan(tl, hw, w, { lang: o.lang, week: o.week ?? planTexts().week })
+}
+
+/**
+ * @param {string} text a row's name
+ * @param {number} hw the head column
+ * @return {object} the attributes of its text, without its place and height
+ */
+function rowNameAttrs(text, hw) {
+	return { width: positive(hw - NAME_X - 12), text, fontSize: ROW_NAME_SIZE, fontStyle: 'bold', fontFamily: FONT_FAMILY, lineHeight: 1.2 }
+}
+
+/**
+ * (Job 774) How high the rows of a plan are at least so that their whole names stand in them (an export with uncut texts).
+ *
+ * @param {Function} Text Konva.Text
+ * @param {object} item the plan
+ * @return {Map<string, number>} by the row's key
+ */
+export function wholeNameRows(Text, item) {
+	const hw = laneHeadW(item, item.w)
+	return new Map(laneBands(item, item.h).map((b) => [b.key, Math.ceil(naturalHeight(Text, rowNameAttrs(b.title, hw))) + 12]))
 }
 
 /**
@@ -256,19 +200,23 @@ export function buildPlanFrame(ctx, group, item, w, H, textHidden) {
 	const fill = shownColor(item.style?.fill)
 	const ground = { today, fill: typeof fill === 'string' && /^#[0-9a-f]{6}$/.test(fill) ? fill : '#ffffff', min: hw, max: w }
 	const label = (attrs) => addAxisLabel(ctx, group, small, { ...SHAPE_BASE, fontFamily: FONT_FAMILY, wrap: 'none', ellipsis: true, verticalAlign: 'middle', lineHeight: 1.2, fill: PLAN_INK, ...attrs }, ground)
+	// (job 637) a month's name keeps clear of the flags of milestones across all rows: after a flag where it fits, else
+	// cut before it, else left out
+	const flags = ctx.plans?.(item.id)?.flags ?? []
 	for (const t of ax.tops) {
 		if (t.text === null) continue
-		label({ x: t.x0 + 10, y: AXIS_TOP_Y - 10, width: positive(t.x1 - t.x0 - 14), height: 20, text: t.text, fontSize: 14, fontStyle: 'bold' })
+		let x = t.x0 + 10
+		let x1 = t.x1 - 4
+		const tw = boldLineWidth(t.text, 14)
+		for (const [f0, f1] of flags) {
+			if (f1 + FLAG_GAP <= x || f0 - FLAG_GAP >= x + Math.min(tw, x1 - x)) continue
+			if (f1 + FLAG_GAP + tw <= x1) x = f1 + FLAG_GAP
+			else x1 = Math.min(x1, f0 - FLAG_GAP)
+		}
+		if (x1 - x >= MONTH_MIN) label({ x, y: AXIS_TOP_Y - 10, width: positive(x1 - x), height: 20, text: t.text, fontSize: 14, fontStyle: 'bold' })
 	}
 	for (const u of ax.units) {
-		const room = Math.min(TL_UNIT_W, w - u.x)
-		if (room <= 0) break
-		if (u.center) {
-			label({ x: u.x, y: AXIS_UNIT_Y - 10, width: positive(room), height: 20, text: u.left, fontSize: u.size, align: 'center' })
-			continue
-		}
-		label({ x: u.x + 8, y: AXIS_UNIT_Y - 10, width: positive(room - 16), height: 20, text: u.left, fontSize: u.size })
-		if (u.right !== '' && room >= TL_UNIT_W) label({ x: u.x + 8, y: AXIS_UNIT_Y - 10, width: positive(room - 16), height: 20, text: u.right, fontSize: 11, fill: PLAN_MUTED, align: 'right' })
+		for (const x of unitTexts(u, w)) label({ x: x.x, y: AXIS_UNIT_Y - 10, width: positive(x.width), height: 20, text: x.text, fontSize: x.size, align: x.align, ...(x.week ? { fill: PLAN_MUTED } : {}) })
 	}
 	const titles = new Map()
 	bands.forEach((b, i) => {
@@ -285,20 +233,16 @@ export function buildPlanFrame(ctx, group, item, w, H, textHidden) {
 		}))
 		const lh = ROW_NAME_SIZE * 1.2
 		const h = Math.min(2 * lh, Math.max(lh, b.h - 12))
+		// (job 774) an export with uncut texts shows the whole name
+		const name = uncutText(ctx, { ...rowNameAttrs(b.title, hw), height: positive(h) })
 		const t = new ctx.Text({
 			...SHAPE_BASE,
-			x: NAME_X,
-			y: cy - h / 2,
-			width: positive(hw - NAME_X - 12),
-			height: positive(h),
-			text: b.title,
-			fontSize: ROW_NAME_SIZE,
-			fontStyle: 'bold',
-			fontFamily: FONT_FAMILY,
-			fill: PLAN_INK,
-			lineHeight: 1.2,
-			wrap: 'word',
 			ellipsis: true,
+			wrap: 'word',
+			...name,
+			x: NAME_X,
+			y: cy - name.height / 2,
+			fill: PLAN_INK,
 			verticalAlign: 'middle',
 			visible: textHidden !== b.key,
 		})
@@ -306,6 +250,24 @@ export function buildPlanFrame(ctx, group, item, w, H, textHidden) {
 		titles.set(b.key, t)
 	})
 	return { titles, small, tints }
+}
+
+/**
+ * (Job 774) Where the editor of a row's name lies: on the name as buildPlanFrame draws it, level, as wide as the head
+ * column leaves it and as high as its text wrapped there, pad around it.
+ *
+ * @param {object} item the plan
+ * @param {number} w its width
+ * @param {{y: number, h: number}} band the row (laneBands)
+ * @param {string} text the text being typed
+ * @param {number} pad the editor's padding
+ * @return {{x: number, y: number, w: number, h: number}} world units from the plan's corner
+ */
+export function rowNameBox(item, w, band, text, pad) {
+	const tw = positive(laneHeadW(item, w) - NAME_X - 12)
+	const lines = String(text ?? '').split('\n').reduce((n, l) => n + Math.max(1, wrapBold(l, ROW_NAME_SIZE, tw).length), 0)
+	const h = lines * ROW_NAME_SIZE * 1.2
+	return { x: NAME_X - pad, y: band.y + band.h / 2 - h / 2 - pad, w: tw + 2 * pad, h: h + 2 * pad }
 }
 
 /**

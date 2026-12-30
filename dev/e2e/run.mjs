@@ -9,6 +9,9 @@
  * namespace's output dir (dev/e2e/out/<ns>) at /out = KD_E2E_OUT.
  *
  *   node run.mjs [--only E01,E03] [--repeat N] [--list]
+ *   node run.mjs --cases E31,E04b       the factory's check e2e (dev/checks/run.sh):
+ *                                      exactly these report ids and what they need,
+ *                                      a result line per named case, a count at the end
  *   node run.mjs --selftest            host bridge, every action, no browser
  *
  * --repeat N (1–20) runs the selection N times, each repetition in a FRESH
@@ -47,7 +50,7 @@ import { chromium } from 'playwright'
 import { ENV, sleep } from './lib/harness.mjs'
 import { SCENARIOS } from './scenarios/index.mjs'
 import { World } from './scenarios/world.mjs'
-import { parseArgs, selectScenarios, flakeSummary, reportId } from './lib/cli.mjs'
+import { parseArgs, selectScenarios, selectCases, caseLine, flakeSummary, reportId } from './lib/cli.mjs'
 import { outDir } from './lib/bridge.mjs'
 
 const OUT = outDir()
@@ -67,16 +70,17 @@ if (ARGS.list) {
 	for (const s of SCENARIOS) console.log(`${reportId(s)}\t${s.title}${s.phase === 2 ? '  (Phase 2)' : ''}${s.measure ? '  (Messung, nur mit --only)' : ''}`)
 	process.exit(0)
 }
-const SELECTION = selectScenarios(SCENARIOS, ARGS.only)
+const SELECTION = ARGS.cases ? selectCases(SCENARIOS, ARGS.cases) : selectScenarios(SCENARIOS, ARGS.only)
 if (SELECTION.unknown.length || !SELECTION.ids.length) {
-	console.error(`--only: unbekannte Fälle ${SELECTION.unknown.join(', ') || '(keiner gewählt)'}; bekannt: ${SCENARIOS.map(reportId).join(', ')}`)
+	console.error(`${ARGS.cases ? '--cases' : '--only'}: unbekannte Fälle ${SELECTION.unknown.join(', ') || '(keiner gewählt)'}; bekannt: ${SCENARIOS.map(reportId).join(', ')}`)
 	process.exit(2)
 }
 const REPEAT = ARGS.repeat
 const SELECTED = new Set(SELECTION.ids)
 const ON_RED_TIMEOUT_MS = 30000
 
-const SCENARIO_TIMEOUT_MS = 240000
+// far above the longest case (E41, 2 min): several runs side by side make every case slower
+const SCENARIO_TIMEOUT_MS = 600000
 const results = []
 const extraReport = []
 
@@ -130,6 +134,7 @@ try {
 					rec.skipped = String(skip)
 					rec.green = false
 					console.log(`  → ÜBERSPRUNGEN: ${rec.skipped}`)
+					if (ARGS.cases?.includes(rid)) console.log(caseLine(rec))
 					continue
 				}
 				const t = makeT(rec)
@@ -157,6 +162,7 @@ try {
 				}
 				if (!rec.error && !rec.failed.length && rec.ok === 0) rec.error = 'keine einzige Prüfung gelaufen'
 				console.log(`  → ${rec.green ? 'ok' : 'FEHLGESCHLAGEN'} (${rec.ok} Prüfungen ok, ${rec.failed.length} rot${rec.error ? ', Abbruch: ' + rec.error : ''}, ${Math.round(rec.ms / 1000)} s)`)
+				if (ARGS.cases?.includes(rid)) console.log(caseLine(rec))
 			}
 		} finally {
 			await world.cleanup().catch((e) => console.log(`Aufräumen: ${e.message}`))
@@ -198,5 +204,9 @@ fs.writeFileSync(path.join(OUT, 'report.md'), [
 ].join('\n'))
 if (REPEAT > 1) console.log(`\nWiederholungen: ${flakes.map((f) => `${f.id} ${f.green}/${f.runs - f.skipped}`).join(' · ')}`)
 console.log(`\n==== E2E: ${green} ok / ${red} fehlgeschlagen${skipText} · ${Math.round((Date.now() - t0) / 1000)} s ====`)
+if (ARGS.cases) {
+	const own = results.filter((r) => ARGS.cases.includes(r.id))
+	console.log(`E2E ${own.filter((r) => r.green).length} ok, ${own.filter((r) => !r.green && !r.skipped).length} red, ${own.filter((r) => r.skipped).length} skipped`)
+}
 await sleep(10)
 process.exit(red ? 1 : 0)

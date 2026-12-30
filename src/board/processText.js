@@ -270,8 +270,10 @@ export function parseText(text) {
 			const to = a.to - 1
 			if (!Number.isInteger(to) || to < 0 || to >= steps.length) return fail(a.line, 'target')
 			if (to === i) return fail(a.line, 'self')
-			if (seen.has(i + '>' + to)) return fail(a.line, 'twice')
-			seen.add(i + '>' + to)
+			// (job 774) two arrows to the same step with their own labels ("yes", "no") are two arrows
+			const key = JSON.stringify([i, to, a.label, a.message])
+			if (seen.has(key)) return fail(a.line, 'twice')
+			seen.add(key)
 			edges.push({ from: i, to, label: a.label, message: a.message })
 		}
 	}

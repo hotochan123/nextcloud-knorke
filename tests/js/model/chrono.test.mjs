@@ -120,7 +120,7 @@ describe('job 509 AK1: chronology layout and CSV', () => {
 		const m = modelOf([frame, ev('e1', '2020-03-11', 'above', 'Pandemie'), per('p1', '2018', '2019', '=HYPERLINK("x")'), ev('e2', '-44', 'below', 'Caesar; Rom')])
 		// job 528: Look and Category
 		assert.equal(chronoCsv(m, 'f', ';'), '﻿Kind;Text;Start date;End date;Look;Category\r\nEvent;Caesar; Rom;-44;;Card;\r\n'.replace('Caesar; Rom', '"Caesar; Rom"')
-			+ 'Period;\'=HYPERLINK(""x"");2018;2019;On the line;\r\n'.replace('\'=HYPERLINK(""x"")', '"\'=HYPERLINK(""x"")"') + 'Event;Pandemie;2020-03-11;;Card;\r\n')
+			+ 'Period;\'=HYPERLINK(""x"");2018;2019;Bracket;\r\n'.replace('\'=HYPERLINK(""x"")', '"\'=HYPERLINK(""x"")"') + 'Event;Pandemie;2020-03-11;;Card;\r\n')
 		assert.equal(chronoCsv(m, 'e1'), null)
 	})
 

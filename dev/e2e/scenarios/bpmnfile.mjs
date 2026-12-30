@@ -106,7 +106,7 @@ const tally = (list) => Object.fromEntries(Object.entries(list.reduce((o, it) =>
 
 export const E85 = {
 	id: 'E85',
-	title: 'BPMN-Dateien (Job 205): „⋯“ → „Save as BPMN“ lädt „E85 BPMN <heute>.bpmn“ mit Start, Aufgabe, benanntem Ende und zwei Sequenzflüssen, ohne die Notiz; bob (view) hat „Save as BPMN“, aber kein „Insert BPMN file…“; alice fügt die Camunda-Datei ein: 21 Objekte, Rahmen und Verbinder gewählt, Toast bpmn-file-skipped, bob sieht sie, Bilder hell und dunkel; Strg+Z nimmt sie weg; „{}“ ergibt den Toast bpmn-file-invalid',
+	title: 'BPMN-Dateien (Job 205): „⋯“ → „Save as BPMN“ lädt „E85 BPMN <heute>.bpmn“ mit Start, Aufgabe, benanntem Ende und zwei Sequenzflüssen, ohne die Notiz; bob (view) hat „Save as BPMN“, aber kein „Insert BPMN file …“; alice fügt die Camunda-Datei ein: 21 Objekte, Rahmen und Verbinder gewählt, Toast bpmn-file-skipped, bob sieht sie, Bilder hell und dunkel; Strg+Z nimmt sie weg; „{}“ ergibt den Toast bpmn-file-invalid',
 	async run(t, world) {
 		const board = await world.board(TITLE)
 		await shareWith(board, [{ kind: 'user', id: 'bob', role: 'view' }])
@@ -161,13 +161,13 @@ export const E85 = {
 			await boardMenu.locator('button[aria-haspopup]').first().click()
 			// job 228: the entries stand in the submenus "Export" and "Insert"
 			t.check(await until(() => visible(pb, '[data-knorke-submenu=export]'), { timeout: 5000 }), '[C] (b) bobs „⋯“ hat „Export ▸“')
-			t.check((await count(pb, '[data-knorke-submenu=insert]')) === 0, '[C] (b) bobs „⋯“ hat kein „Insert ▸“ (also kein „BPMN file…“)')
+			t.check((await count(pb, '[data-knorke-submenu=insert]')) === 0, '[C] (b) bobs „⋯“ hat kein „Insert ▸“ (also kein „BPMN file …“)')
 			await pb.locator('[data-knorke-submenu=export]:visible').first().click()
 			t.check(await until(() => visible(pb, '[data-knorke-action=export-bpmn]'), { timeout: 5000 }), '[C] (b) unter „Export“: „As BPMN“')
-			t.check((await count(pb, '[data-knorke-action=insert-bpmn-file]')) === 0, '[C] (b) nirgends „BPMN file…“')
+			t.check((await count(pb, '[data-knorke-action=insert-bpmn-file]')) === 0, '[C] (b) nirgends „BPMN file …“')
 			await pb.keyboard.press('Escape')
 
-			t.step('(c) alice „⋯“ → „Insert BPMN file…“ mit der Camunda-Datei')
+			t.step('(c) alice „⋯“ → „Insert BPMN file …“ mit der Camunda-Datei')
 			const picked = await pick(pa, () => menuAction(pa, 'insert-bpmn-file', { menus: BOARD_MENUS }), FIXTURE)
 			t.must(picked, '[C] (c) insert-bpmn-file öffnet die Dateiauswahl')
 			t.check(await until(async () => (await itemMap(pa)).size === N + INSERTED, { timeout: 8000 }), '[C] (c) das Board hat 28 Objekte', (await itemMap(pa)).size)

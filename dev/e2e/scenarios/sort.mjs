@@ -53,6 +53,8 @@ const FIELD = 'input[data-knorke-sort-label]'
 const BLUE = '#b9c8fc'
 const YELLOW = '#faea89'
 const CUSTOM = '#123456'
+/** A frame's title: its tab is only as wide as the text, so a short one would not reach the point the cases press. */
+const WIDE_TITLE = 'Ein Rahmen mit einem langen Titel '.repeat(3).trim()
 /** The bottom edge of a field above its block (SortLabels.vue LABEL_GAP). */
 const LABEL_GAP = 8
 /** The bottom edge of a name text above its block (actions.js SORT_NAME_GAP). */
@@ -118,7 +120,7 @@ export const E49 = {
 			note(A, X, 0, BLUE), note(B, X + 300, 0, YELLOW), note(C, X + 600, 0, BLUE),
 			note(D, X, 300, CUSTOM), note(E, X + 300, 300, YELLOW), note(F, X + 600, 300, YELLOW),
 			put.shape(S, { x: X + 900, y: 450 }),
-			put.frame(R, { x: X, y: 700, w: 500, h: 300, data: { title: 'R' } }),
+			put.frame(R, { x: X, y: 700, w: 500, h: 300, data: { title: WIDE_TITLE } }),
 			note(G1, 20, 20, '#febf87', { parent: R }), note(Y1, 260, 20, '#faea89', { parent: R }),
 			note(G2, 20, 240, '#febf87', { parent: R }), note(Y2, 260, 240, '#faea89', { parent: R }),
 		])
@@ -178,7 +180,7 @@ async function desktop(t, p, pb, board, { X, A, B, C, D, E, F, S, R, Y1, Y2, G1,
 	t.check(fields.map((f) => f.color).join(',') === [YELLOW, BLUE, CUSTOM].join(','), '[C] (2) drei Namensfelder in der Reihenfolge der Palette', fields.map((f) => f.color))
 	const top0 = await K.w2s(p, X, 0)
 	t.check(fields.length > 0 && Math.abs(fields[0].b - (top0.y - LABEL_GAP)) <= 1 && Math.abs(fields[0].x - top0.x) <= 1, '[C] (2) das erste Feld steht links bündig 8 px über seinem Block', { feld: fields[0], block: top0 })
-	t.check(fields.length > 0 && fields[0].placeholder === 'Name this group…', '[C] (2) Platzhalter „Name this group…“', fields[0]?.placeholder)
+	t.check(fields.length > 0 && fields[0].placeholder === 'Name this group …', '[C] (2) Platzhalter „Name this group …“', fields[0]?.placeholder)
 	t.check(textsOf(await itemMap(pb)).length === 0 && (await fieldsOf(pb)).length === 0, '[C] (2) bob sieht keine Felder und keinen Text')
 
 	t.step('(3) Klick ins erste Feld, „Ideas“, Enter')
@@ -266,7 +268,7 @@ export const E49_TABLET = {
 		const [R, Y1, Y2, G1, G2] = Array.from({ length: 5 }, () => ulid())
 		const note = (id, x, y, fill) => put.sticky(id, { x, y, parent: R, style: { fill } })
 		const res = await seedOps('alice', board, [
-			put.frame(R, { x: X, y: 0, w: 500, h: 300, data: { title: 'R' } }),
+			put.frame(R, { x: X, y: 0, w: 500, h: 300, data: { title: WIDE_TITLE } }),
 			note(G1, 20, 20, '#febf87'), note(Y1, 260, 20, '#faea89'), note(G2, 20, 240, '#febf87'), note(Y2, 260, 240, '#faea89'),
 		])
 		t.must(res.every((x) => x === 'ok'), '[B] Vorbedingung: ein Rahmen mit vier Notizen', res)

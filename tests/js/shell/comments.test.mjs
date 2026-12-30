@@ -15,12 +15,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { icons } from '../../../src/components/icons.js'
 import { guestTransport, userTransport } from '../../../src/sync/transport.js'
-import { useSfc } from './sfc.mjs'
+import { setupOf, useSfc } from './sfc.mjs'
 
 useSfc()
 const { createSSRApp } = await import('vue')
 const { renderToString } = await import('vue/server-renderer')
 const CommentThread = (await import('../../../src/components/CommentThread.vue')).default
+const CommentEditor = (await import('../../../src/components/CommentEditor.vue')).default
 const CommentsPanel = (await import('../../../src/components/CommentsPanel.vue')).default
 const CommentBubbles = (await import('../../../src/components/CommentBubbles.vue')).default
 const TopBar = (await import('../../../src/components/TopBar.vue')).default
@@ -52,12 +53,13 @@ test('CommentThread: "(guest)", "(edited)", Edit only on own comments with the r
 	const th = thread('5', [comment('5', { mine: true, edited: 1760000001000 }), comment('6', { guest: true, name: 'Gina' })])
 	const writer = strip(await render(CommentThread, { thread: th, canWrite: true, canReply: true }))
 	assert.match(writer, /Gina \(guest\)/)
+	assert.match(writer, /knorke-thread__title">Comment thread</, 'F86: a noun, not the verb of the button "Comment"')
 	assert.equal((writer.match(/data-knorke-comment-edited/g) ?? []).length, 1)
 	assert.equal((writer.match(/data-knorke-action="comment-edit"/g) ?? []).length, 1, 'Edit on the own comment only')
 	assert.equal((writer.match(/data-knorke-action="comment-delete"/g) ?? []).length, 1, 'Delete on the own comment only')
 	assert.match(writer, /data-knorke-action="comment-resolve"[^>]*>Resolve</)
 	assert.match(writer, /data-knorke-comment-field="reply"/)
-	assert.match(writer, /placeholder="Reply…"/)
+	assert.match(writer, /placeholder="Reply …"/)
 	assert.match(writer, /maxlength="1000"/)
 	const mod = strip(await render(CommentThread, { thread: th, canWrite: true, canReply: true, canModerate: true }))
 	assert.equal((mod.match(/data-knorke-action="comment-delete"/g) ?? []).length, 2, 'a moderator deletes any')
@@ -69,7 +71,7 @@ test('CommentThread: "(guest)", "(edited)", Edit only on own comments with the r
 	const fresh = strip(await render(CommentThread, { thread: null, canWrite: true, canReply: true }))
 	assert.match(fresh, /data-knorke-thread="new"/)
 	assert.match(fresh, /data-knorke-comment-field="new"/)
-	assert.match(fresh, /placeholder="Write a comment…"/)
+	assert.match(fresh, /placeholder="Write a comment …"/)
 })
 
 test('CommentsPanel: tabs with numbers, entries newest first, "New comment" only with the right to write, "Show bubbles"', async () => {
@@ -145,4 +147,39 @@ test('the transports: accounts with the CSRF token and XHR, guests with the gues
 	])
 	assert.ok(calls.every((c) => c.headers['X-Knorke-Guest'] === 'g.t' && c.headers['X-Requested-With'] === 'XMLHttpRequest'))
 	assert.equal(gt.comments.mentions, null)
+})
+
+test('F75: the field of an edited comment stays open until the board view says that it was saved', () => {
+	const th = thread('5', [comment('5', { mine: true })])
+	const { bindings, emitted } = setupOf(CommentThread, { thread: th, canWrite: true, canReply: true })
+	bindings.startEdit(th.comments[0])
+	bindings.saveEdit('5', 'New text')
+	assert.deepEqual(emitted, [['edit', '5', 'New text']])
+	assert.equal(bindings.editing.value, '5', 'still open: a failure keeps the text')
+	bindings.edited('6')
+	assert.equal(bindings.editing.value, '5')
+	bindings.edited('5')
+	assert.equal(bindings.editing.value, null)
+})
+
+test('F77: an unsent reply stays readable when this person may no longer write; only "Send" is locked', async () => {
+	const th = thread('5', [comment('5')])
+	const draft = { text: 'Half a reply', chosen: [] }
+	for (const t of [th, null]) {
+		const html = strip(await render(CommentThread, { thread: t, canWrite: false, canReply: false, draft }))
+		assert.match(html, /<textarea[^>]* readonly[^>]*>Half a reply<\/textarea>/)
+		assert.match(html, / disabled data-knorke-action="comment-send"/)
+	}
+})
+
+test('F79: the field is never disabled while a reply is sent; what is typed meanwhile stays', async () => {
+	const html = strip(await render(CommentEditor, { kind: 'reply', busy: true, initial: 'x' }))
+	assert.doesNotMatch(html.match(/<textarea[^>]*>/)[0], /disabled|readonly/)
+	const { bindings, emitted } = setupOf(CommentEditor, { kind: 'reply', initial: 'First', initialChosen: [], busy: false })
+	bindings.send()
+	assert.deepEqual(emitted, [['send', 'First']])
+	bindings.text.value = 'First and more'
+	assert.deepEqual(bindings.clear(), { text: 'and more', chosen: [] })
+	bindings.send()
+	assert.deepEqual(bindings.clear(), { text: '', chosen: [] })
 })

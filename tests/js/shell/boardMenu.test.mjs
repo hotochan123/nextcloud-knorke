@@ -19,7 +19,7 @@
  * export-png, only with canEdit (owner, moderator, editor, a guest of the
  * edit link), in both layouts; a viewer and a guest of a view link keep
  * export-png alone (the guest with the legal links after it).
- * Job 180 (AK4): with edit, insert-template ("Insert template…") is the last
+ * Job 180 (AK4): with edit, insert-template ("Insert template …") is the last
  * action, for guests before the legal links; without edit or ready it is
  * missing; the TopBar's prop edit follows the board view's canInsert.
  * Job 181 (AK1): download-board ("Download board", icons.download) after
@@ -84,15 +84,15 @@ const item = (group, key, label, icon) => Object.freeze({ kind: 'action', key, l
 // job 178/200/205/181, job 228: the labels inside "Export" leave out what its name says
 const PNG = item('export', 'export-png', 'As image (PNG)', icons.image)
 const SVG = item('export', 'export-svg', 'As SVG', icons.image)
-const PDF = item('export', 'export-pdf', 'As PDF…', icons.image)
+const PDF = item('export', 'export-pdf', 'As PDF …', icons.image)
 const BPMN = item('export', 'export-bpmn', 'As BPMN', icons.download)
 const CSV = item('export', 'export-csv', 'As CSV', icons.table)
 const DOWNLOAD = item('export', 'download-board', 'Download board file', icons.download)
-const TEMPLATE_ITEM = item('insert', 'insert-template', 'Template…', icons.frame)
-const BOARD_FILE_ITEM = item('insert', 'insert-board-file', 'Board file…', icons.upload)
-const BPMN_FILE_ITEM = item('insert', 'insert-bpmn-file', 'BPMN file…', icons.upload)
-const PROCESS_TEXT_ITEM = item('insert', 'insert-process-text', 'Process text…', icons.processText)
-const CSV_FILE_ITEM = item('insert', 'import-csv', 'CSV…', icons.table)
+const TEMPLATE_ITEM = item('insert', 'insert-template', 'Template …', icons.frame)
+const BOARD_FILE_ITEM = item('insert', 'insert-board-file', 'Board file …', icons.upload)
+const BPMN_FILE_ITEM = item('insert', 'insert-bpmn-file', 'BPMN file …', icons.upload)
+const PROCESS_TEXT_ITEM = item('insert', 'insert-process-text', 'Process text …', icons.processText)
+const CSV_FILE_ITEM = item('insert', 'import-csv', 'CSV …', icons.table)
 const SHORTCUTS = item('root', 'keyboard-shortcuts', 'Keyboard shortcuts', icons.keyboard)
 const LEAVE = item('root', 'leave-board', 'Leave board', icons.back)
 const LINKS = Object.freeze([
@@ -148,7 +148,7 @@ test('AK6 boardMenuItems (job 228 groups): the groups and their order; the actio
 	assert.deepEqual(boardMenuItems({ guest: true, legal: LEGAL }).map((e) => e.key), ['imprint', 'privacy'], 'before the board is loaded: the links only')
 	assert.deepEqual(boardMenuItems({ ready: true, guest: true, legal: { imprintUrl: '', privacyUrl: '' } }).map((e) => e.key), [...exportsOf({}), 'leave-board'])
 	assert.deepEqual(boardMenuItems({ history: true }), [], 'job 287: history once the board is loaded')
-	assert.deepEqual(boardMenuItems({ ready: true, history: true }).map((e) => e.key)[0], 'history', 'job 287: History… for owner and facilitators')
+	assert.deepEqual(boardMenuItems({ ready: true, history: true }).map((e) => e.key)[0], 'history', 'job 287: History … for owner and facilitators')
 	assert.deepEqual(boardMenuItems({ ready: true, legal: { imprintUrl: 'javascript:alert(1)', privacyUrl: '' } }).map((e) => e.key), exportsOf({}), 'never a javascript: href')
 	assert.deepEqual(boardMenuItems({ shortcuts: true }), [], 'shortcuts once the board is loaded')
 	const all = boardMenuItems({ ready: true, canEdit: true, edit: true, templateRight: 'suggest', tags: true, shortcuts: true, legal: LEGAL, history: true, guest: true })
@@ -194,7 +194,7 @@ for (const [role, props] of Object.entries(ROLES)) {
 		const back = menuOf(await render({ ...props, narrow: true, view: 'outline' }), 'overflow')
 		const entry = back.slice(back.indexOf('data-knorke-action="outline"'), back.indexOf('data-knorke-action="search"'))
 		assert.ok(entry.includes('path="' + icons.board + '"') && /Board\s*</.test(entry) && !entry.includes('Outline'), 'the outline shows: "Board" with the board icon')
-		assert.deepEqual(hooks(menuOf(await render({ ...props, narrow: true, hasTags: true }), 'overflow')).filter((h) => /outline|search|filter-tags|submenu:export/.test(h)), ['action:outline', 'action:search', 'action:filter-tags', 'submenu:export'], 'before "Filter by tags…" and "Export"')
+		assert.deepEqual(hooks(menuOf(await render({ ...props, narrow: true, hasTags: true }), 'overflow')).filter((h) => /outline|search|filter-tags|submenu:export/.test(h)), ['action:outline', 'action:search', 'action:filter-tags', 'submenu:export'], 'before "Filter by tags …" and "Export"')
 	})
 }
 
@@ -259,7 +259,7 @@ test('job 228 AK2 submenus: an is-menu entry per submenu that keeps the menu ope
 	assert.match(menu, /const levelItems = computed\(\(\) => props\.boardItems\.filter\(\(e\) => e\.group === level\.value\)\)/)
 	assert.match(menu, /:menu-name="overflow \|\| board \? undefined : t\('knorke', 'Facilitate'\)"/, 'the moderation menu: the flag with the word')
 	const de = JSON.parse(read('l10n/de.json')).translations
-	assert.deepEqual(['Export', 'Insert', 'Legal', 'Keyboard shortcuts', 'As image (PNG)', 'As SVG', 'As PDF…', 'As BPMN', 'As CSV', 'Download board file', 'Template…', 'Board file…', 'BPMN file…', 'CSV…'].map((k) => de[k]),
+	assert.deepEqual(['Export', 'Insert', 'Legal', 'Keyboard shortcuts', 'As image (PNG)', 'As SVG', 'As PDF …', 'As BPMN', 'As CSV', 'Download board file', 'Template …', 'Board file …', 'BPMN file …', 'CSV …'].map((k) => de[k]),
 		['Exportieren', 'Einfügen', 'Rechtliches', 'Tastenkürzel', 'Als Bild (PNG)', 'Als SVG', 'Als PDF …', 'Als BPMN', 'Als CSV', 'Board-Datei herunterladen', 'Vorlage …', 'Board-Datei …', 'BPMN-Datei …', 'CSV …'])
 })
 
@@ -310,7 +310,7 @@ test('job 205 AK7 wiring: export-bpmn saves the BPMN file of the board; insert-b
 	assert.match(field, /data-knorke-bpmn-file/)
 	assert.match(field, /@change="onBpmnFile"/)
 	assert.doesNotMatch(field, /accept/, 'no accept filter: Android greys out .bpmn otherwise')
-	assert.match(view, /function onBpmnFile\(e\) \{\s+return insertPicked\(e, BPMN_FILE_MAX_BYTES, \(s, text\) => s\.insertBpmnFile\(text\)\)/)
+	assert.match(view, /function onBpmnFile\(e\) \{\s+return insertPicked\(e, BPMN_FILE_MAX_BYTES, \(s, bytes\) => s\.insertBpmnFile\(bytes\), readBytes\)/)
 })
 
 test('job 205 AK7 wiring: export-bpmn saves the BPMN file of the board; insert-bpmn-file clicks its own hidden file field (no accept filter), a picked file goes to insertBpmnFile', () => {
@@ -322,7 +322,7 @@ test('job 205 AK7 wiring: export-bpmn saves the BPMN file of the board; insert-b
 	assert.match(field, /data-knorke-bpmn-file/)
 	assert.match(field, /@change="onBpmnFile"/)
 	assert.doesNotMatch(field, /accept/, 'no accept filter: Android greys out .bpmn otherwise')
-	assert.match(view, /function onBpmnFile\(e\) \{\s+return insertPicked\(e, BPMN_FILE_MAX_BYTES, \(s, text\) => s\.insertBpmnFile\(text\)\)/)
+	assert.match(view, /function onBpmnFile\(e\) \{\s+return insertPicked\(e, BPMN_FILE_MAX_BYTES, \(s, bytes\) => s\.insertBpmnFile\(bytes\), readBytes\)/)
 })
 
 test('jobs 179, 180, 181, 200, 205, 220 conditions (job 228 groups): CSV only with canEdit, the inserts only with edit === true, none before loading', () => {
@@ -343,7 +343,7 @@ test('job 220 AK1 wiring: import-csv clicks its own hidden file field (no accept
 	assert.match(field, /data-knorke-csv-file/)
 	assert.match(field, /@change="onCsvFile"/)
 	assert.doesNotMatch(field, /accept/, 'no accept filter: Android greys out extensions it does not know')
-	assert.match(view, /function onCsvFile\(e\) \{\s+return insertPicked\(e, CSV_FILE_MAX_BYTES, \(s, bytes\) => s\.insertCsvFile\(bytes\), async \(file\) => new Uint8Array\(await file\.arrayBuffer\(\)\)\)/)
+	assert.match(view, /function onCsvFile\(e\) \{\s+return insertPicked\(e, CSV_FILE_MAX_BYTES, \(s, bytes\) => s\.insertCsvFile\(bytes\), readBytes\)/)
 })
 
 test('audit point 9 wiring: leave-board of a guest asks, ends the board like a leave, and the guest page forgets the stored identity', () => {

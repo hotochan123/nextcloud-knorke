@@ -237,6 +237,24 @@ final class AiServiceTest extends TestCase {
         $this->assertCount(1, $this->scheduled);
     }
 
+    /** A selected frame brings what lies in the frames inside it; the limit counts all of it. */
+    public function testASummaryReadsInnerFrames(): void {
+        $this->row(1, 'frame', ['title' => 'Workshop']);
+        $this->row(2, 'frame', ['title' => 'Round 1'], ['parent_id' => self::id(1)]);
+        $this->row(3, 'frame', ['title' => ''], ['parent_id' => self::id(2)]);
+        $this->row(4, 'sticky', ['text' => 'Outer'], ['parent_id' => self::id(1)]);
+        $this->row(5, 'sticky', ['text' => 'Inner'], ['parent_id' => self::id(2)]);
+        $this->row(6, 'sticky', ['text' => 'Deep'], ['parent_id' => self::id(3)]);
+        $this->row(7, 'sticky', ['text' => 'Beside']);
+        $this->start('alice', ['kind' => 'summarise', 'ids' => [self::id(1), self::id(2), self::id(5), self::id(7)]]);
+        $this->assertStringContainsString("<<<BOARD\nFrame: Workshop\n  Frame: Round 1\n    Frame: (untitled)\n      - Deep\n    - Inner\n  - Outer\n- Beside\nBOARD>>>",
+            $this->scheduled[array_key_last($this->scheduled)]->getInput()['input']);
+        for ($n = 8; $n <= 201; $n++) {
+            $this->row($n, 'sticky', ['text' => 'n'], ['parent_id' => self::id(3)]);
+        }
+        $this->assertSame([400, 'ai_too_much'], array_slice($this->fails(fn () => $this->start('alice', ['kind' => 'summarise', 'ids' => [self::id(1), self::id(7)]])), 0, 2));
+    }
+
     public function testDailyLimit(): void {
         // AK3: 30 a day by default, the admin's number, a new UTC day starts again
         $ids = $this->notes(1);

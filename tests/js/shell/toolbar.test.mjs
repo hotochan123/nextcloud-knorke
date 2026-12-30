@@ -403,3 +403,33 @@ test('job 229 AK2: the shape tool emits shapes (the view opens the panel), highl
 	assert.deepEqual(emitted.at(-1), ['tool', 'text', CLICK])
 	await nextTick()
 })
+
+// ---- job 648: a tool switched by its letter lights up ---------------------------
+
+test('job 648 AK6: the button of a tool switched by its letter lights up for 1 s (data-knorke-tool-flash); a tool of "More tools" lights up "More"; each new switch starts again', async () => {
+	const { b, props } = toolbar()
+	assert.equal(b.flashed('shape'), false, 'nothing before')
+	props.flash = { tool: 'shape', n: 1 }
+	await nextTick()
+	assert.equal(b.flashed('shape'), true)
+	assert.equal(b.flashed('sticky'), false)
+	assert.equal(b.flashed('more'), false)
+	mock.timers.tick(999)
+	assert.equal(b.flashed('shape'), true)
+	mock.timers.tick(1)
+	assert.equal(b.flashed('shape'), false, 'gone after 1 s')
+	props.flash = { tool: 'laser', n: 2 }
+	await nextTick()
+	assert.equal(b.flashed('more'), true, 'laser lives behind "More"')
+	mock.timers.tick(600)
+	props.flash = { tool: 'laser', n: 3 }
+	await nextTick()
+	mock.timers.tick(600)
+	assert.equal(b.flashed('more'), true, 'the second switch starts the second again')
+	mock.timers.tick(400)
+	assert.equal(b.flashed('more'), false)
+	assert.match(bar, /:data-knorke-tool-flash="flashed\(id\) \? '' : null"/, 'the hook on every tool button')
+	const css = read('src/styles/knorke.css')
+	assert.match(css, /\.knorke-toolbar__button\[data-knorke-tool-flash\] \{[^}]*box-shadow/, 'a ring, nothing that moves the bar (L6)')
+	assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.knorke-toolbar__button\[data-knorke-tool-flash\] \{\s*animation: none/, 'no animation without motion')
+})

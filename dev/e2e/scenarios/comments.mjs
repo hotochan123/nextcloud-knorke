@@ -24,6 +24,9 @@
  *       233); "Resolve": the bubble is gone for alice and Gina, the thread stands
  *       under "Resolved (1)"; "Reopen" there brings the bubble back;
  *   (6) a "c" in the reply field hides no cursors;
+ *   (6b) (job 774) Enter on the bubble puts the focus into the reply field;
+ *       what is typed right after Enter stays, the list rolls to the new
+ *       reply; Esc twice brings the focus back to the bubble;
  *   (7) deleting the first comment asks ([data-knorke-dialog=comment-delete])
  *       and removes the thread for everyone; "Show bubbles" off stays off
  *       after a reload (no bubble for a new thread).
@@ -262,6 +265,40 @@ export const E73 = {
 			t.check((await pa.evaluate(() => localStorage.getItem('knorke.cursors'))) === null && !(await visible(pa, '[data-knorke-toast=cursors]')), '[C] (6) die Cursor bleiben an (kein knorke.cursors, kein Toast)')
 			await pa.keyboard.press('Backspace')
 
+			t.step('(6b) (Job 774) mit der Tastatur: Enter auf der Blase setzt den Cursor ins Antwortfeld, Esc bringt ihn zurück; schnell Weitergetipptes bleibt, die neue Antwort ist zu sehen')
+			const inPanel = `${PANEL} [data-knorke-thread="${T}"]`
+			await pa.keyboard.press('Escape')
+			await pa.keyboard.press('Escape')
+			t.must(await gone(pa, PANEL, 2000), '[C] (6b) Esc im Feld führt zur Liste, Esc in der Liste schließt sie')
+			// a real Tab first: only then the bubble has the keyboard's focus (:focus-visible)
+			await pa.keyboard.press('Tab')
+			await pa.locator(`[data-knorke-bubble="${T}"]`).first().focus()
+			await pa.keyboard.press('Enter')
+			t.check(await until(() => pa.evaluate((sel) => document.activeElement?.matches?.(sel) === true, `${inPanel} [data-knorke-field=comment]`), { timeout: 3000 }), '[C] (6b) der Fokus steht im Antwortfeld', await pa.evaluate(() => document.activeElement?.className ?? null))
+			for (let i = 1; i <= 8; i++) {
+				await pa.keyboard.type(`Antwort ${i} mit genug Text, dass sie im schmalen Panel mehrere Zeilen braucht`)
+				await pa.keyboard.press('Enter')
+				await until(async () => (await pa.locator(`${inPanel} [data-knorke-field=comment]`).first().inputValue()) === '', { timeout: 5000 })
+			}
+			await pa.keyboard.type('Erster Satz')
+			await pa.keyboard.press('Enter')
+			await pa.keyboard.type('Zweiter Satz')
+			t.check(await until(async () => (await pa.locator(`${inPanel} [data-knorke-field=comment]`).first().inputValue()) === 'Zweiter Satz', { timeout: 5000 }), '[C] (6b) was nach Enter weitergetippt wird, bleibt im Feld', await pa.locator(`${inPanel} [data-knorke-field=comment]`).first().inputValue())
+			const seen = await until(() => pa.evaluate((sel) => {
+				const list = document.querySelector(`${sel} .knorke-thread__list`)
+				const last = list?.lastElementChild
+				if (!last || !last.textContent.includes('Erster Satz')) return null
+				const l = list.getBoundingClientRect()
+				const r = last.getBoundingClientRect()
+				return list.scrollHeight > list.clientHeight && r.bottom <= l.bottom + 1 && r.top >= l.top - 1
+			}, inPanel), { timeout: 5000 })
+			t.check(seen === true, '[C] (6b) die Liste rollt zur eigenen neuen Antwort', seen)
+			await pa.keyboard.press('Escape')
+			await pa.keyboard.press('Escape')
+			t.check(await until(() => pa.evaluate((id) => document.activeElement?.getAttribute?.('data-knorke-bubble') === id, T), { timeout: 3000 }), '[C] (6b) nach dem Schließen steht der Fokus wieder auf der Blase', await pa.evaluate(() => document.activeElement?.className ?? null))
+			await pa.keyboard.press('Enter')
+			t.must(await appears(pa, inPanel), '[D] (6b) der Thread ist wieder offen')
+
 			t.step('(7) den Thread mit Rückfrage löschen; „Show bubbles“ aus bleibt nach dem Neuladen aus')
 			await pa.locator(`${PANEL} [data-knorke-thread="${T}"] [data-knorke-comment="${T}"] [data-knorke-action=comment-delete]`).first().click()
 			t.must(await appears(pa, '[data-knorke-dialog=comment-delete]'), '[C] (7) Löschen des ersten Kommentars fragt nach [data-knorke-dialog=comment-delete]')
@@ -349,8 +386,10 @@ export const E73_TABLET = {
 			t.must(typeof T === 'string', '[C] „Send“ legt den Thread an', await comments(pt))
 			const st = await serverThreads('alice', board)
 			t.check(st?.[0]?.item === N && st?.[0]?.comments?.[0]?.name === 'Tina' && st?.[0]?.comments?.[0]?.guest === true, '[B] der Thread hängt an N, von der Gästin Tina', st)
+			await pt.locator('[data-knorke-action=search]').first().tap()
+			t.check(await appears(pt, '[data-knorke-search]') && !(await visible(pt, `[data-knorke-thread="${T}"]`)), '[C] (Job 774) die Suche schließt den offenen Thread, der sie verdecken würde')
+			await pt.locator('[data-knorke-action=search-close]').first().tap()
 			t.check(JSON.stringify((await K.votes(pt))?.mine) === JSON.stringify(votes0?.mine), '[C] der Tipp auf N war keine Stimme', { before: votes0, now: await K.votes(pt) })
-			await pt.locator(`[data-knorke-thread="${T}"] [data-knorke-action=comment-close]`).first().tap()
 			t.must(!(await visible(pt, PANEL)), '[D] die Liste ist zu')
 			const bub = pt.locator(`[data-knorke-bubble="${T}"]`).first()
 			t.must(await bub.isVisible().catch(() => false), '[C] die Blase ist da', await comments(pt))

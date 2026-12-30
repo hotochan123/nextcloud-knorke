@@ -56,7 +56,7 @@ final class CommentApiController extends Controller {
     #[NoAdminRequired]
     public function create(int $id): Response {
         return $this->run(function () use ($id): Response {
-            $body = JsonBody::read($this->request, ['text', 'thread', 'x', 'y', 'item', 'node']);
+            $body = JsonBody::read($this->request, ['text', 'thread', 'x', 'y', 'item', 'node', 'cid']);
             $a = $this->access->forUser($id);
             return $this->json($this->comments->create($a->principal, $id, $body, $this->request->getRemoteAddress(), self::nowMs()), 201);
         });

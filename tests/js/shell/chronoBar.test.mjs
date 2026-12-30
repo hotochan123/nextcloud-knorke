@@ -15,7 +15,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { barGroups, contextSections, kindChoices, menuEntries, menuGroups, menuLabel, menuShortcut } from '../../../src/components/contextbar.js'
+import { barGroups, contextSections, kindChoices, menuEntries, menuGroups, menuLabel, menuShortcut, renameLabel } from '../../../src/components/contextbar.js'
 import { chFieldLabel, frameKindLabel, planFieldLabel, tlUnitLabel } from '../../../src/components/labels.js'
 import { OPTION_ICONS, icons } from '../../../src/components/icons.js'
 import { toolIcon } from '../../../src/components/toolbar.js'
@@ -25,13 +25,13 @@ const sh = { ids: ['id1'], count: 1, types: new Set(['shape']), fields: ['data.t
 const point = (list) => list.filter((x) => x.startsWith('ch-'))
 
 test('menuEntries of a chronology and its event; locked only the CSV', () => {
-	assert.deepEqual(point(menuEntries(fr, 'id0', { chrono: { locked: false, scale: 'even' } })), ['ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical', 'ch-csv'])
-	assert.deepEqual(point(menuEntries(fr, 'id0', { chrono: { locked: true, scale: 'even' } })), ['ch-lanes', 'ch-vertical', 'ch-csv'], 'job 588: its views too')
+	assert.deepEqual(point(menuEntries(fr, 'id0', { chrono: { locked: false, scale: 'even' } })), ['ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-lanes', 'ch-vertical'], 'job 639: the CSV under "Export ▸"')
+	assert.deepEqual(point(menuEntries(fr, 'id0', { chrono: { locked: true, scale: 'even' } })), ['ch-lanes', 'ch-vertical'], 'job 588: its views too')
 	assert.deepEqual(point(menuEntries(fr, 'id0', {})), [])
 	assert.deepEqual(point(menuEntries(sh, 'id1', { chEvent: { locked: false } })), ['ch-flip'])
 	assert.deepEqual(point(menuEntries(sh, 'id1', { chEvent: { locked: true } })), [])
 	assert.deepEqual(['ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-csv', 'ch-flip'].map((x) => menuLabel(x)),
-		['Add event', 'Add period', 'Even spacing', 'Spacing with magnifier', 'Logarithmic spacing', 'Export as CSV', 'Move card to other side'])
+		['Add event', 'Add period', 'Even spacing', 'Spacing with magnifier', 'Logarithmic spacing', 'As CSV', 'Move card to other side'])
 	for (const x of ['ch-event', 'ch-period', 'ch-even', 'ch-lens', 'ch-log', 'ch-csv', 'ch-flip']) assert.equal(menuShortcut(x, false), null, x)
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
 	assert.deepEqual([de.Chronology, de['Add event'], de['{n} BC'], de.Year], ['Zeitstrahl', 'Ereignis hinzufügen', '{n} v. Chr.', 'Jahr'])
@@ -112,7 +112,7 @@ test('job 530 AK7, AK8: the sections ch-event and ch-cats; the panel\'s fields e
 
 test('job 570 AK4: "Fit to content" right after the chronology\'s end date, only when offered, emits ch-edit fit; the board view passes it on', () => {
 	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
-	assert.match(src, /data-knorke-ch-end[\s\S]*?chEnter\('end', e\)">\s*(<!--[^\n]*-->\s*)?<NcButton v-if="selection\.chrono\?\.fit"[\s\S]*?data-knorke-action="ch-fit"\s*@click="\(e\) => \$emit\('ch-edit', 'fit', null, null, e\)">\s*\{\{ t\('knorke', 'Fit to content'\) \}\}/)
+	assert.match(src, /data-knorke-ch-end[\s\S]*?chEnter\('end', e\)">\s*<\/label>\s*(<!--[^\n]*-->\s*)?<NcButton v-if="selection\.chrono\?\.fit"[\s\S]*?data-knorke-action="ch-fit"\s*@click="\(e\) => \$emit\('ch-edit', 'fit', null, null, e\)">\s*\{\{ t\('knorke', 'Fit to content'\) \}\}/)
 	const view = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
 	assert.match(view, /@ch-edit="\(op, a, b, e\) => e \? act\(e, \(s\) => s\.chronoEdit\(s\.selection\[0\], op, a, b\)\)/)
 })
@@ -120,9 +120,9 @@ test('job 570 AK4: "Fit to content" right after the chronology\'s end date, only
 // ---- job 590 ----------------------------------------------------------------
 
 test('job 590 AK1: the list of the chronology\'s "Export" has its CSV, PNG, SVG and PDF; the plan\'s keeps its own', () => {
-	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'ch-export' }), [['ch-csv', 'export-png', 'export-svg', 'export-pdf']])
-	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'ch-export', chrono: { locked: false, scale: 'even' } }), [['ch-csv', 'export-png', 'export-svg', 'export-pdf']], 'only these, not the point\'s entries')
-	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-export' }), [['tl-csv', 'export-png', 'export-svg', 'export-pdf']])
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'ch-export' }), [['export-png', 'export-svg', 'export-pdf', 'ch-csv']])
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'ch-export', chrono: { locked: false, scale: 'even' } }), [['export-png', 'export-svg', 'export-pdf', 'ch-csv']], 'only these, not the point\'s entries')
+	assert.deepEqual(menuGroups(fr, 'id0', { spot: 'tl-export' }), [['export-png', 'export-svg', 'export-pdf', 'tl-csv']])
 	assert.ok(!menuEntries(fr, null, { spot: 'ch-export' }).includes('ch-csv'), 'no item: the board\'s menu')
 })
 
@@ -150,6 +150,14 @@ test('job 592: one name per date field – the line is From/To as on its start c
 	assert.deepEqual(['data-knorke-ch-start', 'data-knorke-ch-end', 'data-knorke-ch-ref', 'data-knorke-tl-start'].map(name), ['From', 'To', 'To (right end)', 'Starting'])
 	for (const w of ['From', 'To', 'Starting']) assert.ok(card.includes('{{ t(\'knorke\', \'' + w + '\') }}'), 'the start card says ' + w)
 	assert.doesNotMatch(src, /'Right end'/)
+	// (job 774) every one of these fields shows its name before it, the one it has for a screen reader
+	const fields = [...src.matchAll(/<input\b[^]*?class="knorke-contextbar__date"[^]*?@change="[^]*?">/g)].map((m) => ({ at: m.index, tag: m[0] })).filter(({ tag }) => /@input="chClear"/.test(tag))
+	assert.ok(fields.length >= 6)
+	for (const { at, tag } of fields) {
+		const said = /:aria-label="([^"]*)"/.exec(tag)[1]
+		const shown = /<label[^]*<span class="knorke-contextbar__label">\{\{ ([^}]*) \}\}<\/span>\s*$/.exec(src.slice(Math.max(0, at - 400), at))?.[1]
+		assert.equal(shown, said)
+	}
 	// AK3: a period's fields, without the note in brackets; an event's stays
 	assert.deepEqual(['at', 'from', 'to'].map(chFieldLabel), ['Date', 'Start', 'End'])
 	assert.match(src, /:aria-label="chFieldLabel\(f\)"\n\t*:title="chFieldLabel\(f\)"/)
@@ -161,4 +169,106 @@ test('job 592: one name per date field – the line is From/To as on its start c
 	// (job 602: their names moved to labels.js planFieldLabel)
 	assert.deepEqual(['start', 'end'].map(planFieldLabel), ['Start date', 'End date'])
 	assert.match(src, /:aria-label="planFieldLabel\(f\)"\n\t*:title="planFieldLabel\(f\)"/)
+})
+
+// ---- job 638 ----------------------------------------------------------------
+
+const CATS638 = [{ id: 'c1', name: 'Politik', color: 'gelb' }, { id: 'c2', name: 'Kunst', color: 'lila' }]
+
+test('job 638 AK1: one event: the button "Category" (ch-cat) before ch-event with its category; the panel "Event" has no category any more', () => {
+	const ev = { ...sh, chItem: { id: 'id1', kind: 'chEvent', at: '2018', locked: false, cat: 'c2', cats: CATS638, files: false } }
+	assert.deepEqual(contextSections(ev).chCat, { ids: ['id1'], cat: 'c2', cats: CATS638 })
+	const type = barGroups(ev).find((g) => g.includes('ch-event'))
+	assert.equal(type.indexOf('ch-cat'), type.indexOf('ch-event') - 1)
+	assert.equal(contextSections({ ...ev, chItem: { ...ev.chItem, cat: null } }).chCat.cat, '', 'none')
+	assert.equal(contextSections({ ...ev, chItem: { ...ev.chItem, locked: true } }).chCat, null)
+	assert.equal(contextSections({ ...ev, chItem: { ...ev.chItem, kind: 'chPeriod' } }).chCat, null, 'a period has none')
+	const src = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
+	const evPanel = src.slice(src.indexOf('v-else-if="panel === \'ch-event\'"'), src.indexOf('v-else-if="panel === \'ch-dates\'"'))
+	assert.ok(evPanel.length > 100)
+	assert.doesNotMatch(evPanel, /data-knorke-ch-cat|'cat'/, 'the category left the panel "Event"')
+	// the button: dot and name of the category, else "Category"; a chevron
+	assert.match(src, /v-else-if="item === 'ch-cat'"[\s\S]*?data-knorke-section="ch-cat"[\s\S]*?@click="toggle\('ch-cat'\)">[\s\S]*?v-if="chCatNow"[\s\S]*?knorke-contextbar__catdot[\s\S]*?\{\{ chCatNow \? chCatNow\.name : t\('knorke', 'Category'\) \}\}[\s\S]*?icons\.chevronDown/)
+	// the list: none, each category, "New category …" (below 12), the field for its name
+	const panel = src.slice(src.indexOf('v-else-if="panel === \'ch-cat\'"'), src.indexOf('v-else-if="panel === \'ch-event\'"'))
+	assert.match(panel, /@click="\(e\) => chCatPick\('', e\)">\s*\{\{ t\('knorke', 'No category'\) \}\}/)
+	assert.match(panel, /v-for="c in sections\.chCat\.cats"[\s\S]*?:data-knorke-value="c\.id"[\s\S]*?chCatPick\(c\.id, e\)/)
+	assert.match(panel, /v-if="sections\.chCat\.cats\.length < 12 && !chNewCat"[\s\S]*?chCatPick\('\+', e\)">\s*\{\{ t\('knorke', 'New category …'\) \}\}/)
+	assert.match(panel, /maxlength="60"\s*data-knorke-ch-cat-new/)
+	assert.match(src, /emit\('ch-cat', sections\.value\.chCat\?\.ids \?\? \[\], v, '', e\)/)
+	assert.match(src, /emit\('ch-cat', sections\.value\.chCat\?\.ids \?\? \[\], '\+', v, null\)/)
+	const view = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
+	assert.match(view, /@ch-cat="\(ids, v, name, e\) => e \? act\(e, \(s\) => s\.chronoCatSet\(ids, v, name\)\) : session\?\.chronoCatSet\(ids, v, name\)"/)
+})
+
+test('job 638 AK2: two or more unlocked events of one chronology get the button (cat null when they differ); locked: none', () => {
+	const two = { ...sh, ids: ['id1', 'id2'], count: 2, chItem: null, chEvents: { ids: ['id1', 'id2'], cat: null, cats: CATS638, locked: false } }
+	assert.deepEqual(contextSections(two).chCat, { ids: ['id1', 'id2'], cat: null, cats: CATS638 })
+	assert.ok(barGroups(two).flat().includes('ch-cat'))
+	assert.equal(contextSections({ ...two, chEvents: { ...two.chEvents, locked: true } }).chCat, null)
+	assert.equal(contextSections({ ...two, chEvents: null }).chCat, null)
+	assert.ok(!barGroups({ ...two, chEvents: null }).flat().includes('ch-cat'))
+})
+
+test('job 638 AK5: "Lanes" is "By category" in the view\'s switch, the context bar and the menu', () => {
+	assert.equal(menuLabel('ch-lanes'), 'By category')
+	const bar = readFileSync(new URL('../../../src/components/ContextBar.vue', import.meta.url), 'utf8')
+	const view = readFileSync(new URL('../../../src/components/TimeView.vue', import.meta.url), 'utf8')
+	assert.doesNotMatch(bar + view, /'Lanes'/)
+	assert.match(view, /case 'lanes': return t\('knorke', 'By category'\)/)
+	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
+	assert.equal(de['By category'], 'Nach Kategorie')
+})
+
+test('job 638 AK6: "By category" offers its tools only when editable (source().editable, the chronology not locked); the board view hands chronoEdit and chronoCatSet over', () => {
+	const view = readFileSync(new URL('../../../src/components/TimeView.vue', import.meta.url), 'utf8')
+	assert.match(view, /const canEdit = computed\(\(\) => shown\.value === 'lanes' && src\.value\?\.editable === true && read\.value !== null && read\.value\.locked !== true &&/)
+	// every tool sits inside a v-if on canEdit
+	const lanes = view.slice(view.indexOf('<!-- C2: one lane per category'), view.indexOf('<!-- C3: top to bottom -->'))
+	assert.match(lanes, /<p v-if="canEdit && read\.cats\.length === 0"[^>]*data-knorke-timeview-nocats>[\s\S]*?'No categories yet\. Categories sort the events into rows\.'[\s\S]*?data-knorke-timeview-cat-first[\s\S]*?'Add first category'/)
+	// (job 642) a head is read-only (dot and name) unless canEdit and a category's; its tools sit in the v-else
+	const ro = lanes.indexOf('<template v-if="!canEdit || l.key === \'\'">')
+	const ed = lanes.indexOf('<template v-else>', ro)
+	assert.ok(ro > 0 && ed > ro, 'read-only head, then the editable one')
+	const tools = lanes.slice(ed)
+	for (const hook of ['data-knorke-timeview-lanegrip', 'data-knorke-timeview-lanecolor', 'data-knorke-timeview-lanename', 'data-knorke-timeview-lanedelete']) {
+		assert.ok(tools.includes(hook), hook)
+		assert.ok(!lanes.slice(0, ed).includes(hook), hook + ' only in the editable part')
+	}
+	assert.match(lanes, /<div v-if="canEdit && lanes\.addY !== null[^"]*"[\s\S]*?data-knorke-timeview-cat-add/)
+	assert.match(lanes, /@pointerdown="\(ev\) => canEdit && !evOf\(p\.id\)\.locked && dragStart\(ev, \{ id: p\.id \}\)"/, 'a locked event is not dragged')
+	assert.match(view, /function eventKey\(ev, id\) \{\n\tif \(!canEdit\.value \|\| !ev\.altKey/)
+	assert.match(view, /function rowKey\(ev, key\) \{\n\tif \(!canEdit\.value \|\| !ev\.altKey/)
+	assert.match(view, /function dragStart\(ev, what\) \{\n\tif \(!canEdit\.value/)
+	const board = readFileSync(new URL('../../../src/views/BoardView.vue', import.meta.url), 'utf8')
+	assert.match(board, /:ch-edit="\(id, op, a, b\) => session\?\.chronoEdit\?\.\(id, op, a, b\) === true"\n\t*:cat-set="\(ids, v\) => session\?\.chronoCatSet\?\.\(ids, v\) === true"/)
+	// opened read-only (the menu of views, outside mode edit): not editable (job 588)
+	assert.match(board, /return x && timeView\.value\?\.readOnly === true \? \{ \.\.\.x, editable: false \} : x/)
+	// names only as text, never HTML
+	assert.doesNotMatch(lanes, /v-html/)
+})
+
+// ---- job 644 ----------------------------------------------------------------
+
+test('job 644 AK1: the pencil (rename) right before "Date" for one unlocked event or period; none when locked, for two, a note, a shape or a bar', () => {
+	const ev = { ...sh, chItem: { id: 'id1', kind: 'chEvent', at: '2018', locked: false, cat: null, cats: [], files: false } }
+	const per = { ...sh, kind: 'chPeriod', chItem: { id: 'id1', kind: 'chPeriod', from: '1919', to: '1933', locked: false, cats: [] } }
+	for (const s of [ev, per]) {
+		const type = barGroups(s).find((g) => g.includes('ch-dates'))
+		assert.equal(type.indexOf('rename'), type.indexOf('ch-dates') - 1, s.chItem.kind)
+		assert.equal(contextSections(s).rename, true)
+	}
+	assert.ok(!barGroups({ ...ev, chItem: { ...ev.chItem, locked: true } }).flat().includes('rename'), 'locked (it or its chronology)')
+	assert.ok(!barGroups({ ...ev, ids: ['id1', 'id2'], count: 2, chItem: null, chEvents: { ids: ['id1', 'id2'], cat: '', cats: [], locked: false } }).flat().includes('rename'), 'two events')
+	assert.ok(!barGroups({ ...sh, kind: 'rect', chItem: null }).flat().includes('rename'), 'a shape')
+	assert.ok(!barGroups({ ...sh, types: new Set(['sticky']), kind: undefined, chItem: null }).flat().includes('rename'), 'a note')
+	assert.ok(!barGroups({ ...sh, kind: 'tlBar', chItem: null, tlBar: { id: 'id1' } }).flat().includes('rename'), 'a bar of a plan')
+	const fr = { ids: ['f'], count: 1, types: new Set(['frame']), fields: ['data.title', 'style.fill'], mixed: [], box: null, unlocked: 1 }
+	assert.ok(barGroups(fr).flat().includes('rename'), 'a frame as before')
+})
+
+test('job 644 AK2: renameLabel: "Edit text" for an event, "Rename" for a period and a frame', () => {
+	assert.equal(renameLabel({ ...sh, chItem: { id: 'id1', kind: 'chEvent', locked: false } }), 'Edit text')
+	assert.equal(renameLabel({ ...sh, chItem: { id: 'id1', kind: 'chPeriod', locked: false } }), 'Rename')
+	assert.equal(renameLabel({ ids: ['f'], count: 1, types: new Set(['frame']), fields: ['data.title'] }), 'Rename')
 })

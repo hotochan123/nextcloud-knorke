@@ -5,8 +5,8 @@
 /*
  * Text editor overlay (SPEC-M0 §6.3): a <textarea> over the note (or over a
  * frame's title band) with the same font, line height and padding × scale,
- * horizontally centred for notes. Vertically it starts at the top instead of
- * the middle (accepted for M0); the Konva text is hidden meanwhile.
+ * horizontally centred for notes. (Job 774) Vertically the text stands where
+ * the item draws it (layout valign); the Konva text is hidden meanwhile.
  *
  * Commits: intermediate states as intent {type:'text', final:false} at most
  * once per second; ending the editor commits with final:true. There is no
@@ -105,6 +105,52 @@ export const EDITOR_KINDS = Object.freeze(['note', 'title', 'shape', 'text', 'la
 /** (job 279) Editor kinds whose text understands Markdown: they get B, I, S, the list button and Ctrl/⌘+B/I. */
 export const RICH_KINDS = Object.freeze(['note', 'shape', 'text', 'cell'])
 
+/** (Job 640) The gap a growing editor keeps to the bottom of the overlay (px). */
+const GROW_MARGIN = 8
+/** (Job 640, round 3) The edge (3 : 1 on white) and soft shadow of a growing editor. */
+const GROW_SHADOW = '0 0 0 1px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.2)'
+/** (Job 640, round 5/6) The width a covering editor has from opening to closing, room allowing (px). */
+export const GROW_WIDE = 480
+
+/**
+ * (Job 640, rounds 3–7) How far the board moves for a growing editor (container px, > 0: up, < 0: down, 0: stays).
+ * When it opens with its top above `floor` (under a bar at the top: at its full width it reaches across the card's
+ * neighbours, round 7) the board moves down until its top is at `floor`. Else, when it opens or its text grows,
+ * it moves up by what reaches below `limit`, at most until its top is at `least`.
+ *
+ * @param {{top: number, need: number, prev: (number|null), limit: number, least: number, floor?: number}} g the
+ *   editor's top, the height of its text, that height at the last layout (null: it opens now), the lowest px it may
+ *   reach, the highest px its top may move up to, the highest px its top may stay at when it opens
+ * @return {number} the shift (container px)
+ */
+export function growShift({ top, need, prev, limit, least, floor = -Infinity }) {
+	if (prev === null && top < floor - 0.5) return top - floor
+	if (prev !== null && need <= prev) return 0
+	const dy = Math.min(top + need - limit, top - least)
+	return dy > 0.5 ? dy : 0
+}
+
+/**
+ * (Job 655) How far the board moves sideways when a covering editor opens on a card at the left or right edge
+ * (container px, > 0: the board moves left, < 0: right, 0: stays): until the card lies inside the span between the
+ * side bars, so the editor, centred on the card and kept inside the span, covers all of it. A card wider than the
+ * span is centred in it.
+ *
+ * @param {{left: number, right: number, span: number[]}} g the card's left and right edge, the span [a, b] the editor
+ *   may take
+ * @return {number} the shift (container px)
+ */
+export function growShiftX({ left, right, span }) {
+	const [a, b] = span
+	let dx = 0
+	if (right - left > b - a) dx = (left + right) / 2 - (a + b) / 2
+	else if (left < a) dx = left - a
+	else if (right > b) dx = right - b
+	return Math.abs(dx) > 0.5 ? dx : 0
+}
+/** (Job 640, round 5) The height of the hint that more text follows below a scrolling growing editor (px). */
+const MORE_H = 28
+
 /** (job 174) The arrow keys of a cell editor and the direction each one moves. */
 const CELL_ARROWS = Object.freeze({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' })
 
@@ -132,6 +178,29 @@ export class TextEditor {
 	#timer = null
 	#closing = false
 	#layoutSig = ''
+	/** (job 640) the least height of a growing editor (layout grow), else null */
+	#growMin = null
+	/** (job 640) the top of a growing editor in the overlay (px) */
+	#growTop = 0
+	/** (job 640, round 3) the lowest px of the overlay a growing editor may reach (layout growLimit), else null */
+	#growLimit = null
+	/** (job 640, round 5) the editor's box as laid out (x, w, r) and the span it takes its width in (layout growSpan) */
+	#growX = 0
+	#growW = 0
+	#growR = 0
+	#growSpan = null
+	/** (job 640, round 5) the box of the growing editor as fitted: {x, y, w, h} (overlay px), else null */
+	#grownBox = null
+	/** (job 640, round 5) the hint that more text follows below (a scrolling growing editor), else null */
+	#moreEl = null
+	/** (job 774) where the text stands vertically in the box: {pad, h, valign} (layout valign), null: at the top */
+	#vAlign = null
+	/** (job 774) the box as it is seen (overlay px) */
+	#box = null
+	#ground = '#ffffff'
+	#ink = TEXT_COLOR
+	/** (job 640, round 5) what may stay hidden below without the hint: the bottom padding and half a line (px) */
+	#moreTol = 2
 
 	/**
 	 * @param {HTMLElement} root overlay element
@@ -171,6 +240,27 @@ export class TextEditor {
 	/** @return {string|null} notice shown, if any */
 	get notice() {
 		return this.#notice
+	}
+
+	/** @return {{x: number, y: number, w: number, h: number}|null} (job 774) the open editor's box as it is seen (overlay px), also when turned */
+	get box() {
+		return this.#ta ? this.#box : null
+	}
+
+	/** @return {number} (job 640) the height of the open editor's text incl. its padding (scrollHeight), 0 when closed */
+	get contentHeight() {
+		const h = this.#ta?.scrollHeight
+		return Number.isFinite(h) ? h : 0
+	}
+
+	/** @return {{x: number, y: number, w: number, h: number}|null} (job 640, round 5) the growing editor's box (overlay px), else null */
+	get grownBox() {
+		return this.#ta && this.#growMin !== null ? this.#grownBox : null
+	}
+
+	/** @return {boolean} (job 640, round 5) the hint that more text follows below is shown */
+	get moreShown() {
+		return this.#moreEl !== null && this.#moreEl.style.getPropertyValue('display') !== 'none'
 	}
 
 	/** @return {HTMLTextAreaElement|null} the textarea while open */
@@ -223,6 +313,8 @@ export class TextEditor {
 		this.#lastCommit = -Infinity
 		this.#closing = false
 		this.#layoutSig = ''
+		this.#growMin = null
+		this.#grownBox = null
 		const k = this.#kind
 		const ta = document.createElement('textarea')
 		ta.className = 'knorke-editor'
@@ -255,6 +347,7 @@ export class TextEditor {
 		ta.addEventListener('blur', this.#onBlur)
 		// job 174: cells take a grid from the clipboard
 		ta.addEventListener('paste', this.#onPaste)
+		ta.addEventListener('scroll', this.#onScroll)
 		// wheel is not stopped: Ctrl+wheel must still reach the gesture controller (no page zoom)
 		for (const type of ['pointerdown', 'dblclick']) {
 			ta.addEventListener(type, stop)
@@ -278,32 +371,173 @@ export class TextEditor {
 	 *   (align: text-align of shape and text editors; color: the item's text color; weight: (job 173) the
 	 *   font weight of a cell, bold in the header row; lineHeight: (job 259) a note's NOTE_LINE_HEIGHT, else LINE_HEIGHT;
 	 *   paddingX: (job 261) left and right padding of a connector label, else padding;
-	 *   outline: (job 265) a table cell's 2 px inner border in this colour, else the default outline)
+	 *   outline: (job 265) a table cell's 2 px inner border in this colour, else the default outline;
+	 *   grow: (job 640) at least h high and as high as its text, never a scroll bar, its background and radius (px)
+	 *   above the kind's look; growLimit: (round 3) the lowest px it may reach, else the overlay's bottom;
+	 *   valign: (job 774) 'middle' or 'bottom': the text stands there as the item draws it, else at the top;
+	 *   zoom: (job 774) below 1: the box is laid out in the board's own px and shown smaller, so the browser wraps the
+	 *   text where the drawn one wraps (a small font size rounds its glyph widths);
+	 *   growSpan: (round 5) [left, right] the overlay px it may take (round 6: always as wide as it may be, centred on its box, at most GROW_WIDE))
 	 */
 	layout(l) {
 		if (!this.#ta) return
-		const sig = [l.x, l.y, l.w, l.h, l.r, l.padding, l.paddingX, l.fontSize, l.background, l.align, l.color, l.weight, l.lineHeight, l.outline]
+		const sig = [l.x, l.y, l.w, l.h, l.r, l.padding, l.paddingX, l.fontSize, l.background, l.align, l.color, l.weight, l.lineHeight, l.outline, l.grow === true, l.valign, l.zoom, l.radius, l.growLimit, ...(l.growSpan ?? [])]
 			.map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)).join('|')
 		if (sig === this.#layoutSig) return
 		this.#layoutSig = sig
+		this.#growMin = l.grow === true ? Math.max(1, l.h) : null
+		this.#growTop = l.y
+		this.#growLimit = typeof l.growLimit === 'number' ? l.growLimit : null
+		this.#growX = l.x
+		this.#growW = Math.max(1, l.w)
+		this.#growR = l.r || 0
+		this.#growSpan = Array.isArray(l.growSpan) && l.growSpan.length === 2 && l.growSpan.every(Number.isFinite) ? l.growSpan : null
+		this.#ground = l.background ?? '#ffffff'
+		this.#ink = typeof l.color === 'string' ? l.color : TEXT_COLOR
+		this.#moreTol = Math.max(0, l.padding) + (Math.max(1, l.fontSize) * (Number(l.lineHeight ?? LINE_HEIGHT) || 1.2)) / 2
+		const z = typeof l.zoom === 'number' && l.zoom > 0 && l.zoom < 1 && this.#growMin === null ? l.zoom : 1
+		const w = Math.max(1, l.w) / z
+		const h = Math.max(1, l.h) / z
 		const layout = {
-			width: Math.max(1, l.w) + 'px',
-			height: Math.max(1, l.h) + 'px',
-			padding: Math.max(0, l.padding) + 'px' + (typeof l.paddingX === 'number' ? ' ' + Math.max(0, l.paddingX) + 'px' : ''),
-			'font-size': Math.max(1, l.fontSize) + 'px',
+			width: w + 'px',
+			height: h + 'px',
+			overflow: this.#growMin !== null ? 'hidden' : 'hidden auto',
+			padding: Math.max(0, l.padding) / z + 'px' + (typeof l.paddingX === 'number' ? ' ' + Math.max(0, l.paddingX) / z + 'px' : ''),
+			'font-size': Math.max(1, l.fontSize / z) + 'px',
 			'line-height': String(this.#kind === 'title' || this.#kind === 'padTitle' ? Math.max(1, l.h - 2 * l.padding) + 'px' : (l.lineHeight ?? LINE_HEIGHT)),
-			transform: `translate(${l.x}px, ${l.y}px)` + (l.r ? ` rotate(${l.r}deg)` : ''),
+			// (job 774) zoomed: the larger box around the same centre
+			transform: `translate(${l.x + (z < 1 ? (l.w - w) / 2 : 0)}px, ${l.y + (z < 1 ? (l.h - h) / 2 : 0)}px)` + (l.r ? ` rotate(${l.r}deg)` : '') + (z < 1 ? ` scale(${z})` : ''),
 		}
+		this.#vAlign = (l.valign === 'middle' || l.valign === 'bottom') && this.#growMin === null ? { pad: Math.max(0, l.padding) / z, h, valign: l.valign } : null
 		if (typeof l.align === 'string') layout['text-align'] = l.align
 		if (typeof l.weight === 'string') layout['font-weight'] = l.weight
 		setStyles(this.#ta, layout, true)
 		const look = { background: l.background ?? 'transparent' }
 		if (typeof l.color === 'string') look.color = l.color
 		if (typeof l.outline === 'string') Object.assign(look, { outline: '2px solid ' + l.outline, 'outline-offset': '-2px' })
+		// (job 774) a node's own corners
+		if (this.#kind === 'node') look['border-radius'] = Math.max(0, l.radius ?? 0) + 'px'
 		setStyles(this.#ta, look)
-		if (this.#noticeEl) {
-			setStyles(this.#noticeEl, { transform: `translate(${l.x}px, ${l.y - 6}px) translateY(-100%)`, 'max-width': Math.max(200, l.w) + 'px' })
+		// (job 640) a growing editor covers what lies below it: its ground and corners above the kind's look ([C])
+		if (this.#growMin !== null) {
+			setStyles(this.#ta, {
+				background: l.background ?? 'transparent', 'border-radius': Math.max(0, l.radius ?? 0) + 'px',
+				// (round 3) an edge and a soft shadow of its own over its whole height, also below the card it grew out of
+				'box-shadow': GROW_SHADOW,
+			}, true)
 		}
+		const a = ((l.r || 0) * Math.PI) / 180
+		const bw = Math.abs(l.w * Math.cos(a)) + Math.abs(l.h * Math.sin(a))
+		const bh = Math.abs(l.w * Math.sin(a)) + Math.abs(l.h * Math.cos(a))
+		this.#box = { x: l.x + (l.w - bw) / 2, y: l.y + (l.h - bh) / 2, w: bw, h: bh }
+		if (this.#noticeEl) {
+			// (job 774) above the box as it is seen, also over a turned lane's name
+			setStyles(this.#noticeEl, { transform: `translate(${this.#box.x}px, ${this.#box.y - 6}px) translateY(-100%)`, 'max-width': Math.max(200, l.w) + 'px' })
+		}
+		this.#fit()
+	}
+
+	/**
+	 * (Job 774) Puts the text where the item draws it: the free height above it (valign middle: half of it) goes into
+	 * the padding at the top. Text higher than its box starts at the top and scrolls.
+	 */
+	#alignText() {
+		const v = this.#vAlign
+		if (!this.#ta || v === null) return
+		// measured in a box without height: the text and its padding alone
+		setStyles(this.#ta, { 'padding-top': v.pad + 'px', height: '0px' }, true)
+		const sh = this.#ta.scrollHeight
+		const free = Number.isFinite(sh) && sh > 0 ? Math.max(0, v.h - sh) : 0
+		setStyles(this.#ta, { 'padding-top': v.pad + (v.valign === 'middle' ? free / 2 : free) + 'px', height: v.h + 'px' }, true)
+	}
+
+	/**
+	 * (Job 640) A growing editor: back to its least height, then as high as its text (downwards, top kept), at most
+	 * down to the bottom of the overlay; a text taller than that scrolls inside it (round 2: else the browser scrolls
+	 * the overlay to the caret and the editor leaves its card).
+	 */
+	#fit() {
+		this.#alignText()
+		if (!this.#ta || this.#growMin === null) {
+			this.#showMore(false)
+			return
+		}
+		const ta = this.#ta
+		const bottom = Number.isFinite(this.#growLimit) ? this.#growLimit : (this.#root.clientHeight || Infinity) - GROW_MARGIN
+		const room = Math.max(this.#growMin, bottom - this.#growTop)
+		// (round 6, the user's call) at its full width from the moment it opens until it closes: centred on the card,
+		// inside the span, at most GROW_WIDE, never narrower than the card. Typing only makes it taller, so no line
+		// rewraps and nothing re-centres under the caret (L6).
+		const span = this.#growSpan
+		let w = this.#growW
+		let x = this.#growX
+		if (span) {
+			w = Math.max(this.#growW, Math.min(GROW_WIDE, span[1] - span[0]))
+			if (w > this.#growW) {
+				const mid = this.#growX + this.#growW / 2
+				x = Math.min(Math.max(mid - w / 2, span[0]), span[1] - w)
+			}
+		}
+		setStyles(ta, { width: w + 'px', height: this.#growMin + 'px', overflow: 'hidden' }, true)
+		const sh = ta.scrollHeight
+		setStyles(ta, { transform: `translate(${x}px, ${this.#growTop}px)` + (this.#growR ? ` rotate(${this.#growR}deg)` : '') }, true)
+		let h = this.#growMin
+		const over = Number.isFinite(sh) && sh > room
+		if (Number.isFinite(sh) && sh > this.#growMin) {
+			h = over ? room : sh
+			setStyles(ta, over ? { height: h + 'px', overflow: 'hidden auto' } : { height: h + 'px' }, true)
+		}
+		this.#grownBox = { x, y: this.#growTop, w, h }
+		if (this.#root.scrollTop) this.#root.scrollTop = 0
+		if (this.#root.scrollLeft) this.#root.scrollLeft = 0
+		this.#showMore(over)
+	}
+
+	/**
+	 * (Job 640, round 5) The hint that more text follows below a growing editor that scrolls inside: a fade into its
+	 * ground with an arrow along its bottom edge (Safari and tablets show no scroll bar). Gone once scrolled to the end.
+	 *
+	 * @param {boolean} over the text is taller than the editor
+	 */
+	#showMore(over) {
+		const ta = this.#ta
+		const b = this.#grownBox
+		// the caret's line at the bottom while typing: no hint over it
+		const end = ta && b && over ? (ta.scrollTop || 0) + b.h >= (ta.scrollHeight || 0) - this.#moreTol : true
+		if (end) {
+			if (this.#moreEl) setStyles(this.#moreEl, { display: 'none' }, true)
+			return
+		}
+		if (!this.#moreEl) {
+			const m = document.createElement('div')
+			m.className = 'knorke-editor-more'
+			m.setAttribute('aria-hidden', 'true')
+			m.setAttribute('data-knorke-editor-more', '')
+			// the arrow on a chip of its own, so it never sits on a line of text
+			const chip = document.createElement('span')
+			chip.textContent = '▾'
+			m.appendChild(chip)
+			this.#root.appendChild(m)
+			this.#moreEl = m
+		}
+		setStyles(this.#moreEl, {
+			display: 'block', position: 'absolute', left: '0', top: '0', margin: '0', padding: '0', 'z-index': '3',
+			'pointer-events': 'none', 'box-sizing': 'border-box', width: b.w + 'px', height: MORE_H + 'px',
+			transform: `translate(${b.x}px, ${b.y + b.h - MORE_H}px)`,
+			background: `linear-gradient(to bottom, transparent, ${this.#ground} 70%)`,
+			'border-radius': '0 0 6px 6px', 'text-align': 'center',
+		}, true)
+		setStyles(this.#moreEl.children?.[0] ?? this.#moreEl.firstChild, {
+			display: 'inline-block', width: '22px', height: '18px', margin: '6px 0 0', 'border-radius': '9px',
+			background: this.#ground, color: this.#ink, border: '1px solid rgba(0, 0, 0, 0.45)', 'box-sizing': 'border-box',
+			font: `bold 13px/16px ${FONT_FAMILY}`, 'text-align': 'center',
+		}, true)
+	}
+
+
+	#onScroll = () => {
+		const b = this.#grownBox
+		if (this.#ta && b) this.#showMore((this.#ta.scrollHeight || 0) > b.h + 1)
 	}
 
 	/**
@@ -388,6 +622,8 @@ export class TextEditor {
 		this.#timer = null
 		const id = this.#id
 		if (this.#notice === null) {
+			// (job 774) a card whose role stayed empty keeps no empty line
+			if (this.#kind === 'node') this.#ta.value = this.#ta.value.replace(/\n+$/, '')
 			const value = this.#ta.value
 			if (next !== null || value !== this.#before || this.#committed || this.#dirty) {
 				this.#emit(value, true, next)
@@ -404,6 +640,27 @@ export class TextEditor {
 		if (this.#notice !== null) info.notice = true
 		this.#close()
 		this.#o.onClose(id, info)
+	}
+
+	/**
+	 * (Job 774) The caret goes to the second line of the text (a card's role),
+	 * selecting what stands there; a text of one line gets it.
+	 *
+	 * @return {boolean} false without an editor, under a notice or when the text is full
+	 */
+	secondLine() {
+		const ta = this.#ta
+		if (!ta || this.#notice !== null || this.#closing) return false
+		if (!ta.value.includes('\n')) {
+			if (Number.isInteger(ta.maxLength) && ta.maxLength > 0 && ta.value.length >= ta.maxLength) return false
+			ta.value += '\n'
+			this.#onInput()
+		}
+		ta.focus?.()
+		const from = ta.value.indexOf('\n') + 1
+		const end = ta.value.indexOf('\n', from)
+		ta.setSelectionRange(from, end < 0 ? ta.value.length : end)
+		return true
 	}
 
 	/** Closes without any intent (scene destroyed while a notice is shown, or forced). */
@@ -451,7 +708,12 @@ export class TextEditor {
 		ta.removeEventListener('keydown', this.#onKey)
 		ta.removeEventListener('blur', this.#onBlur)
 		ta.removeEventListener('paste', this.#onPaste)
+		ta.removeEventListener('scroll', this.#onScroll)
 		ta.remove()
+		this.#moreEl?.remove()
+		this.#moreEl = null
+		this.#grownBox = null
+
 		this.#noticeEl?.remove()
 		this.#noticeEl = null
 		this.#ta = null
@@ -506,6 +768,7 @@ export class TextEditor {
 
 	#onInput = () => {
 		this.#o.onInput()
+		this.#fit()
 		if (this.#notice !== null) return
 		this.#dirty = true
 		this.#schedule()

@@ -154,7 +154,7 @@
  *   halos, the drop target and the connect target stay on the edge.
  *   stats().outlines lists the visible frames as placed (world units).
  * - title hint (job 143, nodes/titleHint.js): setTitleHint(id) puts ONE
- *   hint "Add title…" into the uiGroup (job 243: a dashed tab with the
+ *   hint "Add title …" into the uiGroup (job 243: a dashed tab with the
  *   text), on the top left edge of frame id, and re-places it with the
  *   outlines (#placeUi: model changes, drags, remote previews); null
  *   removes it. The scene decides when it shows.
@@ -287,7 +287,16 @@ import { frameOutline, traceFrame } from './nodes/frame.js'
 import { buildLocks, paintLocks, planLocks } from './nodes/locks.js'
 import { buildPlanShape, paintPlanControls, paintPlanGhost, planControls } from './nodes/planControls.js'
 import { emptyHints, laterStubs, paintEmptyHints, paintLaterStubs } from './nodes/emptyHints.js'
-import { isChrono } from '../model/chronoFrame.js'
+import { isChrono, layoutOps } from '../model/chronoFrame.js'
+import { localToday } from '../model/chrono.js'
+import { periodLabel } from '../model/chronoView.js'
+import { planLaneLayout } from '../model/planLanes.js'
+import { TL_UNIT_W, isZ1 } from '../model/timeline.js'
+import { wholeNameRows } from './nodes/planFrame.js'
+import { applyPatch } from '../model/paths.js'
+import { UNCUT_MAX, cutTexts, naturalHeight } from './exportUncut.js'
+import { wholeText } from '../model/wholeText.js'
+import { PLATE_PAD } from './nodes/chronoParts.js'
 import { CARD_STEP, LABEL_STEP, labelAt, spotAt, spotEntries } from '../model/chronoZoom.js'
 import { paintChronoUi } from './nodes/chronoControls.js'
 import { buildReactions, paintReactions, planReactions, reactionBand, rowOf, rowStat } from './nodes/reactions.js'
@@ -300,11 +309,11 @@ import { isRich, richLayout, textLinkAt } from './nodes/richText.js'
 import { blockWidths, hasMarks } from '../model/richText.js'
 import { previewTable } from '../model/table.js'
 import { previewMindmap } from '../model/mindmap.js'
-import { isTimeline, previewLanes } from '../model/lanes.js'
+import { FRAME_MAX, isTimeline, previewLanes } from '../model/lanes.js'
 import { planDependents, planOf, planViews, touchedPlans } from '../model/planView.js'
 import { tagStat } from './nodes/tags.js'
 import { buildSnapLabel, placeSnapLabel } from './nodes/snapLabel.js'
-import { buildTimeBadge, placeTimeBadge } from './nodes/timeBadge.js'
+import { TIME_BADGE_EDGE_PX, buildTimeBadge, placeTimeBadge } from './nodes/timeBadge.js'
 import { buildPlanZones } from './nodes/planZones.js'
 import { buildTitleHint, placeTitleHint, titleHintText } from './nodes/titleHint.js'
 import { insertIndex, shouldBulkReattach } from './order.js'
@@ -370,6 +379,35 @@ function exportTextMetrics(font, text, baseline = 'alphabetic') {
 	const a1 = c.measureText('M').actualBoundingBoxAscent
 	c.textBaseline = 'alphabetic'
 	return { width, shift: Number.isFinite(a0 - a1) ? a0 - a1 : 0 }
+}
+
+/**
+ * (Job 635) Width of a text in a CSS font, for the layout of a rich text in an export.
+ *
+ * @param {string} text text
+ * @param {string} font canvas font
+ * @return {number}
+ */
+function richMeasure(text, font) {
+	return exportTextMetrics(font, text).width
+}
+
+/**
+ * (Job 635) Items with the patches of ops applied (the export's own model).
+ *
+ * @param {object} m SceneModel
+ * @param {object[]} ops patch ops ({o: 'patch', id, p})
+ * @return {object[]} the changed items, one per id
+ */
+function patched(m, ops) {
+	const out = new Map()
+	for (const op of ops) {
+		if (op.o !== 'patch' || !m.get(op.id)) continue
+		const it = out.get(op.id) ?? structuredClone(m.get(op.id))
+		applyPatch(it, op.p)
+		out.set(op.id, it)
+	}
+	return [...out.values()]
 }
 
 /**
@@ -573,8 +611,10 @@ export class KonvaRenderer {
 	#active = null
 	#ui = null
 	/** (job 363) the label groups of the static layer's and the activeGroup's entries, attached only while drawing */
-	#labelsStatic = null
-	#labelsActive = null
+	/** (job 658) the label groups of the static layer, one per block that has labels */
+	#labelsStatic = []
+	/** (job 658) the same for the activeGroup */
+	#labelsActive = []
 	#w = 0
 	#h = 0
 	/** overscan of the stage (CSS px per side) and its size @type {import('./Camera.js').Overscan} */
@@ -642,9 +682,9 @@ export class KonvaRenderer {
 	/** (job 540) the zones at the edge of a plan while a bar or milestone is dragged (uiGroup) */
 	#planZones = null
 	/** (job 539) The container px the bars cover at the left and right edge (SceneCallbacks viewInsets): the badge stays clear of them. */
-	#badgeInsets = { left: 0, right: 0 }
-	/** (job 567) The container px the bars cover at the left edge (SceneCallbacks viewInsets): a period's name stays clear of them. */
-	#viewInsetLeft = 0
+	#badgeInsets = { left: 0, right: 0, top: 0 }
+	/** (job 567) The container px the bars cover at the left and right edge (SceneCallbacks viewInsets): a period's name stays clear of them. */
+	#viewInsets = [0, 0]
 	/** built entries of scale-sensitive specs (text items) @type {Set<string>} */
 	#scaleIds = new Set()
 	/** (job 524) the views of the children of each project plan (model/planView.js), cleared by every model change */
@@ -702,7 +742,7 @@ export class KonvaRenderer {
 	/** background grid (R12): its own <canvas> below the Konva content while on, else null */
 	#grid = null
 	/**
-	 * (job 143) the "Add title…" hint: the frame it belongs to and its node in the uiGroup (null without one);
+	 * (job 143) the "Add title …" hint: the frame it belongs to and its node in the uiGroup (null without one);
 	 * (job 243) hint: its parts (nodes/titleHint.js), textW: the width of its text
 	 */
 	#titleHint = { id: null, node: null, hint: null, textW: 0 }
@@ -732,9 +772,9 @@ export class KonvaRenderer {
 		// job 191: tags, the board's tag map (setTags)
 		// job 195: measureNode, the text size of a mind map node (nodes/mindmap.js)
 		// job 243: measureTitle, the width of a frame title (nodes/frame.js, its tab)
-		// job 567: viewLeft, the left edge of the visible part of the view right of the bars in absolute (stage) px, so
-		// that a period's name on the line stays in view (nodes/chronoParts.js); an export builds without it
-		this.#ctx = { Group: Konva.Group, Rect, Text, Shape: Konva.Shape, Line, shadows: shadows !== false, measureCell: this.measureCellHeight.bind(this), measureNode: this.measureNodeText.bind(this), measureTitle: this.measureTitleWidth.bind(this), tags: new Map(), viewLeft: () => this.#ov.l + this.#viewInsetLeft }
+		// job 567, 626: viewSpan, the left and right edge of the visible part of the view between the bars in absolute
+		// (stage) px, so that a period's name stays in view (nodes/chronoParts.js); an export builds without it
+		this.#ctx = { Group: Konva.Group, Rect, Text, Shape: Konva.Shape, Line, shadows: shadows !== false, measureCell: this.measureCellHeight.bind(this), measureNode: this.measureNodeText.bind(this), measureTitle: this.measureTitleWidth.bind(this), tags: new Map(), viewSpan: () => [this.#ov.l + this.#viewInsets[0], this.#ov.l + this.#w - this.#viewInsets[1]], plans: (id) => this.#viewsOf(id) }
 		this.#edit = mode === 'edit'
 		this.#pics.on = notePictures !== false
 	}
@@ -782,8 +822,6 @@ export class KonvaRenderer {
 		this.#ui = new Konva.Group({ listening: false })
 		this.#overlay.add(this.#active, this.#ui)
 		this.#stage.add(this.#static, this.#overlay)
-		this.#labelsStatic = new Konva.Group({ listening: false, name: 'knorke-labels' })
-		this.#labelsActive = new Konva.Group({ listening: false, name: 'knorke-labels' })
 		this.#static.on('draw', () => { this.#draws.static++ })
 		this.#overlay.on('draw', () => {
 			this.#draws.overlay++
@@ -844,10 +882,9 @@ export class KonvaRenderer {
 		this.#stage?.destroy()
 		this.#stage = null
 		for (const e of this.#entries.values()) e.labels?.destroy()
-		this.#labelsStatic?.destroy()
-		this.#labelsActive?.destroy()
-		this.#labelsStatic = null
-		this.#labelsActive = null
+		for (const g of this.#labelsStatic.concat(this.#labelsActive)) g.destroy()
+		this.#labelsStatic = []
+		this.#labelsActive = []
 		this.#entries.clear()
 		this.#attached.clear()
 		this.#dragging.clear()
@@ -1173,15 +1210,11 @@ export class KonvaRenderer {
 				continue
 			}
 			this.#refresh(id, e, fields)
-			if (fields.has('z') || fields.has('type')) reorder.push(id)
-			// (job 290) frames in frames lie in tree order: a frame that changes its
-			// parent or its z takes the frames inside it along
-			if ((fields.has('z') || fields.has('parent')) && typeInfo(this.#model.get(id)?.t).container) {
-				reorder.push(id)
-				for (const d of this.#model.descendantsOf(id)) {
-					if (typeInfo(this.#model.get(d)?.t).container) reorder.push(d)
-				}
-			}
+			// (job 290, job 658) the board lies in tree order: an item that changes its parent takes its
+			// place anew, a frame that changes its parent or its z takes everything inside it along
+			const zp = fields.has('z') || fields.has('parent')
+			if (zp || fields.has('type')) reorder.push(id)
+			if (zp && typeInfo(this.#model.get(id)?.t).container) reorder.push(...this.#model.descendantsOf(id))
 			if (this.#attached.has(id)) touchStatic = true
 			else touchOverlay = true
 		}
@@ -1211,8 +1244,13 @@ export class KonvaRenderer {
 		}
 		// all out first, so each binary insert searches a sorted layer
 		const moved = [...new Set(reorder)].filter((id) => this.#attached.has(id) && this.#entries.has(id))
-		for (const id of moved) this.#entries.get(id).root.remove()
-		for (const id of moved) this.#insertInOrder(id, this.#entries.get(id).root)
+		if (shouldBulkReattach(moved.length, this.#static.children.length - moved.length)) {
+			// (job 658) a frame with many items brought to the front: one sort instead of a binary insert each
+			this.#sortStatic()
+		} else {
+			for (const id of moved) this.#entries.get(id).root.remove()
+			for (const id of moved) this.#insertInOrder(id, this.#entries.get(id).root)
+		}
 		// the LOD-2 paint order follows the set and the stacking order
 		if (summary.added.length > 0 || summary.removed.length > 0 || summary.reordered) this.#coarse.order = null
 		// LOD 2 paints every item in view from the model: any change may show
@@ -1943,24 +1981,53 @@ export class KonvaRenderer {
 	 * shape that paints job.plan's reaction rows and vote badges
 	 * (EXPORT_BADGE_SCALE), when there are any.
 	 *
-	 * @param {{ids: string[], plan: (import('./exportImage.js').ExportPlan|null)}} job the export
+	 * (Job 635) job.model: the export's own model (an export with uncut texts, exportUncutModel), else the scene's;
+	 * job.uncut: the texts in scope are drawn uncut (ctx.uncut, exportUncut.js), the views of plans and
+	 * chronologies are asked with {uncut: true}.
+	 *
+	 * @param {{ids: string[], plan: (import('./exportImage.js').ExportPlan|null), model?: object, uncut?: boolean}} job the export
 	 * @param {object} root the detached group
 	 * @return {{id: string, node: object}[]} the nodes in order; the overlay has the id "overlay"
 	 */
 	#exportNodes(job, root) {
 		const out = []
-		const labels = []
-		// (job 567) an export draws a period's name at the start of its band, not at the edge of the view
+		let labels = []
+		let key
+		// (job 363, job 658) the labels of a block (see #attachLabels) above its items, below the next block
+		const flush = () => {
+			for (const l of labels) {
+				root.add(l.node)
+				out.push(l)
+			}
+			labels = []
+		}
+		const model = job.model ?? this.#model
+		const uncut = job.uncut === true
+		const own = model === this.#model && !uncut
+		const views = new Map()
+		const viewOf = (id) => {
+			if (own) return this.#viewOf(id)
+			const tid = planOf(model, id)
+			if (tid === null) return null
+			if (!views.has(tid)) views.set(tid, planViews(model, tid, { uncut }))
+			const v = views.get(tid)
+			return v ? ((model.get(id).t === 'connector' ? v.connectors.get(id) : v.items.get(id)) ?? null) : null
+		}
+		// (job 567) an export draws a period's name in the middle of its bracket, not of the part in view
 		// (job 608) and no placeholder of an empty mind map root
-		const xctx = { ...this.#ctx, viewLeft: null, hints: false }
+		// (job 637) job.live: built with the scene's own context, as the canvas draws them (the layout check)
+		const xctx = job.live ? this.#ctx : { ...this.#ctx, viewSpan: null, hints: false, uncut }
 		for (const id of job.ids) {
-			const it = this.#model.get(id)
+			const it = model.get(id)
 			if (!it) continue
+			const k = model.blockOf?.(id)
+			if (k !== key) flush()
+			key = k
 			const spec = nodeSpecFor(it.t)
-			const raw = spec.routed ? this.#exportRoute(id, it) : this.#model.abs(id)
+			const raw = spec.routed ? (model === this.#model ? this.#exportRoute(id, it) : model.routeOf(id)) : model.abs(id)
 			if (!raw) continue
 			// (job 524) a bar, milestone or dependency of a project plan draws its view, as on the canvas
-			const view = this.#viewOf(id)
+			const view = viewOf(id)
 			const box = view ? { ...raw, plan: view } : raw
 			const e = spec.build(xctx, it, box, 0, false)
 			if (spec.routed) spec.place(xctx, e, it, box)
@@ -1969,11 +2036,7 @@ export class KonvaRenderer {
 			out.push({ id, node: e.root })
 			if (e.labels?.hasChildren()) labels.push({ id: `label-${id}`, node: e.labels })
 		}
-		// job 363: the labels above every item, in the same order
-		for (const l of labels) {
-			root.add(l.node)
-			out.push(l)
-		}
+		flush()
 		const plan = job.plan
 		if (plan && (plan.reactions.length > 0 || (plan.badges && plan.badges.items.length > 0))) {
 			const node = new Konva.Shape({
@@ -2033,6 +2096,285 @@ export class KonvaRenderer {
 		} finally {
 			root?.destroy()
 		}
+	}
+
+	/**
+	 * (Job 636) The item shows a text cut with "…" on the board now: one of its texts in scope (exportUncut.js
+	 * markUncut) is drawn cut, or a builder marked a part as cut (a period's name, uncutCut); only visible nodes,
+	 * never at LOD 2 or while its text editor is open. A bar or milestone that shows its name nowhere keeps its
+	 * badge (planParts.js marks its root, not a text): it does not count here. Only this item's nodes are visited.
+	 * (Round 1) A frame or pad counts at a point only on its cut title, not on its whole area.
+	 *
+	 * @param {string} id item id
+	 * @param {{x: number, y: number}|null} [w] a world point: a frame or pad only when its cut text lies there
+	 * @return {boolean} it shows a cut text
+	 */
+	cutTextOf(id, w = null) {
+		if (this.#lod === 2 || this.#textHidden.has(id)) return false
+		const e = this.#entries.get(id)
+		if (!e?.root) return false
+		const it = this.#model.get(id)
+		const kind = it?.data?.kind
+		const plan = kind === 'tlBar' || kind === 'tlMilestone'
+		const at = w !== null && (it?.t === 'frame' || it?.t === 'pad')
+		const list = [...cutTexts(e.root, richMeasure, richLayout), ...(e.labels ? cutTexts(e.labels, richMeasure, richLayout) : [])]
+		return list.some((n) => {
+			if ((plan && n === e.root) || !n.isVisible()) return false
+			if (!at) return true
+			// the stage carries the camera: a layer's own coordinates are world units
+			const c = n.getClientRect({ relativeTo: n.getLayer(), skipShadow: true })
+			return w.x >= c.x && w.x <= c.x + c.width && w.y >= c.y && w.y <= c.y + c.height
+		})
+	}
+
+	/**
+	 * (Job 636) What the hint of an item's whole text shows (model/wholeText.js), with the view of a part of a
+	 * chronology or project plan.
+	 *
+	 * @param {string} id item id
+	 * @return {{head: string, text: string}|null} head and text, null for nothing
+	 */
+	wholeTextOf(id) {
+		const it = this.#model.get(id)
+		if (!it) return null
+		return wholeText(it, this.#planOf(id) !== null ? this.#viewOf(id) : null)
+	}
+
+	/**
+	 * (Job 637) The layout check's hook (__knorke.layoutBoxes, scene/layoutCheck.js): the boxes of the texts and
+	 * pictures of the whole board, built as an export builds them (#exportNodes; live: with the scene's own context).
+	 *
+	 * @param {boolean} live as the canvas draws them
+	 * @return {Promise<{boxes: object[], failed: string[], stale: string[]}|null>} null when the vector part did not load
+	 */
+	async layoutBoxes(live) {
+		const p = await loadPart('vector')
+		return p && p.layoutBoxes((ids) => this.#picturesOf(ids), (root, ids) => this.#exportNodes({ ids, plan: null, live }, root), exportTextMetrics, exportCssColor, Konva.Group, SceneCanvas, this.#model)
+	}
+
+	/**
+	 * (Job 635) The items of an export whose texts in scope (exportUncut.js) are drawn cut: their nodes built as the
+	 * export builds them (#exportNodes), nothing of the stage changes.
+	 *
+	 * @param {string[]} ids the items of the export (exportIds)
+	 * @return {Set<string>} the ids of those with a cut text
+	 */
+	exportCuts(ids) {
+		const root = new Konva.Group({ listening: false })
+		try {
+			const cut = new Set()
+			for (const { id, node } of this.#exportNodes({ ids, plan: null }, root)) {
+				if (id === 'overlay') continue
+				const key = id.startsWith('label-') ? id.slice(6) : id
+				if (!cut.has(key) && cutTexts(node, richMeasure, richLayout).length > 0) cut.add(key)
+			}
+			return cut
+		} finally {
+			root.destroy()
+		}
+	}
+
+	/**
+	 * (Job 635) The own model of an export with uncut texts: a copy of the stored items (no lock), never committed, in
+	 * which every item of ids with a cut text grows (see the spec of job 635):
+	 * - a note or shape: its width, place and font size as drawn (style.fontSize kept), the smallest whole height at
+	 *   which its text is no longer cut (at most UNCUT_MAX)
+	 * - an event of a chronology: data.xH, what its card's texts grow drawn uncut (chronoFrame.js cardSize); a period:
+	 *   data.xW, the width of its whole label; the chronology then laid out anew (layoutOps)
+	 * - a bar or milestone of a project plan: its rows laid out by the spans of their whole texts (planView.js planViews
+	 *   with uncut, planLanes.js planLaneLayout)
+	 * - a frame's or pad's title: nothing here (its node draws it, nodes/frame.js and nodes/pad.js)
+	 * rects: in world units, every text in scope drawn uncut and every uncutRect a builder gave (a pad, a period's
+	 * label), for the export's bounds.
+	 *
+	 * @param {string[]} ids the items of the export (exportIds)
+	 * @return {{model: object, rects: Array<{x: number, y: number, w: number, h: number}>, cut: number}} cut: how many items had a cut text
+	 */
+	exportUncut(ids) {
+		const cut = this.exportCuts(ids)
+		const src = this.#model
+		const m = new src.constructor()
+		m.uncut = true
+		m.load([...src.ids()].map((id) => {
+			const it = structuredClone(src.stored(id))
+			delete it.lock
+			return it
+		}))
+		const xctx = { ...this.#ctx, viewSpan: null, hints: false, uncut: true }
+		const chronos = new Set()
+		const plans = new Set()
+		const grown = []
+		// every plan and chronology of the export: drawn uncut, each shows its milestones' and periods' whole texts
+		// (also those not cut as seen, e.g. a milestone's text left of it), so each is laid out anew
+		for (const id of ids) {
+			const it = m.get(id)
+			if (!it) continue
+			const tid = isTimeline(it) ? id : planOf(m, id)
+			if (tid !== null && m.get(tid)) (isChrono(m.get(tid)) ? chronos : plans).add(tid)
+		}
+		for (const id of cut) {
+			const it = m.get(id)
+			if (!it) continue
+			const tid = planOf(m, id)
+			if (tid !== null && tid !== id) continue
+			if (it.t === 'sticky' || it.t === 'shape') {
+				const g = this.#grownBox(m, id, xctx)
+				if (g) grown.push(g)
+			}
+		}
+		if (grown.length > 0) m.apply({ upserts: grown })
+		const today = localToday()
+		for (const cid of chronos) this.#uncutChrono(m, cid, xctx, today)
+		for (const pid of plans) this.#uncutPlan(m, pid)
+		// what the nodes drawn uncut cover beyond their boxes
+		const root = new Konva.Group({ listening: false })
+		const rects = []
+		try {
+			for (const { node } of this.#exportNodes({ ids, plan: null, model: m, uncut: true }, root)) {
+				const visit = (n) => {
+					const r = n.getAttr?.('uncutRect')
+					if (r) {
+						const t = n.getAbsoluteTransform(root)
+						const a = t.point({ x: r.x, y: r.y })
+						const b = t.point({ x: r.x + r.w, y: r.y + r.h })
+						rects.push({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) })
+					}
+					if (n.getAttr?.('uncut') === true && n.attrs.visible !== false) {
+						const c = n.getClientRect({ relativeTo: root, skipShadow: true })
+						if ([c.x, c.y, c.width, c.height].every(Number.isFinite)) rects.push({ x: c.x, y: c.y, w: c.width, h: c.height })
+					}
+					if (typeof n.getChildren === 'function') for (const k of n.getChildren()) visit(k)
+				}
+				visit(node)
+			}
+		} finally {
+			root.destroy()
+		}
+		return { model: m, rects, cut: cut.size }
+	}
+
+	/**
+	 * (Job 635) A note or shape whose text is cut, grown in m (exportUncut): its font size as drawn, the smallest whole
+	 * height from its own on at which no text in scope is cut.
+	 *
+	 * @param {object} m the export's model
+	 * @param {string} id the item
+	 * @param {object} xctx the builder context of the export
+	 * @return {object|null} the grown item (an upsert), null when it needs nothing
+	 */
+	#grownBox(m, id, xctx) {
+		const it = structuredClone(m.get(id))
+		const spec = nodeSpecFor(it.t)
+		const a = m.abs(id)
+		if (!a) return null
+		// the texts in scope that are cut at height h: their font size and how much higher they would be uncut
+		const cutAt = (item, h) => {
+			const e = spec.build(xctx, item, { ...a, h }, 0, false)
+			try {
+				const list = [...cutTexts(e.root, richMeasure, richLayout), ...(e.labels ? cutTexts(e.labels, richMeasure, richLayout) : [])]
+				return list.map((t) => {
+					const attrs = t.getAttrs()
+					const full = t.getAttr('rich') === true ? richLayout(null, richMeasure, { ...attrs, height: undefined }).height : naturalHeight(Text, attrs)
+					return { fs: attrs.fontSize, need: Math.max(1, full - (attrs.height ?? 0)) }
+				})
+			} finally {
+				e.root.destroy()
+				e.labels?.destroy()
+			}
+		}
+		const first = cutAt(it, a.h)
+		if (first.length === 0) return null
+		const fs = first[0].fs
+		const item = Number.isInteger(fs) && fs >= 8 && fs <= 200 ? { ...it, style: { ...it.style, fontSize: fs } } : it
+		let lo = a.h
+		let hi = a.h
+		let c = cutAt(item, hi)
+		if (c.length > 0) {
+			let step = Math.max(8, ...c.map((x) => x.need))
+			while (c.length > 0 && hi < UNCUT_MAX) {
+				lo = hi
+				hi = Math.min(UNCUT_MAX, Math.ceil(hi + step))
+				step *= 2
+				c = cutAt(item, hi)
+			}
+			// the smallest whole height between lo (cut) and hi (whole)
+			while (hi - lo > 1) {
+				const mid = Math.floor((lo + hi) / 2)
+				if (cutAt(item, mid).length > 0) lo = mid
+				else hi = mid
+			}
+		}
+		return { ...item, h: hi }
+	}
+
+	/**
+	 * (Job 635) A chronology with a cut text, laid out anew in m for an export with uncut texts (exportUncut).
+	 *
+	 * @param {object} m the export's model
+	 * @param {string} cid the chronology
+	 * @param {object} xctx the builder context of the export (uncut)
+	 * @param {string} today the local date of today
+	 */
+	#uncutChrono(m, cid, xctx, today) {
+		const views = planViews(m, cid, { uncut: true, today })
+		if (!views) return
+		const ups = []
+		const spec = nodeSpecFor('shape')
+		for (const kid of m.childrenOf(cid) ?? []) {
+			const c = m.get(kid)
+			const v = views.items.get(kid)
+			const a = m.abs(kid)
+			if (!c || !v || !a) continue
+			if (v.kind === 'chEvent') {
+				const e = spec.build(xctx, c, { ...a, plan: v }, 0, false)
+				const g = e.parts?.chrono?.grow ?? 0
+				e.root.destroy()
+				e.labels?.destroy()
+				if (g > 0) ups.push({ ...structuredClone(c), data: { ...c.data, xH: Math.ceil(g) } })
+			} else if (v.kind === 'chPeriod') {
+				const lab = periodLabel(v, a.w, 13, 1)
+				if (lab) ups.push({ ...structuredClone(c), data: { ...c.data, xW: Math.ceil(lab.w + 2 * PLATE_PAD) } })
+			}
+		}
+		if (ups.length > 0) m.apply({ upserts: ups })
+		const r = layoutOps(m, cid, { today })
+		if (r.error || r.ops.length === 0) return
+		m.apply({ upserts: patched(m, r.ops) })
+	}
+
+	/**
+	 * (Job 635) A project plan with a cut text, its rows laid out in m by the spans of the whole texts (exportUncut);
+	 * (job 774) its rows as high as their whole names, the plan as many units wider as its texts need, and a dependency
+	 * that runs from right to left side on the canvas does so here too, however the rows moved.
+	 *
+	 * @param {object} m the export's model
+	 * @param {string} pid the plan
+	 */
+	#uncutPlan(m, pid) {
+		const views = planViews(m, pid, { uncut: true })
+		if (!views?.ext) return
+		const plan = structuredClone(m.get(pid))
+		const L = planLaneLayout(m, pid, views.ext, isZ1(plan.data.tl) ? wholeNameRows(Text, plan) : null)
+		if (!L) return
+		for (const [key, h] of L.heights) if (plan.data.lanes?.[key]) plan.data.lanes[key].h = h
+		plan.h = L.frameH
+		const a = m.abs(pid)
+		const more = Math.max(...views.ext.values()) - (a.x + a.w)
+		if (more > 0) plan.w = Math.min(FRAME_MAX, a.w + Math.ceil(more / TL_UNIT_W) * TL_UNIT_W)
+		const ups = [plan]
+		for (const cid of views.deps) {
+			const c = m.get(cid)
+			const g = this.#model.routeOf(cid)?.geom
+			const [A, B] = ['start', 'end'].map((w) => this.#model.abs(c.data[w].item))
+			if (!g || !A || !B || Math.abs(g.start.x - A.x - A.w) > 0.5 || Math.abs(g.end.x - B.x) > 0.5) continue
+			ups.push({ ...structuredClone(c), data: { ...c.data, start: { item: c.data.start.item, ax: 1, ay: 0.5 }, end: { item: c.data.end.item, ax: 0, ay: 0.5 } } })
+		}
+		for (const [k, dy] of L.moves) {
+			const c = structuredClone(m.get(k))
+			c.y += dy
+			ups.push(c)
+		}
+		m.apply({ upserts: ups })
 	}
 
 	/**
@@ -2481,7 +2823,7 @@ export class KonvaRenderer {
 			B.node = buildTimeBadge(this.#ctx)
 			this.#ui.add(B.node)
 		}
-		B.badge = { text: badge.text, x: badge.x, top: badge.top, bottom: badge.bottom }
+		B.badge = { text: badge.text, x: badge.x, top: badge.top, bottom: badge.bottom, stay: badge.stay === true }
 		this.#placeTimeBadge()
 		B.node.moveToTop()
 		this.#invalidate(false, true)
@@ -2505,25 +2847,25 @@ export class KonvaRenderer {
 	}
 
 	/**
-	 * (job 539) The bars at the sides of the view, for the date badge (it stays inside the rest).
+	 * (job 539) The bars at the sides of the view, for the date badge (it stays inside the rest); (job 657) the bars
+	 * at the top too: a badge that would lie under them goes below its object
 	 *
-	 * @param {{left?: number, right?: number}|null} insets container px at the left and right edge
+	 * @param {{left?: number, right?: number, top?: number}|null} insets container px at the left, right and top edge
 	 */
 	setTimeBadgeInsets(insets) {
 		const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0)
-		this.#badgeInsets = { left: n(insets?.left), right: n(insets?.right) }
+		this.#badgeInsets = { left: n(insets?.left), right: n(insets?.right), top: n(insets?.top) }
 		this.#placeTimeBadge()
 	}
 
 	/**
-	 * (job 567) The bars at the sides of the view, for the names of periods on a chronology's line (they stay right of
-	 * the left one). Takes effect with the next drawing.
+	 * (job 567) The bars at the sides of the view, for the names of a chronology's periods (they stay between them).
+	 * Takes effect with the next drawing.
 	 *
-	 * @param {{left?: number}|null} insets container px at the edges
+	 * @param {{left?: number, right?: number}|null} insets container px at the edges
 	 */
 	setViewInsets(insets) {
-		const l = insets?.left
-		this.#viewInsetLeft = Number.isFinite(l) && l > 0 ? l : 0
+		this.#viewInsets = [insets?.left, insets?.right].map((v) => (v > 0 ? v : 0))
 	}
 
 	/** (job 539) Places the date badge for the camera: same screen size, inside the free width of the view. */
@@ -2532,7 +2874,9 @@ export class KonvaRenderer {
 		if (!B.node || !B.badge) return
 		const s = this.#cam.scale
 		const view = this.#w > 0 ? { left: this.#cam.x + this.#badgeInsets.left / s, right: this.#cam.x + (this.#w - this.#badgeInsets.right) / s } : null
-		placeTimeBadge(B.node, B.badge, s, this.#cam.y, view)
+		// (job 657) below the bars at the top, TIME_BADGE_EDGE_PX clear of them
+		const top = this.#badgeInsets.top > 0 ? this.#cam.y + (this.#badgeInsets.top + TIME_BADGE_EDGE_PX) / s : this.#cam.y
+		placeTimeBadge(B.node, B.badge, s, top, view)
 	}
 
 	/** (job 194) The labels lie above the lines of the uiGroup. */
@@ -2729,7 +3073,7 @@ export class KonvaRenderer {
 	}
 
 	/**
-	 * (job 143) The hint "Add title…" in the title band of frame id (uiGroup,
+	 * (job 143) The hint "Add title …" in the title band of frame id (uiGroup,
 	 * overlay only); null, or an id the model does not know, removes it.
 	 *
 	 * @param {string|null} id frame id
@@ -2986,6 +3330,48 @@ export class KonvaRenderer {
 	}
 
 	/**
+	 * (Job 651) The labels of a chronology's events at scale s (debug hook __knorke.chronoLabels), in world units.
+	 *
+	 * @param {string} id the chronology
+	 * @param {number} s the camera scale
+	 * @return {Array<{id: string, x: number, y: number, w: number, h: number, title: string, date: string, up: boolean}>}
+	 *   none outside the label step
+	 */
+	chronoLabels(id, s) {
+		if (!(s >= LABEL_STEP && s < CARD_STEP)) return []
+		const v = this.#viewOf(id)
+		const a = this.#model.abs(id)
+		if (!v || typeof v.labels !== 'function' || !a) return []
+		return [...v.labels(s)].map(([eid, l]) => ({ id: eid, x: a.x + l.x, y: a.y + l.y, w: l.w, h: l.h, title: l.title, date: l.date, up: l.up }))
+	}
+
+	/**
+	 * (Job 651) Where an event of a chronology is drawn between the label step and the card step, for its selection
+	 * frame: its label (the anchor shows its own ring, chronoParts.js setChronoSelected), or without a label a small box
+	 * around its anchor on the line. A frame joined with the anchor would cross a neighbour's name where the row
+	 * pushed the label aside.
+	 *
+	 * @param {string} id the event
+	 * @param {number} s the camera scale
+	 * @return {{x: number, y: number, w: number, h: number}|null} world units; null outside the label step or for
+	 *   anything but an event of a chronology
+	 */
+	chronoEventBox(id, s) {
+		if (!(s >= LABEL_STEP && s < CARD_STEP)) return null
+		const it = this.#model.get(id)
+		if (it?.data?.kind !== 'chEvent' || !isChrono(this.#model.get(it.parent))) return null
+		const v = this.#viewOf(it.parent)
+		const a = this.#model.abs(it.parent)
+		if (!v || !a || typeof v.labels !== 'function') return null
+		const l = v.labels(s).get(id)
+		if (l) return { x: a.x + l.x, y: a.y + l.y, w: l.w, h: l.h }
+		const pt = v.points?.find((q) => q.id === id)
+		if (!pt) return null
+		const r = 6 / s
+		return { x: a.x + pt.x - r, y: a.y + v.lineY - r, w: 2 * r, h: 2 * r }
+	}
+
+	/**
 	 * (Job 552) Below LABEL_STEP (not at LOD 2) a chronology shows its overview: the sign of a dense spot or the area
 	 * of a magnifier under a world point (chronoZoom.js spotAt), whose list of events opens.
 	 *
@@ -3231,28 +3617,40 @@ export class KonvaRenderer {
 	}
 
 	/**
-	 * (Job 363) Fills group with the label groups of the entries whose roots are children of
-	 * parent, in their order (refilled only when that list changed), and appends it to parent as
-	 * its last child: every label lies above every item of parent. The caller takes it off again
+	 * (Job 363, job 658, job 662) Puts the label groups of the entries whose roots are children of
+	 * parent above the items of their block, not above all items: a block is a run of one
+	 * SceneModel.blockOf, a frame with its own items (an inner frame is a block of its own, so the
+	 * labels of an older inner frame lie below a newer one), or the loose items of the top level. One group of pool per block with labels, refilled at each draw,
+	 * inserted directly after the block's last node. The caller takes them off again
 	 * after the draw, so parent's children stay the entry roots.
 	 *
 	 * @param {object} parent the static layer or the activeGroup
-	 * @param {object} group its label group
+	 * @param {object[]} pool its label groups (grown as needed)
 	 */
-	#attachLabels(parent, group) {
-		const want = []
+	#attachLabels(parent, pool) {
+		const used = []
+		let key
+		let run = null
 		for (const n of parent.children) {
-			const e = this.#entries.get(kidOf(n))
-			if (e && e.root === n && e.labels?.hasChildren()) want.push(e.labels)
+			const id = kidOf(n)
+			const e = this.#entries.get(id)
+			if (!e || e.root !== n) continue
+			const k = this.#model.blockOf(id)
+			if (run === null || k !== key) run = { want: [] }
+			key = k
+			run.end = n
+			if (e.labels?.hasChildren() && run.want.push(e.labels) === 1) used.push(run)
 		}
-		const have = group.children
-		let same = have.length === want.length
-		for (let i = 0; same && i < want.length; i++) same = have[i] === want[i]
-		if (!same) {
-			group.removeChildren()
-			if (want.length) group.add(...want)
+		let i = used.length
+		while (pool.length < i) pool.push(new Konva.Group({ listening: false, name: 'knorke-labels' }))
+		// from the last block up, so the places of the earlier ones stay
+		while (i--) {
+			const g = pool[i]
+			g.removeChildren()
+			g.add(...used[i].want)
+			parent.add(g)
+			g.zIndex(used[i].end.index + 1)
 		}
-		if (want.length) parent.add(group)
 	}
 
 	/** (Job 363) Draws the static layer with its labels above its items. */
@@ -3261,7 +3659,7 @@ export class KonvaRenderer {
 		try {
 			this.#static.draw()
 		} finally {
-			this.#labelsStatic.remove()
+			for (const g of this.#labelsStatic) g.remove()
 		}
 	}
 
@@ -3271,7 +3669,7 @@ export class KonvaRenderer {
 		try {
 			this.#overlay.draw()
 		} finally {
-			this.#labelsActive.remove()
+			for (const g of this.#labelsActive) g.remove()
 		}
 	}
 
@@ -3674,6 +4072,16 @@ export class KonvaRenderer {
 		}
 	}
 
+	/** (Job 658) Sorts the static layer's item nodes by compareOrder (other nodes keep their place at the end). */
+	#sortStatic() {
+		const kids = this.#static.children.slice()
+		const items = kids.filter((n) => kidOf(n) !== undefined)
+		items.sort((a, b) => this.#model.compareOrder(kidOf(a), kidOf(b)))
+		items.forEach((n, i) => {
+			if (n.index !== i) n.zIndex(i)
+		})
+	}
+
 	#sortActive() {
 		const kids = this.#active.children.slice()
 		kids.sort((a, b) => this.#model.compareOrder(kidOf(a), kidOf(b)))
@@ -3980,7 +4388,8 @@ export class KonvaRenderer {
 		let changed = false
 		const scale = this.#cam.scale
 		const box = (id) => {
-			const a = this.#model.abs(id)
+			// (job 651) an event below the card step: its label and anchor, not its hidden card
+			const a = this.chronoEventBox(id, scale) ?? this.#model.drawnBox(id, scale)
 			if (!a) return null
 			const off = this.#previews.get(id)
 			return off ? { ...a, x: a.x + off.dx, y: a.y + off.dy } : a
@@ -4032,7 +4441,11 @@ export class KonvaRenderer {
 			}
 			m.shown = !!a
 			if (a) {
-				const at = { x: a.x + a.w - d / 2, y: a.y - d / 2, width: d, height: d }
+				// (job 774) the corner turns with the item, the mark stays upright
+				const r = ((a.r || 0) * Math.PI) / 180
+				const cx = a.x + a.w / 2 + (a.w / 2) * Math.cos(r) + (a.h / 2) * Math.sin(r)
+				const cy = a.y + a.h / 2 + (a.w / 2) * Math.sin(r) - (a.h / 2) * Math.cos(r)
+				const at = { x: cx - d / 2, y: cy - d / 2, width: d, height: d }
 				m.rect.setAttrs({ ...at, cornerRadius: d / 2 })
 				m.text.setAttrs({ ...at, fontSize: d * 0.7 })
 			}

@@ -42,6 +42,8 @@ export const REACT_FIELD = 'react'
 export const REACT_PREFIX = 'data.react.'
 /** Key of one person's reaction: p + their pid. */
 export const REACT_KEY_RE = /^p[0-9a-f]{16}$/
+/** Key of a deleted account's reaction (Reactions::goneKey): nobody's pid. */
+export const REACT_GONE_RE = /^p0{8}[0-9a-f]{8}$/
 /** Most code points of one emoji. */
 export const REACT_MAX_POINTS = 10
 
@@ -227,12 +229,12 @@ export function reactionPatch(item, pid, e, name) {
 
 /**
  * The reactions of an item grouped by emoji: count, whether one is mine, and
- * the names (localeCompare, mine marked). Order: count descending, then e
+ * the names (localeCompare, mine marked, gone: a deleted account). Order: count descending, then e
  * ascending; the key order of data.react does not matter.
  *
  * @param {object|null|undefined} item WireItem
  * @param {unknown} pid my pid (null: none is mine)
- * @return {Array<{e: string, n: number, mine: boolean, names: Array<{name: string, mine: boolean}>}>}
+ * @return {Array<{e: string, n: number, mine: boolean, names: Array<{name: string, mine: boolean, gone?: true}>}>}
  */
 export function summarize(item, pid) {
 	const mineKey = reactKey(pid)
@@ -246,7 +248,7 @@ export function summarize(item, pid) {
 		g.n++
 		const mine = x.key === mineKey
 		g.mine = g.mine || mine
-		g.names.push({ name: x.n, mine })
+		g.names.push(REACT_GONE_RE.test(x.key) ? { name: x.n, mine, gone: true } : { name: x.n, mine })
 	}
 	const out = [...by.values()]
 	for (const g of out) {

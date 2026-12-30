@@ -101,6 +101,14 @@ async function zoomBack(page, id) {
 }
 /** @return {boolean} drawn from its picture and the same pixels as live */
 const same = (p) => p?.held === true && p.mean <= 0.05 && p.bigPct === 0
+/**
+ * The same at pixel ratio 1.5: there a loaded machine makes the browser draw the edges of letters in one of two ways,
+ * also on two bare canvases of one page (mean 0.075, 0.14 %; the picture stays the same). A picture that is wrong is
+ * further off: 0.42 and 0.73 % for a quarter of a pixel, 0.72 and 1.17 % for one drawn at another size.
+ *
+ * @return {boolean} drawn from its picture and the same but for that
+ */
+const sameText = (p) => p?.held === true && p.mean <= 0.15 && p.bigPct <= 0.3
 
 export const E105 = {
 	id: 'E105',
@@ -175,12 +183,12 @@ export const E105 = {
 			await openBoard(b, board)
 			{
 				const p = await settled(b.page, N)
-				t.check(same(p), '[S] (6) bei 100 % pixelgleich', p)
+				t.check(sameText(p), '[S] (6) bei 100 % wie live gezeichnet', p)
 			}
 			await zoomBack(b.page, N)
 			{
 				const p = await settled(b.page, N)
-				t.check(same(p), '[S] (6) nach Strg+Rad und Umschalt+0 pixelgleich', p)
+				t.check(sameText(p), '[S] (6) nach Strg+Rad und Umschalt+0 wie live gezeichnet', p)
 			}
 		} finally {
 			await world.drop(a)

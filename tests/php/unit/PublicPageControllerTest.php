@@ -46,6 +46,7 @@ final class PublicPageControllerTest extends TestCase {
     private ?string $publicTemplate = null;
     /** Job 245: the owner policy (null = none, as before). */
     private ?LinkPolicy $policy = null;
+    private bool $signedIn = false;
 
     private function appConfig(): IAppConfig {
         return Fake::of(IAppConfig::class, ['getValueString' => function (string $app, string $key, string $default = '', ?bool $lazy = false): string {
@@ -69,7 +70,7 @@ final class PublicPageControllerTest extends TestCase {
         }]);
         return new PublicPageController(
             Fake::of(IRequest::class, ['getRemoteAddress' => fn (): string => '10.0.0.1']),
-            Fake::of(IUserSession::class, ['isLoggedIn' => fn (): bool => false]),
+            Fake::of(IUserSession::class, ['isLoggedIn' => fn (): bool => $this->signedIn]),
             Fake::of(IURLGenerator::class),
             $boards,
             new LinkThrottle(Fake::of(IThrottler::class)),
@@ -119,6 +120,21 @@ final class PublicPageControllerTest extends TestCase {
             $this->assertSame(PageController::INITIAL_STATE_KEYS, array_keys($this->state), 'every key, in order');
             $this->assertSame([$linkState, $want, '"public"'], [$this->state['linkState'], $this->state['legal'], $this->state['page']]);
         }
+    }
+
+    /** A link cut short or with something behind it: Knorke's own page, signed in or not, and no lookup. */
+    public function testADamagedTokenShowsTheInvalidPage(): void {
+        $boards = new FakeBoardStore();
+        foreach ([false, true] as $signedIn) {
+            $this->signedIn = $signedIn;
+            foreach (['Ab3dEf6hIj9kLm2nOp5qRs8', 'Ab3dEf6hIj9kLm2nOp5qRs8t.', "Ab3dEf6hIj9kLm2nOp5qRs8t\n", "\xff"] as $token) {
+                $this->state = [];
+                $response = $this->controller($boards)->show($token);
+                $this->assertInstanceOf(GuestPageResponse::class, $response);
+                $this->assertSame(['"invalid"', 'null', 'null'], [$this->state['linkState'], $this->state['linkToken'], $this->state['boardId']]);
+            }
+        }
+        $this->assertNotContains('findLinkByToken', $boards->log);
     }
 
     /**

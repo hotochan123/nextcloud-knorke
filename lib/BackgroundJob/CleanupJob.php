@@ -32,7 +32,8 @@ use Psr\Log\LoggerInterface;
  * this part (ED-14). A failure there is logged, never thrown.
  *
  * Factory job 287: then the board history clean-up (HistoryStore::pruneAll:
- * automatic states past their keeping time, the folders of deleted boards).
+ * automatic states past their keeping time, the folders of deleted boards),
+ * and HistoryStore::resumeForget (states that still name a deleted account).
  */
 class CleanupJob extends TimedJob {
     public function __construct(
@@ -65,6 +66,11 @@ class CleanupJob extends TimedJob {
         }
         try {
             $this->history?->pruneAll($nowMs);
+        } catch (\Throwable $e) {
+            $this->logger->error('Knorke: the daily board history clean-up failed', ['exception' => $e, 'app' => 'knorke']);
+        }
+        try {
+            $this->history?->resumeForget();
         } catch (\Throwable $e) {
             $this->logger->error('Knorke: the daily board history clean-up failed', ['exception' => $e, 'app' => 'knorke']);
         }

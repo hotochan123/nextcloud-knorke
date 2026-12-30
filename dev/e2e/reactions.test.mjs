@@ -46,7 +46,7 @@ test('index: E62 once, after E61, before E09; flake gate named', () => {
 	assert.match(src, /joinAsGuest\(tina, vl\.data\.link\.token, 'Tina', board, TCAM\)/)
 })
 
-test('E62: the steps (1)–(5), real input, the emoji chunk only after "More…"; E12 asks for no emoji chunk', () => {
+test('E62: the steps (1)–(5), real input, the emoji chunk only after "More …"; E12 asks for no emoji chunk', () => {
 	for (const step of ['(1)', '(2)', '(3)', '(4)', '(5)']) {
 		assert.ok(src.includes(`t.step('${step} `), `step ${step}`)
 	}

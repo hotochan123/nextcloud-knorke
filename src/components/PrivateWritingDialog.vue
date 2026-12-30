@@ -7,23 +7,24 @@
 		size="small"
 		class="knorke-dialog"
 		data-knorke-dialog="private"
+		@keydown.esc.stop.prevent="$emit('close')"
 		@update:open="(o) => !o && $emit('close')">
 		<p>{{ t('knorke', 'Everyone sees only their own new notes; the others\' show as covered cards until you reveal them.') }}</p>
 		<fieldset class="knorke-privatedialog__where">
 			<legend>{{ t('knorke', 'Where') }}</legend>
-			<label>
+			<label class="knorke-votesetup__option">
 				<input v-model="where"
 					type="radio"
 					value=""
 					data-knorke-field="private-board">
-				{{ t('knorke', 'Whole board') }}
+				<span>{{ t('knorke', 'Whole board') }}</span>
 			</label>
-			<label v-for="f in frames" :key="f.id">
+			<label v-for="f in frames" :key="f.id" class="knorke-votesetup__option">
 				<input v-model="where"
 					type="radio"
 					:value="f.id"
 					:data-knorke-field="'private-frame-' + f.id">
-				{{ f.title }}
+				<span>{{ f.title }}</span>
 			</label>
 		</fieldset>
 		<template #actions>
@@ -43,6 +44,7 @@
  * whole board or one frame (frames: BoardSession.frames(), initial: the
  * selected frame or null). "Start" emits start(frameId|null); the board
  * view calls PUT …/private and the answer comes back over the meta path.
+ * Esc closes also while a radio has the focus (NcModal ignores it there).
  */
 import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -72,5 +74,15 @@ const where = ref(props.initial ?? '')
 	border: none;
 	max-height: 40vh;
 	overflow-y: auto;
+}
+
+/* a long frame title wraps beside its radio */
+.knorke-privatedialog__where input {
+	flex: 0 0 auto;
+}
+
+.knorke-privatedialog__where span {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 </style>

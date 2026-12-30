@@ -22,6 +22,7 @@ import { BOTTOM_PAD, BRACKET_Y, CARD_H, CARD_W, EV_ABOVE, EV_BELOW, EV_BELOW_ROW
 import { timeBadgeText } from '../../../src/model/timeBadge.js'
 import { chLabel, dateAt, lineEnd, logReach, noticeYears, reachYears, yearValue } from '../../../src/model/chrono.js'
 import { lineEndOf } from '../../../src/model/chronoZone.js'
+import { SceneModel } from '../../../src/model/SceneModel.js'
 import { PLACEMENT, applyPatch, itemFromPut } from '../../../src/model/paths.js'
 import { FakeClock } from '../sync/fakeClock.mjs'
 import { FakeScene, ID, RoutedModel, memoryStorage } from './fakes.mjs'
@@ -93,7 +94,7 @@ function lwwServer(items) {
 	return srv
 }
 
-async function open({ items = [chrono()], me = ALICE } = {}) {
+async function open({ items = [chrono()], me = ALICE, Model = RoutedModel } = {}) {
 	const clock = new FakeClock(10000)
 	const infos = []
 	// (job 609) every notice with its options (timeout, action)
@@ -122,7 +123,7 @@ async function open({ items = [chrono()], me = ALICE } = {}) {
 		boardId: 7,
 		ui: { onContextMenu: (m) => menus.push(m), onSelection: (x) => sels.push(x) },
 		deps: {
-			SceneModel: RoutedModel,
+			SceneModel: Model,
 			SceneManager: FakeScene,
 			transport: tr,
 			storage: memoryStorage(),
@@ -153,7 +154,9 @@ test('AK3, job 528 AK2: create by a click: 12 years of 80 plus 48 at both ends, 
 	const h = await open({ items: [] })
 	cb(h).onIntent({ type: 'create', t: 'frame', at: { x: 600, y: 400 }, rect: null, chrono: true })
 	const put = puts(await opsAfter(h, 0))[0]
-	assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [600 - 528, 400 - 210, 1056, 420])
+	// (job 656) its pill "‹ earlier" must show too: it may move right into the free part
+	assert.deepEqual([put.p.y, put.p.w, put.p.h], [400 - 210, 1056, 420])
+	assert.ok(put.p.x >= 600 - 528, String(put.p.x))
 	// job 549 (F15): a new chronology has the magnifier
 	assert.deepEqual(put.p.data.ch, { start: String(YEAR - 10), unit: 'year', scale: 'lens', v: 2 })
 	assert.equal(put.p.data.lanes, undefined)
@@ -189,13 +192,13 @@ test('AK3, job 528 AK8: "Add event" at the date under W, above first, else below
 	h.s.openMenu({ type: 'contextMenu', id: F, at: [80, 180] })
 	h.s.menuAction('ch-period')
 	const p1 = puts(await opsAfter(h, 0)).at(-1)
-	assert.deepEqual([p1.p.data.from, p1.p.data.to, p1.p.x, p1.p.w, p1.p.y, p1.p.h], ['2017', '2019', 80, 160, LY - 14, 28])
+	assert.deepEqual([p1.p.data.from, p1.p.data.to, p1.p.x, p1.p.w, p1.p.y, p1.p.h], ['2017', '2019', 80, 160, lineYOf(live(h).data, live(h).h) + BRACKET_Y - 10, 20], '(job 626) a bracket at once')
 	assert.deepEqual([p1.p.style.fill, p1.p.style.stroke], ['#a2d9fe', '#0275a9'], 'the first colour of the palette')
 	h.s.select([F])
 	h.s.openMenu({ type: 'contextMenu', id: F, at: [160, 180] })
 	h.s.menuAction('ch-period')
 	const p2 = puts(await opsAfter(h, 0)).at(-1)
-	assert.equal(p2.p.y - (lineYOf(live(h).data, live(h).h) - LY), LY + BRACKET_Y - 10, 'a bracket: it overlaps the first (its row under the years)')
+	assert.equal(p2.p.y - (lineYOf(live(h).data, live(h).h) - LY), LY + BRACKET_Y + 22 - 10, 'it overlaps the first: the next level')
 	assert.equal(p2.p.style.fill, '#8fe7e1', 'the next colour')
 	assert.equal(h.s.undoStack.done.length, 4)
 	// (job 564) the line off the middle: the frame only as high as both sides need
@@ -385,7 +388,7 @@ test('AK3: "Export as CSV": "<title> - Chronology.csv", one line per event and p
 	h.s.menuAction('ch-csv')
 	assert.equal(h.files.length, 1)
 	assert.equal(h.files[0][0], 'Q1_ _Plan_ - Chronology.csv')
-	assert.equal(h.files[0][1], '﻿Kind,Text,Start date,End date,Look,Category\r\nEvent,Caesar,-44,,Card,\r\nPeriod,Krieg,1939,1945,On the line,\r\nEvent,Pandemie,2020-03-11,,Card,\r\n')
+	assert.equal(h.files[0][1], '﻿Kind,Text,Start date,End date,Look,Category\r\nEvent,Caesar,-44,,Card,\r\nPeriod,Krieg,1939,1945,Bracket,\r\nEvent,Pandemie,2020-03-11,,Card,\r\n')
 	assert.deepEqual(await opsAfter(h, n), [])
 })
 
@@ -527,7 +530,7 @@ test('job 550 AK5 (F18 of design round 6b): no drag takes an event or period out
 	// one period (or event) alone: on the line, a drag off it changes only its date
 	cb(h).onIntent({ type: 'move', ids: [ID('P1')], dx: 0, dy: 900, origin: new Map([[ID('P1'), { x: p1.x, y: p1.y, parent: F }]]) })
 	await opsAfter(h, 0)
-	assert.deepEqual([live(h, ID('P1')).parent, live(h, ID('P1')).y], [F, 180 - 14], 'on the line (its date from its x)')
+	assert.deepEqual([live(h, ID('P1')).parent, live(h, ID('P1')).y], [F, lineYOf(live(h).data, live(h).h) + BRACKET_Y - 10], 'at its bracket (its date from its x)')
 	// two selected events dragged down and one unit to the left: children of the chronology, on their sides, one year earlier
 	cb(h).onIntent({ type: 'move', ids: [ID('E1'), ID('E2')], dx: -80, dy: 900, origin: new Map([[ID('E1'), { x: e1.x, y: e1.y, parent: F }], [ID('E2'), { x: e2.x, y: e2.y, parent: F }]]) })
 	await opsAfter(h, 0)
@@ -548,22 +551,27 @@ test('job 550 AK5 (F18 of design round 6b): no drag takes an event or period out
 	cb(h).onIntent({ type: 'move', ids: [ID('E1'), ID('E2')], dx: 50 * 80, dy: 0, origin: new Map([[ID('E1'), { x: b1.x, y: b1.y, parent: F }], [ID('E2'), { x: b2.x, y: b2.y, parent: F }]]) })
 	await opsAfter(h, 0)
 	assert.deepEqual([live(h, ID('E1')).data.at, live(h, ID('E2')).data.at], ['2017', '2019'], 'the same shift for both')
-	// a period dragged far to the left, to a date the line cannot reach (beyond its widest, layoutOps 'long'): nothing
-	// moves, it stays a child of its chronology, no op is sent, the notice says why
+	// a period dragged far to the left stops at the line's first year and keeps its length; the line stays as it is
 	const q = live(h, ID('P1'))
-	const nl = h.tr.calls.length
+	const line = live(h)
 	cb(h).onIntent({ type: 'move', ids: [ID('P1')], dx: -200000, dy: 0, origin: new Map([[ID('P1'), { x: q.x, y: q.y, parent: F }]]) })
 	await opsAfter(h, 0)
-	assert.deepEqual([live(h, ID('P1')).parent, live(h, ID('P1')).data.from, live(h, ID('P1')).data.to, live(h, ID('P1')).x], [F, q.data.from, q.data.to, q.x], 'long: unchanged')
-	assert.equal(h.tr.calls.slice(nl).flatMap((b) => b.ops ?? []).length, 0, 'long: no op')
-	assert.equal(h.infos.at(-1)[1], 'ch-long')
+	assert.deepEqual([live(h, ID('P1')).parent, live(h, ID('P1')).data.from, live(h, ID('P1')).data.to, live(h, ID('P1')).x], [F, '2016', '2018', q.x - 80], 'on the first year')
+	assert.deepEqual([live(h).x, live(h).w, live(h).data.ch.start], [line.x, line.w, line.data.ch.start], 'the line did not grow')
+	// two events far to the left: the earliest reaches the first year, the other keeps its distance
+	const l1 = live(h, ID('E1'))
+	const l2 = live(h, ID('E2'))
+	cb(h).onIntent({ type: 'move', ids: [ID('E1'), ID('E2')], dx: -50 * 80, dy: 0, origin: new Map([[ID('E1'), { x: l1.x, y: l1.y, parent: F }], [ID('E2'), { x: l2.x, y: l2.y, parent: F }]]) })
+	await opsAfter(h, 0)
+	assert.deepEqual([live(h, ID('E1')).data.at, live(h, ID('E2')).data.at], ['2016', '2018'], 'the same shift for both')
+	assert.equal(live(h).data.ch.start, line.data.ch.start)
 	// a locked event in the selection (a lock that came in during the drag): nothing moves, the notice says why
 	const p = live(h, ID('P1'))
 	h.srv.live.get(ID('E1')).lock = { by: 'pidbob', name: 'Bob' }
 	h.s.model.get(ID('E1')).lock = { by: 'pidbob', name: 'Bob' }
 	const n = h.tr.calls.length
 	const c1 = live(h, ID('E1'))
-	cb(h).onIntent({ type: 'move', ids: [ID('E1'), ID('P1')], dx: -80, dy: 0, origin: new Map([[ID('E1'), { x: c1.x, y: c1.y, parent: F }], [ID('P1'), { x: p.x, y: p.y, parent: F }]]) })
+	cb(h).onIntent({ type: 'move', ids: [ID('E1'), ID('P1')], dx: 80, dy: 0, origin: new Map([[ID('E1'), { x: c1.x, y: c1.y, parent: F }], [ID('P1'), { x: p.x, y: p.y, parent: F }]]) })
 	await opsAfter(h, 0)
 	assert.deepEqual([live(h, ID('E1')).data.at, live(h, ID('P1')).data.from], [c1.data.at, p.data.from], 'nothing moved')
 	assert.equal(h.tr.calls.slice(n).flatMap((b) => b.ops ?? []).length, 0)
@@ -892,5 +900,396 @@ test('job 609 round 2: a line that does not end on a whole unit (its frame some 
 		assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2021-09-09'), true)
 		await opsAfter(h, 0)
 		assert.deepEqual([h.notes.length, h.notes[1].text], [2, 'Line extended to ' + lastLabel(h)], 'typed past the end, ' + extra + ' px')
+	}
+})
+
+/** (Job 626) The line right under the upper row. */
+const L6 = TOP_PLAIN + EV_ABOVE + CARD_H
+/** (Job 626) As laid out before: the period a band on the line, an event's card below starting 60 under it. */
+const bandBoard = (lock = null) => {
+	const h = L6 + EV_BELOW + CARD_H + BOTTOM_PAD
+	return [
+		chrono({ h, data: { title: 'History', ch: { start: '2016', unit: 'year', scale: 'even' }, chLine: { y: L6, h } } }),
+		event(1, '2018', 'above', 'A', { x: 160 - HALF, y: L6 - EV_ABOVE - CARD_H, w: CARD_W, h: EV_ABOVE + CARD_H }),
+		event(2, '2022', 'below', 'B', { x: 480 - HALF, y: L6, w: CARD_W, h: EV_BELOW + CARD_H }),
+		period(1, '2017', '2023', 'P', { x: 80, y: L6 - 14, w: 480, h: 28, lock }),
+	]
+}
+const boxOf = (it) => [it.x, it.y, it.w, it.h]
+
+test('job 626 AK5, AK6: an old chronology shows its band as a bracket and writes nothing; the first change saves what moved for it in the same step; undo takes the change back, the look stays', async () => {
+	const h = await open({ Model: SceneModel, items: bandBoard() })
+	await h.clock.advance(1000)
+	assert.deepEqual(h.tr.calls.flatMap((b) => b.ops ?? []), [], 'nothing written on load')
+	assert.deepEqual(boxOf(h.model.get(ID('P1'))), [80, L6 + BRACKET_Y - 10, 480, 20])
+	assert.equal(h.model.get(ID('E2')).h, EV_BELOW_ROWS + CARD_H)
+	assert.deepEqual(boxOf(live(h, ID('P1'))), [80, L6 - 14, 480, 28], 'stored as before')
+	const world = () => live(h).y + lineYOf(live(h).data, live(h).h)
+	const line = world()
+	const n = h.tr.calls.length
+	assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2019'), true)
+	await opsAfter(h, n)
+	const ly = () => lineYOf(live(h).data, live(h).h)
+	assert.deepEqual([live(h, ID('P1')).y, live(h, ID('P1')).h], [ly() + BRACKET_Y - 10, 20])
+	assert.deepEqual([live(h, ID('E2')).y, live(h, ID('E2')).h], [ly(), EV_BELOW_ROWS + CARD_H])
+	assert.ok(live(h).h >= ly() + EV_BELOW_ROWS + CARD_H + BOTTOM_PAD)
+	assert.equal(world(), line, 'the line stays in the world')
+	for (const id of [F, ID('P1'), ID('E1'), ID('E2')]) assert.deepEqual(boxOf(h.model.get(id)), boxOf(live(h, id)), id)
+	assert.equal(h.s.undoStack.done.length, 1)
+	h.s.undo()
+	await opsAfter(h, n)
+	assert.equal(live(h, ID('E1')).data.at, '2018')
+	assert.equal(world(), line)
+	assert.deepEqual([live(h, ID('P1')).y, live(h, ID('P1')).h], [ly() + BRACKET_Y - 10, 20], 'still a bracket')
+	for (const id of [F, ID('P1'), ID('E1'), ID('E2')]) assert.deepEqual(boxOf(h.model.get(id)), boxOf(live(h, id)), id)
+})
+
+test('job 626 AK5: a viewer sees the bracket, nothing goes out', async () => {
+	const h = await open({ Model: SceneModel, items: bandBoard(), me: { ...ALICE, role: 'view', mod: false, source: 'share' } })
+	await h.clock.advance(2000)
+	assert.equal(h.model.get(ID('P1')).y, L6 + BRACKET_Y - 10)
+	assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2019'), false)
+	assert.deepEqual(h.tr.calls.flatMap((b) => b.ops ?? []), [])
+})
+
+test('job 626 AK6: a locked band shows as a bracket and does not stop a change beside it; its stored box stays', async () => {
+	const h = await open({ Model: SceneModel, items: bandBoard({ pid: ALICE.pid, name: ALICE.name, at: T0 }) })
+	assert.equal(h.model.get(ID('P1')).y, L6 + BRACKET_Y - 10)
+	const n = h.tr.calls.length
+	assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2019'), true)
+	await opsAfter(h, n)
+	assert.equal(live(h, ID('E1')).data.at, '2019')
+	assert.equal(h.model.get(ID('P1')).y, lineYOf(h.model.get(F).data, h.model.get(F).h) + BRACKET_Y - 10)
+	assert.equal(h.model.get(ID('P1')).h, 20)
+})
+
+test('job 626: a change of somebody else in an old chronology does not move what is being dragged', async () => {
+	const h = await open({ Model: SceneModel, items: bandBoard() })
+	h.model.moveLocal([ID('E1')], 33, 5)
+	const at = boxOf(h.model.get(ID('E1')))
+	h.srv.apply([{ o: 'patch', id: ID('P1'), p: { 'data.text': 'New name' } }, { o: 'patch', id: ID('E2'), p: { 'data.text': 'C' } }])
+	await h.clock.advance(5000)
+	assert.equal(h.model.get(ID('P1')).data.text, 'New name')
+	assert.equal(h.model.get(ID('P1')).y, L6 + BRACKET_Y - 10)
+	assert.deepEqual(boxOf(h.model.get(ID('E1'))), at)
+})
+
+for (const own of [true, false]) {
+	test('job 626 round 4: after the first change an old chronology keeps nothing of its old state; its period deleted ' + (own ? 'here' : 'by somebody else') + ', the board shows what the server has, and the next change saves the right heights', async () => {
+		const h = await open({ Model: SceneModel, items: bandBoard() })
+		const ids = [F, ID('P1'), ID('E1'), ID('E2')]
+		const same = (what) => {
+			for (const id of ids.filter((i) => h.srv.live.has(i))) {
+				const it = live(h, id)
+				assert.deepEqual([boxOf(h.model.stored(id)), h.model.stored(id).data], [boxOf(it), it.data], what + ', stored: ' + id)
+				assert.deepEqual([boxOf(h.model.get(id)), h.model.get(id).data], [boxOf(it), it.data], what + ', shown: ' + id)
+			}
+		}
+		assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2019'), true)
+		await opsAfter(h, 0)
+		same('the date changed')
+		if (own) {
+			h.s.select([ID('P1')])
+			h.s.deleteSelection()
+		} else {
+			h.srv.apply([{ o: 'remove', id: ID('P1') }])
+		}
+		await h.clock.advance(5000)
+		assert.deepEqual([h.srv.live.has(ID('P1')), h.model.has(ID('P1'))], [false, false])
+		same('the period deleted')
+		assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2020'), true)
+		await h.clock.advance(5000)
+		same('the next change')
+		const f = live(h)
+		const b = live(h, ID('E2'))
+		assert.deepEqual([b.y, b.h], [lineYOf(f.data, f.h), EV_BELOW + CARD_H], 'no bracket: the card below at its place without one')
+		assert.ok(b.y + b.h <= f.h, 'the card inside the frame')
+	})
+}
+
+test('job 626 round 4: in an old chronology a refused drag shows the items where they were, the period and the card below too', async () => {
+	const h = await open({ Model: SceneModel, items: bandBoard() })
+	h.srv.apply([{ o: 'patch', id: F, p: { lock: { pid: ALICE.pid, name: ALICE.name, at: T0 } } }])
+	await h.clock.advance(5000)
+	for (const id of [ID('P1'), ID('E2')]) {
+		const at = boxOf(h.model.get(id))
+		h.model.moveLocal([id], 33, 5)
+		assert.notDeepEqual(boxOf(h.model.get(id)), at)
+		cb(h).onIntent({ type: 'move', ids: [id], dx: 33, dy: 5, origin: new Map([[id, { x: at[0], y: at[1], parent: F }]]) })
+		await h.clock.advance(1000)
+		assert.deepEqual(boxOf(h.model.get(id)), at, id)
+	}
+})
+
+for (const [what, steps] of [
+	['the period deleted, undo', [[ID('P1')], 'undo']],
+	['the period deleted, undo, redo, undo', [[ID('P1')], 'undo', 'redo', 'undo']],
+	['the card below deleted, undo, the period deleted', [[ID('E2')], 'undo', [ID('P1')]]],
+	['the card below deleted, undo, the period deleted, undo', [[ID('E2')], 'undo', [ID('P1')], 'undo']],
+	['the whole chronology deleted, undo', [[F], 'undo']],
+	['the whole chronology deleted, undo, the period deleted', [[F], 'undo', [ID('P1')]]],
+	['the frame around it deleted, undo', [[ID('F2')], 'undo']],
+]) {
+	test('job 626 round 6: an old chronology, ' + what + ': the card below lies under the bracket and in the frame, as after a reload', async () => {
+		const outer = chrono({ id: ID('F2'), x: -50, y: -50, w: 1200, h: 900, z: 'Zz', data: { title: 'Outer' } })
+		const h = await open({ Model: SceneModel, items: [outer, ...bandBoard().map((it) => (it.id === F ? { ...it, parent: ID('F2'), x: 50, y: 50 } : it))] })
+		const stored = structuredClone([...h.srv.live.values()].map((it) => [it.id, boxOf(it), it.parent, it.data]).sort())
+		for (const step of steps) {
+			if (Array.isArray(step)) {
+				h.s.select(step)
+				h.s.deleteSelection()
+				await h.clock.advance(5000)
+				for (const id of step) assert.equal(h.srv.live.has(id), false, 'deleted: ' + id)
+			} else {
+				h.s[step]()
+				await h.clock.advance(5000)
+			}
+		}
+		const fresh = new SceneModel()
+		fresh.load(structuredClone([...h.srv.live.values()]))
+		for (const id of h.srv.live.keys()) {
+			assert.deepEqual([boxOf(h.model.get(id)), h.model.get(id).data], [boxOf(fresh.get(id)), fresh.get(id).data], 'as after a reload: ' + id)
+			assert.deepEqual(boxOf(h.model.stored(id)), boxOf(live(h, id)), 'stored: ' + id)
+		}
+		if (steps.at(-1) === 'undo') assert.deepEqual([...h.srv.live.values()].map((it) => [it.id, boxOf(it), it.parent, it.data]).sort(), stored, 'undo: the server has what it had')
+		const f = h.model.get(F)
+		const card = h.model.get(ID('E2'))
+		const bottom = card.y + card.h
+		assert.ok(bottom + BOTTOM_PAD <= f.h, 'the card in the frame: ' + bottom + ' of ' + f.h)
+		if (h.model.has(ID('P1'))) {
+			const b = h.model.get(ID('P1'))
+			assert.deepEqual([b.y, b.h], [lineYOf(f.data, f.h) + BRACKET_Y - 10, 20], 'a bracket')
+			assert.ok(bottom - CARD_H >= b.y + b.h, 'the card under the bracket: ' + (bottom - CARD_H) + ' ' + (b.y + b.h))
+		}
+	})
+}
+
+/** (Job 626 round 7) As bandBoard, in a frame of the least height with its line in the middle; a third event above. */
+const leastBoard = (locked = null) => [
+	chrono(),
+	event(1, '2018', 'above', 'A', { x: 160 - HALF, y: 180 - EV_ABOVE - CARD_H, w: CARD_W, h: EV_ABOVE + CARD_H }),
+	event(2, '2022', 'below', 'B', { x: 480 - HALF, y: 180, w: CARD_W, h: EV_BELOW + CARD_H }),
+	event(3, '2024', 'above', 'C', { x: 640 - HALF, y: 180 - EV_ABOVE - CARD_H, w: CARD_W, h: EV_ABOVE + CARD_H }),
+	period(1, '2017', '2023', 'P', { x: 80, y: 166, w: 480, h: 28 }),
+].map((it) => (it.id === locked ? { ...it, lock: { by: ALICE.pid, name: ALICE.name, at: T0 } } : it))
+/** The card below lies under the bracket and in the frame, everything shows as after a reload. */
+const settled = (h, what) => {
+	const fresh = new SceneModel()
+	fresh.load(structuredClone([...h.srv.live.values()]))
+	for (const id of h.srv.live.keys()) assert.deepEqual([boxOf(h.model.get(id)), h.model.get(id).data], [boxOf(fresh.get(id)), fresh.get(id).data], what + ', as after a reload: ' + id)
+	const f = h.model.get(F)
+	const b = h.model.get(ID('P1'))
+	const card = h.model.get(ID('E2'))
+	const L = lineYOf(f.data, f.h)
+	assert.deepEqual([b.y, b.h], [L + BRACKET_Y - 10, 20], what + ': a bracket')
+	assert.deepEqual([card.y, card.h], [L, EV_BELOW_ROWS + CARD_H], what + ': the card under it')
+	assert.ok(card.y + card.h + BOTTOM_PAD <= f.h, what + ': the card in the frame')
+}
+
+for (const [name, board] of [['high', bandBoard], ['of the least height', leastBoard]]) {
+	test('job 626 round 7: an old chronology ' + name + ': a card below deleted, another date changed, undo twice: the card lies under the bracket', async () => {
+		const h = await open({ Model: SceneModel, items: board() })
+		h.s.select([ID('E2')])
+		h.s.deleteSelection()
+		await h.clock.advance(5000)
+		assert.equal(h.s.setChronoDate(ID('E1'), 'at', '2019'), true)
+		await h.clock.advance(5000)
+		for (const left of [1, 0]) {
+			h.s.undo()
+			await h.clock.advance(5000)
+			assert.equal(h.s.undoStack.done.length, left)
+		}
+		assert.equal(live(h, ID('E2')).h, EV_BELOW + CARD_H, 'stored as it was')
+		settled(h, 'undo twice')
+	})
+}
+
+for (const [what, id] of [['a card above', ID('E1')], ['a card below', ID('E2')], ['the period', ID('P1')]]) {
+	test('job 626 round 7: an old chronology of the least height, ' + what + ' locked: changes beside it go, one after the other, and it stays where it shows', async () => {
+		const h = await open({ Model: SceneModel, items: leastBoard(id) })
+		const world = () => [h.model.abs(id).x, h.model.abs(id).y, h.model.get(id).w, h.model.get(id).h]
+		const was = world()
+		const raw = boxOf(live(h, id))
+		for (const at of ['2025', '2026', '2025']) {
+			assert.equal(h.s.setChronoDate(ID('E3'), 'at', at), true, at)
+			await h.clock.advance(5000)
+			assert.deepEqual(world(), was, at)
+			settled(h, at)
+		}
+		assert.ok(h.s.chrono.chronoCreate(F, 'chEvent', { at: '2026' }), 'an event added')
+		await h.clock.advance(5000)
+		assert.deepEqual(world(), was)
+		assert.deepEqual(boxOf(live(h, id)), raw, 'not written')
+		assert.deepEqual(h.infos.filter((i) => i[1] === 'ch-locked'), [])
+		settled(h, 'added')
+		// unlocked: the next change saves it as it shows
+		h.s.select([id])
+		h.s.unlockSelection()
+		assert.equal(h.s.setChronoDate(ID('E3'), 'at', '2024'), true)
+		await h.clock.advance(5000)
+		assert.deepEqual(boxOf(live(h, id)), boxOf(h.model.get(id)))
+		settled(h, 'unlocked')
+	})
+}
+
+test('job 626 round 7: somebody else changes an old chronology while its card below is dragged: the card keeps its way and comes to its place', async () => {
+	const h = await open({ Model: SceneModel, items: leastBoard() })
+	const id = ID('E2')
+	const at = boxOf(h.model.get(id))
+	h.model.moveLocal([id], 33, 5)
+	h.srv.apply([{ o: 'remove', id: ID('P1') }])
+	await h.clock.advance(5000)
+	assert.deepEqual([h.model.get(id).x, h.model.get(id).y], [at[0] + 33, at[1] + 5])
+	h.model.moveLocal([id], -33, -5)
+	assert.deepEqual(boxOf(h.model.get(id)), boxOf(live(h, id)), 'back: as stored')
+})
+
+/**
+ * (Job 627) A release on the zone as the scene reports it: the item still counts as dragged while the intent runs, so
+ * the model takes its new dates only after it (BoardSession flushVisible).
+ */
+function dropOnZone(h, id, side, o) {
+	const scene = h.s.scene
+	cb(h).onActivity({ kind: 'drag', active: true, ids: [id] })
+	scene.active.add(id)
+	cb(h).onIntent({ type: 'chronoZone', id, chrono: F, side, origin: { x: o.x, y: o.y, parent: F } })
+	scene.active.delete(id)
+	cb(h).onActivity({ kind: 'drag', active: false, ids: [id] })
+}
+
+test('job 627: released right of the line, an event that was not the last one: the notice too', async () => {
+	const h = await open({ items: [chrono(), event(1, '2017', 'above', 'A'), event(2, '2020', 'below', 'B')] })
+	dropOnZone(h, ID('E1'), 'end', live(h, ID('E1')))
+	await opsAfter(h, 0)
+	assert.deepEqual(h.notes.map((x) => x.text), ['Line extended to ' + lastLabel(h)])
+})
+
+test('job 627: a released item that would lie out of the view on the left comes back to where it was released; in the view, and on the right, the camera stays', async () => {
+	for (const side of ['start', 'end']) {
+		for (const [uw, moves] of [[80, false], [900, side === 'start']]) {
+			const h = await open({ items: [chrono({ w: 96 + 4 * uw, h: 420, data: { title: 'H', ch: { start: '1989-09-01', unit: 'month', scale: 'lens', v: 2 }, chUnitW: { u: 'month', w: uw } } }), event(1, '1989-10-10', 'above', 'A'), event(2, '1989-11-09', 'below', 'B')] })
+			const id = ID('E1')
+			// where the drag holds it: at the end of the line it stopped at, 200 world px inside the view
+			const o = { ...live(h, id) }
+			h.model.moveLocal([id], (side === 'start' ? 48 : 48 + 4 * uw) - 80 - o.x, 0)
+			const was = h.model.abs(id).x
+			h.scene.setCamera({ x: was - (side === 'start' ? 200 : 900), y: -100, scale: 1 })
+			h.scene.screenToWorld = (x, y) => ({ x: h.scene.camera.x + x, y: h.scene.camera.y + y })
+			const cam0 = h.scene.getCamera()
+			dropOnZone(h, id, side, o)
+			await opsAfter(h, 0)
+			const cam1 = h.scene.getCamera()
+			const at = live(h).x + live(h, id).x - cam1.x
+			assert.ok(at >= 0 && at + live(h, id).w <= 1280, `${side} ${uw}: ${at}`)
+			if (moves) assert.ok(Math.abs(at - (was - cam0.x)) < 0.02, `${side}: ${at} ${was - cam0.x}`)
+			else assert.deepEqual(cam1, cam0, side)
+		}
+	}
+})
+
+test('job 627 AK2, AK4: released on the zone left of the frame: the line starts one unit earlier, the notice "Line now starts …", one undo step', async () => {
+	for (const [unit, start, [a, b], want, text] of [
+		['year', '2016', ['2018', '2020'], '2015', 'Line now starts in 2015'],
+		['month', '1989-09-01', ['1989-10-10', '1989-11-09'], '1989-08-01', 'Line now starts on ' + chLabel('1989-08-01')],
+	]) {
+		for (const scale of ['even', 'lens']) {
+			const h = await open({ items: [chrono({ w: 1056, h: 420 }, { start, unit, scale, v: 2 }), event(1, a, 'above', 'A'), event(2, b, 'below', 'B')] })
+			// laid out once
+			assert.equal(h.s.setChronoDate(ID('E1'), 'at', unit === 'year' ? '2017' : '1989-10-11'), true)
+			await opsAfter(h, 0)
+			const state = () => structuredClone([F, ID('E1'), ID('E2')].map((id) => ({ x: live(h, id).x, y: live(h, id).y, w: live(h, id).w, data: live(h, id).data })))
+			const before = state()
+			const done = h.s.undoStack.done.length
+			const o = live(h, ID('E1'))
+			const zone = () => dropOnZone(h, ID('E1'), 'start', o)
+			zone()
+			await opsAfter(h, 0)
+			assert.deepEqual([live(h, ID('E1')).data.at, live(h).data.ch.start, live(h, ID('E2')).data.at], [want, want, b])
+			assert.equal(h.s.undoStack.done.length, done + 1)
+			assert.deepEqual(h.notes.map((n) => [n.text, n.hook, n.timeout, n.action.label]), [[text, 'ch-earlier', 8000, 'Undo']])
+			h.notes[0].action.onClick()
+			await opsAfter(h, 0)
+			assert.deepEqual(state(), before, 'Undo: all as before')
+			// a locked chronology: nothing
+			h.srv.live.get(F).lock = { by: 'pidbob', name: 'Bob' }
+			h.s.model.get(F).lock = { by: 'pidbob', name: 'Bob' }
+			const n = h.tr.calls.length
+			zone()
+			await opsAfter(h, 0)
+			assert.equal(h.tr.calls.slice(n).flatMap((x) => x.ops ?? []).length, 0)
+		}
+	}
+})
+
+test('job 628 AK4: the last event released on the zone left of the frame: the right end stays, "Line now starts in …", one undo step brings all back', async () => {
+	for (const scale of ['even', 'lens']) {
+		const h = await open({ items: [chrono({ w: 1056, h: 420 }, { start: '2016', unit: 'year', scale, v: 2 }), event(1, '2018', 'above', 'A'), event(2, '2030', 'below', 'B')] })
+		// laid out once
+		assert.equal(h.s.setChronoDate(ID('E2'), 'at', '2025'), true)
+		await opsAfter(h, 0)
+		const state = () => structuredClone([F, ID('E1'), ID('E2')].map((id) => ({ x: live(h, id).x, y: live(h, id).y, w: live(h, id).w, data: live(h, id).data })))
+		const before = state()
+		const end = lastLabel(h)
+		const done = h.s.undoStack.done.length
+		const said = h.notes.length
+		dropOnZone(h, ID('E2'), 'start', live(h, ID('E2')))
+		await opsAfter(h, 0)
+		assert.deepEqual([live(h, ID('E2')).data.at, live(h).data.ch.start, lastLabel(h)], ['2015', '2015', end])
+		assert.equal(h.s.undoStack.done.length, done + 1)
+		assert.deepEqual(h.notes.slice(said).map((n) => [n.text, n.hook]), [['Line now starts in 2015', 'ch-earlier']])
+		h.notes[said].action.onClick()
+		await opsAfter(h, 0)
+		assert.deepEqual(state(), before)
+	}
+})
+
+test('job 630 AK4: the last item gets a typed date before the start: the right end stays, "Line now starts in …", one undo step brings all back', async () => {
+	for (const scale of ['even', 'lens']) {
+		for (const [last, id, field] of [[event(2, '2030', 'below', 'B'), ID('E2'), 'at'], [period(1, '2022', '2030', 'P'), ID('P1'), 'to']]) {
+			const h = await open({ items: [chrono({ w: 1056, h: 420 }, { start: '2016', unit: 'year', scale, v: 2 }), event(1, '2018', 'above', 'A'), last] })
+			// laid out once: the line ends by its content
+			assert.equal(h.s.setChronoDate(id, field, '2025'), true)
+			await opsAfter(h, 0)
+			const state = () => structuredClone([F, ID('E1'), id].map((i) => ({ x: live(h, i).x, y: live(h, i).y, w: live(h, i).w, data: live(h, i).data })))
+			const before = state()
+			const end = lastLabel(h)
+			const done = h.s.undoStack.done.length
+			const said = h.notes.length
+			assert.equal(h.s.setChronoDate(id, field, '2012'), true)
+			await opsAfter(h, 0)
+			assert.equal(live(h, id).data[field], '2012')
+			assert.ok(Number(live(h).data.ch.start) <= 2012)
+			assert.equal(lastLabel(h), end, scale + ' ' + field)
+			assert.equal(h.s.undoStack.done.length, done + 1)
+			assert.deepEqual(h.notes.slice(said).map((n) => [n.text, n.hook]), [['Line now starts in ' + live(h).data.ch.start, 'ch-earlier']])
+			h.notes[said].action.onClick()
+			await opsAfter(h, 0)
+			assert.deepEqual(state(), before)
+		}
+	}
+})
+
+test('job 627 AK3, AK4: released left of a logarithmic line: one step further back, "Line now reaches back … years", "Undo"; a locked event in the way: refused', async () => {
+	for (const [v, box, ch] of LOGS) {
+		const h = await open({ items: [chrono(box, ch), event(1, '1990', 'above', 'A'), event(2, '1950', 'below', 'B')] })
+		const b = live(h, ID('E2'))
+		const before = [live(h).x, live(h).w, live(h, ID('E2')).data.at]
+		const back = reachOf(h).back
+		const zone = () => dropOnZone(h, ID('E2'), 'start', b)
+		zone()
+		await opsAfter(h, 0)
+		assert.ok(Math.abs((reachOf(h).back + 1) / (back + 1) - 10) < 1e-6, v)
+		assert.equal(h.notes.length, 1, v)
+		assert.equal(h.notes[0].hook, 'ch-back')
+		assert.match(h.notes[0].text, /^Line now reaches back (990|1,000) years$/)
+		h.notes[0].action.onClick()
+		await opsAfter(h, 0)
+		assert.deepEqual([live(h).x, live(h).w, live(h, ID('E2')).data.at], before, v)
+		for (const m of [h.srv.live, h.s.model]) m.get(ID('E1')).lock = { by: 'pidbob', name: 'Bob' }
+		const n = h.tr.calls.length
+		zone()
+		await opsAfter(h, 0)
+		assert.equal(h.tr.calls.slice(n).flatMap((x) => x.ops ?? []).length, 0, v)
+		assert.deepEqual([live(h).w, live(h, ID('E2')).data.at], before.slice(1), v)
 	}
 })

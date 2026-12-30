@@ -4,7 +4,7 @@
  */
 /*
  * Factory job 287 (AK7): board/history.js – the title of a restored copy,
- * who sees "History…", and the transport of the read-only view of a state.
+ * who sees "History …", and the transport of the read-only view of a state.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -24,7 +24,7 @@ test('job 287: copyTitle "<title> (state DD.MM. HH:MM)" in local time, cut to th
 	assert.ok(long.endsWith(' (state 02.11. 14:05)'))
 })
 
-test('job 287: History… only for owner and facilitators of a board opened by an account, never in the view of a state', () => {
+test('job 287: History … only for owner and facilitators of a board opened by an account, never in the view of a state', () => {
 	assert.equal(mayUseHistory({ mode: 'user', me: { role: 'owner', mod: true } }), true)
 	assert.equal(mayUseHistory({ mode: 'user', me: { role: 'edit', mod: true } }), true, 'Can facilitate')
 	for (const me of [{ role: 'edit', mod: false }, { role: 'vote', mod: false }, { role: 'view', mod: false }, null]) {

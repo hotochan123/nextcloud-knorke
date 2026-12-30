@@ -447,6 +447,25 @@ final class VoteServiceTest extends TestCase {
         $this->assertSame([['ok', 'ok'], [$a => 2, $c => 1], 0], [$out['res'], $out['mine'], $out['left']]);
     }
 
+    /** The area is the frame with the frames inside it, like private writing. */
+    public function testAVoteInAFrameReachesItemsOfInnerFrames(): void {
+        [$frame, $inner, $deep, $other] = ['01JVFRAME0000000000000000F', '01JVFRAME0000000000000001F', '01JVFRAME0000000000000002F', '01JVFRAME0000000000000003F'];
+        $b = $this->h->board(1, 1, $frame);
+        $this->h->sql->addItem($b, $inner, 'frame', $frame);
+        $this->h->sql->addItem($b, $deep, 'frame', $inner);
+        $this->h->sql->addItem($b, $other, 'frame');
+        foreach ([2 => $inner, 3 => $deep, 4 => $other, 5 => null] as $n => $parent) {
+            $this->h->sql->addItem($b, H::ulid($n), 'sticky', $parent);
+        }
+        $sid = $this->start($b, ['per' => 5, 'scope' => $frame]);
+        $ops = array_map(static fn (int $n): array => H::vote($sid, $n, 1), [1, 2, 3, 4, 5]);
+        $this->assertSame(['ok', 'ok', 'ok', 'bad', 'bad'], $this->apply($b, $ops)['res']);
+        // a vote in the inner frame does not reach outwards
+        $this->h->votes->update(H::user(), $b, 'end', null, $this->h->now);
+        $sid = $this->start($b, ['per' => 5, 'scope' => $inner]);
+        $this->assertSame(['bad', 'ok', 'ok'], $this->apply($b, [H::vote($sid, 1, 1), H::vote($sid, 2, 1), H::vote($sid, 3, 1)])['res']);
+    }
+
     public function testLoweringStaysOkOutsideTheScopeR17K2(): void {
         // R17-K2 (R-O1): an editor moves a voted item N out of the scope frame
         // during the session. Lowering and taking back stay ok on N (type and
@@ -672,6 +691,18 @@ final class VoteServiceTest extends TestCase {
         // Expired: closed (path b), no voters in this answer.
         $this->assertNull($this->h->votes->progress(H::user(), $b, 2, $this->h->now + 60000));
         $this->assertSame('closed', $this->h->session($sid)['state']);
+    }
+
+    /** The results of a vote reach an automatic history state although no item changes. */
+    public function testStartAndCloseAskForAHistoryState(): void {
+        $b = $this->h->sql->addBoard();
+        $sid = $this->start($b);
+        $this->assertSame([$b], $this->h->historyQueue);
+        $this->h->votes->close($b, $sid, $this->h->now);
+        $this->h->votes->close($b, $sid, $this->h->now);
+        $this->assertSame([$b, $b], $this->h->historyQueue, 'closed once');
+        $this->h->votes->update(H::user(), $b, 'clear', null, $this->h->now);
+        $this->assertSame([$b, $b, $b], $this->h->historyQueue);
     }
 
     public function testUserDeletedRemovesTheVotesOfThePid(): void {

@@ -358,7 +358,8 @@ describe('job 204 AK6: session.placeLanes ("Pool with lanes")', () => {
 		assert.equal(ops.length, 1)
 		const p = ops[0].p
 		assert.deepEqual([ops[0].id, ops[0].t, p.w, p.h], [id, 'frame', 1200, 600])
-		assert.deepEqual([p.x + p.w / 2, p.y + p.h / 2], [700, 500])
+		// (job 646) moved wholly into the free part of the 1280 × 800 canvas (16 px inside, its tab of 40 above)
+		assert.deepEqual([p.x + p.w / 2, p.y + p.h / 2], [664, 484])
 		assert.deepEqual(Object.values(p.data.lanes).map((l) => [l.h, l.t]), [[200, 'Lane 1'], [200, 'Lane 2'], [200, 'Lane 3']])
 		assert.equal(h.s.undoStack.done.length, 1)
 		assert.deepEqual(h.s.selection, [id])
@@ -371,12 +372,13 @@ describe('job 204 AK6: session.placeLanes ("Pool with lanes")', () => {
 		const HALF = ID('H1')
 		const h = await open({ items: [shape(IN, { x: 500, y: 400, w: 180, h: 120, data: { kind: 'bpmnUserTask', text: 'Check order' } }), shape(HALF, { x: 1250, y: 400, w: 200, h: 120 })] })
 		const n = h.tr.calls.length
-		const id = h.s.placeLanes({ x: 700, y: 500 })
+		const id = h.s.placeLanes({ x: 640, y: 420 })
+		// (job 646) a point where the pool and its tab fit into the free part: it stays centred there
 		const ops = await h.opsSince(n)
 		const put = ops.find((o) => o.id === id)
-		assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [100, 200, 1200, 600])
+		assert.deepEqual([put.p.x, put.p.y, put.p.w, put.p.h], [40, 120, 1200, 600])
 		assert.deepEqual(Object.values(put.p.data.lanes).map((l) => l.h), [200, 200, 200])
-		assert.deepEqual(ops.find((o) => o.id === IN)?.p, { x: 400, y: 200, parent: id }, 'the task goes into the pool')
+		assert.deepEqual(ops.find((o) => o.id === IN)?.p, { x: 460, y: 280, parent: id }, 'the task goes into the pool')
 		assert.equal(ops.some((o) => o.id === HALF), false, 'partly outside: not taken')
 		assert.equal(h.s.undoStack.done.length, 1)
 		const m = h.tr.calls.length
@@ -392,7 +394,8 @@ describe('job 204 AK6: session.placeLanes ("Pool with lanes")', () => {
 		const n = h.tr.calls.length
 		h.s.placeLanes(null)
 		const p = (await h.opsSince(n))[0].p
-		assert.deepEqual([p.x, p.y], [640 - 600, 400 - 300])
+		// (job 646) box and tab (40) together in the middle
+		assert.deepEqual([p.x, p.y], [640 - 600, 400 - 300 + 20])
 		h.s.destroy()
 		const v = await open({ viewOnly: true })
 		assert.equal(v.s.placeLanes({ x: 1, y: 1 }), null)

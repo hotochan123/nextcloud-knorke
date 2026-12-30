@@ -177,7 +177,7 @@ async function open({ items = [], me = ALICE, meta = {}, limits = {}, viewTop = 
 	return { s, clock, tr, ui, toasts, scene: s.scene, model: s.model, opsSince }
 }
 
-test('AK2 insertTemplate(kanban): 9 puts (job 188: with a pad per frame) in one commit, the frames centred on the viewport, the 3 frames selected, the camera on their union with the title band, the canvas focused; existing items untouched', async () => {
+test('AK2 insertTemplate(kanban): 9 puts (job 188: with a pad per frame) in one commit, the frames centred on the viewport, the 3 frames selected, the camera on their union with the title band, the canvas focused; (job 668) a free note completely inside a column lies on it, the existing frame stays', async () => {
 	// an existing frame and a note right under the viewport centre (1380, 850)
 	const h = await open({ items: [frame(F, { x: 1000, y: 600, w: 800, h: 600 }), sticky(N, { x: 1300, y: 800, z: 'i1' })] })
 	const before = structuredClone([h.model.get(F), h.model.get(N)])
@@ -185,12 +185,17 @@ test('AK2 insertTemplate(kanban): 9 puts (job 188: with a pad per frame) in one 
 	const calls = h.tr.calls.length
 	assert.equal(h.s.insertTemplate('kanban'), true)
 	assert.equal(h.s.undoStack.done.length, 1, 'one undo step')
-	assert.equal(h.s.undoStack.done[0].ops.length, 9)
-	const ops = await h.opsSince(calls)
-	assert.equal(ops.length, 9)
-	assert.ok(ops.every((op) => op.o === 'put'), 'only puts')
-	assert.ok(!ops.some((op) => op.id === F || op.id === N), 'no op on an existing item')
-	assert.deepEqual([h.model.get(F), h.model.get(N)], before, 'the existing frame and note stay as they were (no adoption)')
+	assert.equal(h.s.undoStack.done[0].ops.length, 10)
+	const all = await h.opsSince(calls)
+	assert.equal(all.length, 10)
+	const ops = all.filter((op) => op.o === 'put')
+	assert.equal(ops.length, 9, '9 puts')
+	assert.ok(!ops.some((op) => op.id === F || op.id === N), 'no put of an existing item')
+	assert.deepEqual(h.model.get(F), before[0], 'the existing frame stays as it was')
+	// (job 668) the free note completely inside the middle column ("Doing") lies on it, at the same place
+	const adopt = all.filter((op) => op.o === 'patch')
+	assert.deepEqual(adopt.map((op) => [op.id, op.p.parent]), [[N, ops.find((op) => op.t === 'frame' && op.p.data.title === 'Doing').id]])
+	assert.deepEqual([h.model.abs(N).x, h.model.abs(N).y], [before[1].x, before[1].y], 'it does not move')
 	const frames = ops.filter((op) => op.t === 'frame')
 	const notes = ops.filter((op) => op.t === 'sticky')
 	assert.deepEqual(frames.map((op) => op.p.data.title), ['To do', 'Doing', 'Done'])

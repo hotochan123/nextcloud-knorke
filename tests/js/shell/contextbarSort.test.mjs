@@ -78,7 +78,7 @@ test('job 139 AK5: sortable 2 → "Sort by color" [data-knorke-action=sort-color
 	}
 })
 
-test('job 139 AK5, job 230: frameSortable 2 → "Sort notes by color" [data-knorke-action=sort-frame] in "…" right after "Arrange…", named, a command; 1 or missing → not there', async () => {
+test('job 139 AK5, job 230: frameSortable 2 → "Sort notes by color" [data-knorke-action=sort-frame] in "…" right after "Arrange …", named, a command; 1 or missing → not there', async () => {
 	const html = strip(await render(ContextBar, { selection: sel(['frame'], { frameSortable: 2 }) }))
 	const order = [...html.matchAll(/data-knorke-action="([a-z-]+)"/g)].map((m) => m[1])
 	assert.equal(order.indexOf('arrange') + 1, order.indexOf('sort-frame'), 'directly after arrange: ' + order.join(','))
@@ -104,7 +104,7 @@ test('job 139 AK5, job 230: the context menu on items lists sort-colors / sort-f
 	const list = menuEntries(two, 'id0')
 	assert.deepEqual(list.slice(list.indexOf('connect'), list.indexOf('group') + 1), ['connect', 'sort-colors', 'group'])
 	const f = menuEntries(sel(['frame'], { frameSortable: 3 }), 'id0')
-	assert.deepEqual(f.slice(-8), ['arrange', 'sort-frame', 'export-png', 'export-svg', 'export-pdf', 'export-bpmn', 'export-csv', 'delete'])
+	assert.deepEqual(f.slice(-4), ['arrange', 'sort-frame', 'export', 'delete'])
 	assert.ok(!menuEntries(sel(['sticky', 'sticky'], { sortable: 1 }), 'id0').includes('sort-colors'))
 	assert.ok(!menuEntries(sel(['sticky', 'sticky']), 'id0').includes('sort-colors'), 'without the key')
 	assert.ok(!menuEntries(sel(['frame'], { frameSortable: 1 }), 'id0').includes('sort-frame'))
@@ -128,7 +128,7 @@ test('job 139 AK5: icons.sortColors is an icon of its own; the German texts are 
 	const de = JSON.parse(readFileSync(new URL('../../../l10n/de.json', import.meta.url), 'utf8')).translations
 	assert.equal(de['Sort by color'], 'Nach Farbe sortieren')
 	assert.equal(de['Sort notes by color'], 'Notizen nach Farbe sortieren')
-	assert.equal(de['Name this group…'], 'Gruppe benennen …')
+	assert.equal(de['Name this group …'], 'Gruppe benennen …')
 })
 
 /**
@@ -160,7 +160,7 @@ test('job 139 name fields: placed from the session\'s places at the first render
 	assert.deepEqual(bindings.styleOf(1), { left: '530px', top: '92px', width: '120px' })
 	const html = strip(await render(SortLabels, { labels: [{ i: 0, color: '#fff6b6', x: 0, y: 0, w: 420, h: 200, parent: null }], places: () => [{ i: 0, color: '#fff6b6', x: 0, y: 50, w: 420 }] }))
 	const input = html.match(/<input[^>]*>/)[0]
-	for (const a of ['data-knorke-sort-label', 'data-knorke-sort-color="#fff6b6"', 'placeholder="Name this group…"', 'aria-label="Name this group…"', 'type="text"']) {
+	for (const a of ['data-knorke-sort-label', 'data-knorke-sort-color="#fff6b6"', 'placeholder="Name this group …"', 'aria-label="Name this group …"', 'type="text"']) {
 		assert.ok(input.includes(a), a + ' in ' + input)
 	}
 	const css = readFileSync(new URL('../../../src/styles/knorke.css', import.meta.url), 'utf8')

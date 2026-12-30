@@ -8,19 +8,23 @@ declare(strict_types=1);
 namespace OCA\Knorke\Service;
 
 use OCA\Knorke\AppInfo\Application;
+use OCA\Knorke\BackgroundJob\HistoryForgetJob;
 use OCA\Knorke\Db\BoardStore;
 use OCA\Knorke\Db\ItemStore;
 use OCA\Knorke\Db\ShareStore;
 use OCA\Knorke\Db\VoteStore;
 use OCA\Knorke\Exception\HttpError;
 use OCP\AppFramework\Db\TTransactional;
+use OCP\BackgroundJob\IJobList;
 use OCP\Comments\IComment;
 use OCP\Comments\ICommentsManager;
 use OCP\Files\IAppData;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFolder;
+use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use Psr\Log\LoggerInterface;
 
 /**
  * Board history (factory job 287, routes 67–71): saved states of a board in
@@ -37,7 +41,9 @@ use OCP\IDBConnection;
  *  - items: every live row with the columns of ROW_COLS as stored (data and
  *    style as their JSON text), never a lock; a sticky note that private
  *    writing hides at that moment (PrivateWriting::hides for anyone but its
- *    author) is left out, so its text never lands in a state;
+ *    author) is left out, so its text never lands in a state, and a
+ *    connector end at it becomes a free point, as when the note is deleted
+ *    (freeEnds; load() does the same for states from before that);
  *  - meta: only META_KEEP of meta.json (tags, slides, the AI switch) and
  *    meta.vote while it is closed (its results), never timer, summon,
  *    private writing, the comments counter;
@@ -57,6 +63,17 @@ use OCP\IDBConnection;
  * Rights (every public method with a Principal): Principal::canModerate()
  * (owner, share with moderate), else 403 forbidden; the caller has checked
  * the access to the board (Access::forUser: a stranger 404).
+ *
+ * Deleted accounts (forgetAccount): a state keeps the uid of a comment's
+ * author and of its mentions, and reactions under a key made from the uid,
+ * so in a copy they would belong to an account created later with the same
+ * uid. The states taken before the deletion are therefore rewritten as the
+ * live board is (author and mention "deleted_users", Reactions::forget).
+ * There can be many and large ones, so the deletion only stores the uid
+ * (app config FORGET + hash, {uid, at, after, failed}) and queues
+ * HistoryForgetJob, which works through the folders (forgetPending); until
+ * a file is rewritten, load() does it in memory. A file that cannot be read
+ * or written stays on the list and is tried again every day (CleanupJob).
  *
  * restore() makes a new board of the restoring account in ONE transaction:
  * the items with their ids, group, data (reactions too) and author, no lock;
@@ -81,11 +98,16 @@ class HistoryStore {
     public const KEEP_ALL_MS = 24 * 3600 * 1000;
     public const KEEP_DAYS_MS = 30 * 24 * 3600 * 1000;
     public const SID_RE = '/^[1-9][0-9]{14}$/D';
+    /** App config key prefix of a deleted account whose states are not all rewritten yet. */
+    public const FORGET = 'history_forget_';
     /** Keys of meta.json a state keeps (meta.vote only while closed). */
     public const META_KEEP = ['tags', 'slides', 'ai'];
     /** Columns of a captured row. */
     public const ROW_COLS = ['id', 'type', 'parent_id', 'z', 'x', 'y', 'w', 'h', 'rotation', 'data', 'style', 'start_item', 'end_item',
         'group_id', 'created_by', 'created_at'];
+
+    /** What freeEnds needs of an item that is not in a state. */
+    private const BOX_COLS = ['id', 'parent_id', 'x', 'y', 'w', 'h', 'rotation'];
 
     private const META = '.meta.json';
     private const DATA = '.state.json';
@@ -105,6 +127,9 @@ class HistoryStore {
         private Limits $limits,
         private IConfig $config,
         private ShareStore $shares,
+        private IAppConfig $appConfig,
+        private IJobList $jobs,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -265,18 +290,7 @@ class HistoryStore {
         if ($head === null) {
             return false;
         }
-        $newest = null;
-        $hourly = null;
-        foreach ($this->metas($board) as $m) {
-            if ($m['kind'] !== 'auto') {
-                continue;
-            }
-            $newest ??= $m;
-            if ($m['cause'] === null) {
-                $hourly = $m;
-                break;
-            }
-        }
+        [$newest, $hourly] = $this->newestAuto($board);
         // job 319: the gap counts from the newest hourly state (a reveal state does not shift the
         // rhythm); no state when the newest automatic one of any cause already holds this rev
         $written = false;
@@ -286,6 +300,38 @@ class HistoryStore {
         }
         $this->prune($board, $nowMs);
         return $written;
+    }
+
+    /**
+     * When HistoryJob looks at the board again (ms): once the hourly gap is
+     * over when a change waits for it, or AUTO_GAP_MS after the newest
+     * automatic state, because HistoryTrigger's mark may have swallowed
+     * changes meanwhile. null: that state is older and holds the board as it is.
+     */
+    public function nextAuto(int $board, int $nowMs): ?int {
+        $head = $this->items->readRev($board);
+        [$newest, $hourly] = $this->newestAuto($board);
+        if ($head === null || $newest === null) {
+            return null;
+        }
+        $same = (int)$newest['rev'] === $head['rev'];
+        $due = (int)(($same ? $newest : $hourly)['at'] ?? 0) + self::AUTO_GAP_MS;
+        return $same && $due <= $nowMs ? null : max($due, $nowMs);
+    }
+
+    /** @return array{0: ?array, 1: ?array} the newest automatic state of any cause, and the newest hourly one */
+    private function newestAuto(int $board): array {
+        $newest = null;
+        foreach ($this->metas($board) as $m) {
+            if ($m['kind'] !== 'auto') {
+                continue;
+            }
+            $newest ??= $m;
+            if ($m['cause'] === null) {
+                return [$newest, $m];
+            }
+        }
+        return [$newest, null];
     }
 
     /**
@@ -339,12 +385,7 @@ class HistoryStore {
     /** CleanupJob (daily): prune() for every board with states; the folder of a board that is gone goes. */
     public function pruneAll(int $nowMs): int {
         $n = 0;
-        foreach ($this->appData->getDirectoryListing() as $folder) {
-            $name = $folder->getName();
-            if (!str_starts_with($name, self::FOLDER) || preg_match('/^[1-9][0-9]{0,17}$/D', substr($name, strlen(self::FOLDER))) !== 1) {
-                continue;
-            }
-            $board = (int)substr($name, strlen(self::FOLDER));
+        foreach ($this->folders() as $board => $folder) {
             if ($this->boards->findBoard($board) === null) {
                 $folder->delete();
                 $n++;
@@ -353,6 +394,193 @@ class HistoryStore {
             $n += $this->prune($board, $nowMs);
         }
         return $n;
+    }
+
+    /** @return array<int, ISimpleFolder> board id => folder, ascending */
+    private function folders(): array {
+        $out = [];
+        foreach ($this->appData->getDirectoryListing() as $folder) {
+            $id = substr($folder->getName(), strlen(self::FOLDER));
+            if (str_starts_with($folder->getName(), self::FOLDER) && preg_match('/^[1-9][0-9]{0,17}$/D', $id) === 1) {
+                $out[(int)$id] = $folder;
+            }
+        }
+        ksort($out);
+        return $out;
+    }
+
+    // ── Deleted accounts (class comment) ───────────────────────────────────
+
+    /** The account $uid was deleted (UserDeletedListener, OrphanReconciler). */
+    public function forgetAccount(string $uid, int $nowMs): void {
+        if ($uid === '') {
+            return;
+        }
+        $this->saveForget(['uid' => $uid, 'at' => $nowMs, 'after' => 0, 'failed' => []]);
+        $this->jobs->add(HistoryForgetJob::class);
+    }
+
+    /** CleanupJob: queues the job again while states wait for it (a file that failed, a job that died). */
+    public function resumeForget(): void {
+        if ($this->pendingForgets() !== []) {
+            $this->jobs->add(HistoryForgetJob::class);
+        }
+    }
+
+    /**
+     * HistoryForgetJob: rewrites the waiting states board by board while
+     * $inTime() holds.
+     *
+     * @param callable(): bool $inTime
+     * @return bool boards are left that were not tried yet: go on soon
+     */
+    public function forgetPending(callable $inTime): bool {
+        // a long-running worker does not see the entries of other processes otherwise
+        $this->appConfig->clearCache();
+        $pending = $this->pendingForgets();
+        if ($pending === []) {
+            return false;
+        }
+        $folders = $this->folders();
+        foreach ($pending as $entry) {
+            $scan = $entry['after'] !== null;
+            $todo = $scan
+                ? array_filter(array_keys($folders), static fn (int $b): bool => $b > $entry['after'])
+                : array_values(array_intersect($entry['failed'], array_keys($folders)));
+            $failed = $scan ? $entry['failed'] : [];
+            foreach (array_values($todo) as $i => $board) {
+                if (!$inTime()) {
+                    if ($scan) {
+                        $this->saveForget(['failed' => $failed] + $entry, $entry['at']);
+                        return true;
+                    }
+                    // the rest of the failed ones first next time
+                    $failed = [...array_slice($todo, $i), ...$failed];
+                    break;
+                }
+                if (!$this->forgetInBoard($board, $folders[$board], $entry['uid'], $entry['at'])) {
+                    $failed[] = $board;
+                }
+                if ($scan) {
+                    $entry['after'] = $board;
+                }
+            }
+            $this->saveForget($failed === [] ? null : ['after' => null, 'failed' => $failed] + $entry, $entry['at'], $entry['uid']);
+        }
+        return false;
+    }
+
+    /** Rewrites the states of one board taken up to $at; false when a file could not be read or written. */
+    private function forgetInBoard(int $board, ISimpleFolder $folder, string $uid, int $at): bool {
+        $ok = true;
+        try {
+            foreach ($folder->getDirectoryListing() as $file) {
+                $name = $file->getName();
+                $sid = substr($name, 0, -strlen(self::META));
+                if (!str_ends_with($name, self::META) || preg_match(self::SID_RE, $sid) !== 1) {
+                    continue;
+                }
+                try {
+                    $meta = self::validMeta($file->getContent(), $sid);
+                    if ($meta === null || $meta['at'] > $at) {
+                        continue;
+                    }
+                    $data = $folder->getFile($sid . self::DATA);
+                    $raw = $data->getContent();
+                    // most states never knew the account: decode only those that name it
+                    if (!str_contains($raw, json_encode($uid, self::JSON_FLAGS)) && !str_contains($raw, $this->reactKey($board, $uid))) {
+                        continue;
+                    }
+                    // a broken file has nothing to rewrite: load() answers 404 for it
+                    $state = json_decode($raw, true);
+                    if (is_array($state) && $this->forgetInState($state, $board, $uid)) {
+                        $data->putContent(json_encode($state, self::JSON_FLAGS));
+                    }
+                } catch (NotFoundException) {
+                    // deleted meanwhile
+                } catch (\Throwable $e) {
+                    $ok = false;
+                    $this->logger->warning('Knorke: a history state of a deleted account could not be rewritten, next try tomorrow', ['exception' => $e, 'app' => Application::APP_ID, 'board' => $board, 'state' => $sid]);
+                }
+            }
+        } catch (NotFoundException) {
+            // the board was deleted meanwhile
+        } catch (\Throwable $e) {
+            $ok = false;
+            $this->logger->warning('Knorke: the history states of a board could not be listed, next try tomorrow', ['exception' => $e, 'app' => Application::APP_ID, 'board' => $board]);
+        }
+        return $ok;
+    }
+
+    /** Takes the deleted account $uid out of a decoded state; true when something changed. */
+    private function forgetInState(array &$state, int $board, string $uid): bool {
+        $changed = false;
+        foreach (is_array($state['comments'] ?? null) ? $state['comments'] : [] as $i => $c) {
+            if (!is_array($c)) {
+                continue;
+            }
+            if (($c['actorType'] ?? null) === CommentService::USER_ACTOR && ($c['actorId'] ?? null) === $uid) {
+                $c['actorType'] = $c['actorId'] = ICommentsManager::DELETED_USER;
+                $changed = true;
+            }
+            $new = is_string($c['message'] ?? null) && is_array($c['knorke'] ?? null)
+                ? CommentService::withoutMention($c['message'], $c['knorke'], $uid) : null;
+            if ($new !== null) {
+                [$c['message'], $c['knorke']] = $new;
+                $changed = true;
+            }
+            $state['comments'][$i] = $c;
+        }
+        $key = $this->reactKey($board, $uid);
+        $gone = Reactions::goneKey();
+        foreach (is_array($state['items'] ?? null) ? $state['items'] : [] as $i => $row) {
+            $data = is_array($row) ? ($row['data'] ?? null) : null;
+            $new = is_string($data) && str_contains($data, $key) ? Reactions::forget($data, $key, $gone) : null;
+            if ($new !== null) {
+                $state['items'][$i]['data'] = $new;
+                $changed = true;
+            }
+        }
+        return $changed;
+    }
+
+    private function reactKey(int $board, string $uid): string {
+        return Reactions::keyOf(Access::derivePid($this->config->getSystemValueString('secret'), $board, 'u:' . $uid));
+    }
+
+    /** @return list<array{uid: string, at: int, after: ?int, failed: list<int>}> */
+    private function pendingForgets(): array {
+        $out = [];
+        foreach ($this->appConfig->getAllValues(Application::APP_ID, self::FORGET) as $value) {
+            $e = is_array($value) ? $value : json_decode((string)$value, true);
+            if (is_array($e) && is_string($e['uid'] ?? null) && is_int($e['at'] ?? null)) {
+                $out[] = [
+                    'uid' => $e['uid'], 'at' => $e['at'], 'after' => is_int($e['after'] ?? null) ? $e['after'] : null,
+                    'failed' => array_values(array_filter(is_array($e['failed'] ?? null) ? $e['failed'] : [], 'is_int')),
+                ];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Stores an entry; null removes that of $uid. $at: only while the stored
+     * one is still that deletion's (the uid may have been deleted once more).
+     */
+    private function saveForget(?array $entry, ?int $at = null, ?string $uid = null): void {
+        $key = self::FORGET . sha1($entry['uid'] ?? (string)$uid);
+        if ($at !== null) {
+            $this->appConfig->clearCache();
+            $cur = json_decode($this->appConfig->getValueString(Application::APP_ID, $key, '', true), true);
+            if (($cur['at'] ?? null) !== $at) {
+                return;
+            }
+        }
+        if ($entry === null) {
+            $this->appConfig->deleteKey(Application::APP_ID, $key);
+        } else {
+            $this->appConfig->setValueString(Application::APP_ID, $key, json_encode($entry, self::JSON_FLAGS), true);
+        }
     }
 
     /** BoardService::deleteBoard: the states of a deleted board go with it. */
@@ -381,9 +609,11 @@ class HistoryStore {
         }
         $rows = [];
         $styles = [];
+        $hidden = [];
         foreach ($this->items->historyRows($board) as $r) {
             // a note private writing hides from anyone but its author never lands in a state
             if (PrivateWriting::hides($priv, '', $r)) {
+                $hidden[(string)$r['id']] = array_intersect_key($r, array_flip(self::BOX_COLS));
                 continue;
             }
             $keep = [];
@@ -392,6 +622,9 @@ class HistoryStore {
             }
             $rows[] = $keep;
             $styles[(string)$r['id']] = $r['style'] === null ? null : (string)$r['style'];
+        }
+        if ($hidden !== []) {
+            $rows = self::freeEnds($rows, $hidden);
         }
         $boxes = array_values(array_filter($rows, static fn (array $r): bool => $r['type'] !== 'connector'));
         $sketch = BoardSketch::of($boxes, static fn (array $ids): array => array_intersect_key($styles, array_flip($ids)));
@@ -420,6 +653,70 @@ class HistoryStore {
         $folder->newFile($id . self::DATA, json_encode($state, self::JSON_FLAGS));
         $folder->newFile($id . self::META, json_encode($info, self::JSON_FLAGS));
         return $info;
+    }
+
+    /**
+     * The rows of a state with every connector end at an item of $gone (its
+     * box, BOX_COLS) as a free point at the anchor (Connectors::anchorPoint,
+     * SyncService's rule 14 when an item is deleted).
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param array<string, array<string, mixed>> $gone id => row
+     * @return list<array<string, mixed>>
+     */
+    private static function freeEnds(array $rows, array $gone): array {
+        $all = array_column($rows, null, 'id') + $gone;
+        foreach ($rows as $i => $row) {
+            foreach (['start', 'end'] as $which) {
+                $target = $gone[(string)($row[$which . '_item'] ?? '')] ?? null;
+                if (($row['type'] ?? null) !== 'connector' || $target === null) {
+                    continue;
+                }
+                // objects stay objects: an empty map must not turn into a list
+                $data = json_decode((string)($row['data'] ?? ''));
+                $ep = $data instanceof \stdClass ? Connectors::endpoint((array)($data->$which ?? null)) : null;
+                if (!isset($ep['item'])) {
+                    continue;
+                }
+                $off = ['x' => 0.0, 'y' => 0.0];
+                $up = $target['parent_id'] ?? null;
+                for ($n = 0; $up !== null && isset($all[$up]) && $n < SyncService::MAX_ANCESTORS; $n++) {
+                    $off = ['x' => $off['x'] + (float)$all[$up]['x'], 'y' => $off['y'] + (float)$all[$up]['y']];
+                    $up = $all[$up]['parent_id'] ?? null;
+                }
+                [$x, $y] = Connectors::anchorPoint($target + ['r' => (float)$target['rotation']], $off, $ep);
+                $data->$which = ['x' => $x, 'y' => $y];
+                $row['data'] = ItemStore::obj((array)$data);
+                $row[$which . '_item'] = null;
+                $rows[$i] = $row;
+            }
+        }
+        return $rows;
+    }
+
+    /**
+     * A state from before freeEnds: connector ends at notes that private
+     * writing kept out of it. The board still knows where most of them lie
+     * (deleted ones too, until the clean-up); a connector whose note it no
+     * longer knows is left out, nobody would see it.
+     */
+    private function repairEnds(int $board, array $items): array {
+        $rows = array_values(array_filter($items, static fn (mixed $r): bool => is_array($r) && is_string($r['id'] ?? null)));
+        $ids = array_fill_keys(array_column($rows, 'id'), true);
+        $lost = [];
+        foreach ($rows as $row) {
+            foreach (['start_item', 'end_item'] as $c) {
+                if (($row['type'] ?? null) === 'connector' && is_string($row[$c] ?? null) && !isset($ids[$row[$c]])) {
+                    $lost[$row[$c]] = true;
+                }
+            }
+        }
+        if ($lost === []) {
+            return $rows;
+        }
+        $rows = self::freeEnds($rows, $this->items->loadItems($board, array_map('strval', array_keys($lost))));
+        return array_values(array_filter($rows, static fn (array $r): bool => ($r['type'] ?? null) !== 'connector'
+            || (!isset($lost[$r['start_item'] ?? '']) && !isset($lost[$r['end_item'] ?? '']))));
     }
 
     /** @return list<array<string, mixed>> the comments of the board for a state */
@@ -480,7 +777,8 @@ class HistoryStore {
 
     /**
      * data.react of a stored data JSON with every key mapped by $pids (old
-     * key → new key); keys without a mapping are dropped. Data without
+     * key → new key); a deleted account's key stays, other keys without a
+     * mapping are dropped. Data without
      * reactions stays byte for byte.
      *
      * @param array<string, string> $pids
@@ -495,7 +793,9 @@ class HistoryStore {
         }
         $out = [];
         foreach ($map[Reactions::FIELD] as $key => $v) {
-            if (isset($pids[$key]) && !isset($out[$pids[$key]])) {
+            if (preg_match(Reactions::GONE_RE, (string)$key) === 1) {
+                $out[$key] = $v;
+            } elseif (isset($pids[$key]) && !isset($out[$pids[$key]])) {
                 $out[$pids[$key]] = $v;
             }
         }
@@ -557,6 +857,12 @@ class HistoryStore {
         if (!is_array($state)) {
             throw new HttpError(404, 'not_found');
         }
+        foreach ($this->pendingForgets() as $e) {
+            if ($meta['at'] <= $e['at']) {
+                $this->forgetInState($state, $board, $e['uid']);
+            }
+        }
+        $state['items'] = $this->repairEnds($board, is_array($state['items'] ?? null) ? $state['items'] : []);
         return [$meta, $state];
     }
 

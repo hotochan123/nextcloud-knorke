@@ -11,15 +11,19 @@ use OCA\Knorke\Db\BoardStore;
 use OCA\Knorke\Db\ShareStore;
 use OCA\Knorke\Db\VoteStore;
 use OCA\Knorke\Service\HistoryStore;
+use OCA\Knorke\Service\HistoryTrigger;
 use OCA\Knorke\Service\Limits;
 use OCA\Knorke\Service\Principal;
 use OCA\Knorke\Service\Role;
+use OCP\BackgroundJob\IJobList;
 use OCP\Files\IAppData;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFile;
 use OCP\Files\SimpleFS\ISimpleFolder;
 use OCP\IAppConfig;
+use OCP\ICacheFactory;
 use OCP\IConfig;
+use Psr\Log\LoggerInterface;
 
 /**
  * Board history (factory job 287) on a REAL SQL engine (SqliteDb in memory:
@@ -37,6 +41,14 @@ final class HistoryHarness {
     public HistoryStore $history;
     /** @var array<string, array<string, string>> */
     public array $files = [];
+    /** @var array<string, string> app config written by HistoryStore */
+    public array $config = [];
+    /** @var list<string> job classes queued by HistoryStore */
+    public array $jobs = [];
+    /** @var list<string> */
+    public array $warnings = [];
+    /** @var array<string, true> file names whose reading fails */
+    public array $unreadable = [];
     public int $maxBoards = 500;
     public const SECRET = 'history-secret';
     private int $nextId = 100000000000001;
@@ -58,11 +70,33 @@ final class HistoryHarness {
         $this->votes = new VoteStore($db);
         $this->comments = new FakeComments();
         $app = Fake::of(IAppConfig::class, [
+            'getAllValues' => fn (string $a, string $prefix = '', bool $f = false): array => array_filter($this->config, static fn (string $k): bool => str_starts_with($k, $prefix), ARRAY_FILTER_USE_KEY),
+            'getValueString' => fn (string $a, string $key, string $default = '', ?bool $lazy = false): string => $this->config[$key] ?? $default,
+            'setValueString' => function (string $a, string $key, string $value, bool $lazy = false, bool $sensitive = false): bool {
+                $this->config[$key] = $value;
+                return true;
+            },
+            'deleteKey' => function (string $a, string $key): void {
+                unset($this->config[$key]);
+            },
             'getValueInt' => fn (string $a, string $key, int $default = 0, ?bool $lazy = false): int => $key === 'max_boards_per_owner' ? $this->maxBoards : $default,
         ]);
         $this->history = new HistoryStore($this->appData(), $db, $this->boards, $this->items, $this->votes, $this->comments->manager(), new Limits($app),
-            Fake::of(IConfig::class, ['getSystemValueString' => fn (string $k, string $d = ''): string => $k === 'secret' ? self::SECRET : $d]), new ShareStore($db));
+            Fake::of(IConfig::class, ['getSystemValueString' => fn (string $k, string $d = ''): string => $k === 'secret' ? self::SECRET : $d]), new ShareStore($db), $app,
+            Fake::of(IJobList::class, ['add' => function ($job, $arg = null): void {
+                $this->jobs[] = $job;
+            }]), Fake::of(LoggerInterface::class, ['warning' => function ($m, array $c = []): void {
+                $this->warnings[] = (string)$m;
+            }]));
         $this->history->idSource = fn (): int => $this->nextId++;
+    }
+
+    /** A HistoryTrigger without a local cache: every changed() adds the board to $queue. @param list<int> $queue */
+    public static function trigger(array &$queue): HistoryTrigger {
+        $jobs = Fake::of(IJobList::class, ['add' => function ($job, $arg = null) use (&$queue): void {
+            $queue[] = $arg['board'];
+        }]);
+        return new HistoryTrigger(Fake::of(ICacheFactory::class), $jobs, Fake::of(LoggerInterface::class));
     }
 
     public static function owner(string $uid = 'alice'): Principal {
@@ -145,7 +179,13 @@ final class HistoryHarness {
                 if (!isset($this->files[$folder][$name])) {
                     throw new NotFoundException($name);
                 }
+                if (isset($this->unreadable[$name])) {
+                    throw new \RuntimeException('storage error');
+                }
                 return $this->files[$folder][$name];
+            },
+            'putContent' => function ($data) use ($folder, $name): void {
+                $this->files[$folder][$name] = (string)$data;
             },
             'delete' => function () use ($folder, $name): void {
                 unset($this->files[$folder][$name]);

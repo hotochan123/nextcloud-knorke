@@ -16,8 +16,12 @@ use Psr\Log\LoggerInterface;
 
 /**
  * The trigger of automatic board history states (factory job 287): after a
- * COMMIT that raised the board rev (SyncService::applyOps, MetaService::write)
- * changed() queues one HistoryJob {board} at most once per TTL per board.
+ * COMMIT that raised the board rev (SyncService::applyOps, MetaService::write,
+ * CommentService, VoteService) changed() queues one HistoryJob {board} at most once per TTL per board;
+ * the job looks again by itself after a state (HistoryStore::nextAuto), so
+ * the changes the mark swallows still reach one. TTL is therefore shorter
+ * than HistoryStore::AUTO_GAP_MS: the job's last look comes after the mark
+ * of every change it has seen is gone.
  * The mark hq:<board> lives in the local memory cache (APCu: per server, so a
  * cluster may queue once per server and hour; the distributed cache keeps only
  * the two key spaces of SPEC-M1 §5.1);
@@ -26,7 +30,7 @@ use Psr\Log\LoggerInterface;
  * (no version jump). A failure is logged, the write's answer never changes.
  */
 class HistoryTrigger {
-    public const TTL = 3600;
+    public const TTL = 50 * 60;
 
     private ?ICache $cache = null;
 

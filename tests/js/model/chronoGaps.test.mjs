@@ -245,7 +245,7 @@ describe('job 620: squeezed gaps on the scale "With magnifier"', () => {
 			assert.deepEqual(gapUnits(chronoLine(m, ID)).map((g) => [g.a, g.b]), [['1952', '1988']], 'the gap stays at dx ' + dx)
 			const d = dragDates(m, m.get('e2'), { x: e2.x }, dx, TODAY)
 			assert.equal(Number(d.at.slice(0, 4)), 1990 + Math.round(dx / 80), 'the date at dx ' + dx)
-			assert.deepEqual(m.storedBox('e2'), { x: e2.x, w: e2.w })
+			assert.deepEqual(m.storedBox('e2'), { x: e2.x, y: e2.y, w: e2.w })
 		}
 		assert.ok(W > 0)
 		// taken back (Esc): nothing kept

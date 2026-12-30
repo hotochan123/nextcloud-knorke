@@ -870,6 +870,34 @@ function withHead(model, id, b, ax, moves) {
 }
 
 /**
+ * (Job 774) With the frame's patch b.p the head column comes (a second lane
+ * beside one without a name) or goes (that one is left alone again): the
+ * frame gets wider or narrower by it and every child moves along in x, so
+ * nothing lies under the head and the columns keep their widths. Lane groups
+ * have their own rule (withHead).
+ *
+ * @param {object} model SceneModel
+ * @param {string} id frame
+ * @param {object} b base() with the patch filled in
+ * @param {Map<string, {dx: number, dy: number}>} moves child id → its move
+ * @return {string|null} an error ('wide'), null: done
+ */
+function withHeadCol(model, id, b, moves) {
+	const next = structuredClone(b.it)
+	for (const [path, v] of Object.entries(b.p)) setPath(next, path, v)
+	if (isTimeline(b.it) || headHidden(b.it) === headHidden(next)) return null
+	const d = headHidden(next) ? -laneHeadW(b.it) : LANE_HEAD_W
+	if (b.it.w + d > FRAME_MAX) return 'wide'
+	b.p.w = q2(b.it.w + d)
+	b.inv.w = b.it.w
+	for (const k of (model.childrenOf(id) ?? []).filter((c) => model.has(c))) {
+		const m = moves.get(k) ?? { dx: 0, dy: 0 }
+		moves.set(k, { dx: q2(m.dx + d), dy: m.dy })
+	}
+	return null
+}
+
+/**
  * @param {string|null} lo o of the lane before (null: none)
  * @param {string|null} hi o of the lane after (null: none)
  * @return {string|null} an o strictly between them, null when there is none (equal neighbours)
@@ -948,7 +976,8 @@ export function setLaneHeight(model, id, key, h) {
 
 /**
  * A new lane without a name (LANE_NEW_H high, a timeline's row TL_ROW_H) above or below a lane, or at
- * the end: the frame grows by its height, the children below move with it.
+ * the end: the frame grows by its height, the children below move with it. (Job 774) Beside a single lane
+ * without a name the head column comes: the frame grows by it too, everything in it moves right.
  *
  * @param {object} model SceneModel
  * @param {string} id frame
@@ -981,7 +1010,10 @@ export function addLane(model, id, { at = null, where = 'below' } = {}, rand = M
 	b.inv['data.lanes.' + key] = null
 	b.p.h = q2(b.it.h + newH)
 	b.inv.h = b.it.h
-	const r = assemble(model, id, b.p, b.inv, movesOf(members, b.bands, (j) => (j >= pos ? newH : 0)))
+	const moves = movesOf(members, b.bands, (j) => (j >= pos ? newH : 0))
+	const err = withHeadCol(model, id, b, moves)
+	if (err) return { error: err }
+	const r = assemble(model, id, b.p, b.inv, moves)
 	return r.error ? r : { ...r, key }
 }
 
@@ -1089,7 +1121,7 @@ export function deleteLane(model, id, key) {
 	const own = b.bands[i].g
 	if (own !== null && b.bands.every((x, j) => j === i || x.g !== own)) dropGroup(b, 'y', own)
 	const moves = new Map()
-	const err = withHead(model, id, b, 'y', moves)
+	const err = withHead(model, id, b, 'y', moves) ?? (own === null ? withHeadCol(model, id, b, moves) : null)
 	if (err) return { error: err }
 	return assemble(model, id, b.p, b.inv, moves)
 }

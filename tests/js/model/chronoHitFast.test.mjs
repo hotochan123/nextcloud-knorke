@@ -12,6 +12,7 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { eventSize } from '../../../src/model/chronoFrame.js'
 import { SceneModel } from '../../../src/model/SceneModel.js'
 
@@ -47,13 +48,8 @@ describe('job 577: the hit test of a chronology with many stacked events', () =>
 			assert.equal(eventSize(m.get('e0').data).kind, 'card', 'cards: the dense spots count')
 			assert.equal(m.query(STEM[0], STEM[1], STEM[0], STEM[1]).length, 2001, 'the point lies in every box')
 			assert.equal(m.hitTest(...STEM, 4), null, 'no event hits there, so all are asked')
-			let best = Infinity
-			for (let i = 0; i < 3; i++) {
-				const t = performance.now()
-				m.hitTest(...STEM, 4)
-				best = Math.min(best, performance.now() - t)
-			}
-			assert.ok(best < 50, `took ${best.toFixed(1)} ms`)
+			// measured after the first hit test, as a user's pointer asks again and again
+			assertFast(50, () => m.hitTest(...STEM, 4), { label: 'hit test of 2000 stacked events' })
 		})
 
 		test(`AK2 ${scale}: two hit tests without a change list the events at most twice, a change once more`, () => {

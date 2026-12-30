@@ -31,9 +31,11 @@
 				<BoardList :boards="boards"
 					:loading="loading"
 					:error="listError"
+					:signed-out="signedOut"
 					:filter="filter"
 					:favorite-busy="favoriteBusy"
 					@open="(id) => push({ name: 'board', id })"
+					@retry="retryList"
 					@rename="openRename"
 					@delete="openDelete"
 					@favorite="toggleFavorite" />
@@ -204,6 +206,7 @@
  * has no template grid and the board starts blank.
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { emit as emitBus } from '@nextcloud/event-bus'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -216,7 +219,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import * as boardsApi from './api/boards.js'
 import * as templatesApi from './api/templates.js'
-import { patchBoard, startPick, startWith, useFavorites } from './components/boardList.js'
+import { createListSync, patchBoard, startPick, startWith, useFavorites } from './components/boardList.js'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { icons } from './components/icons.js'
 import { accountJoinState, joinConfirmInfo } from './components/join.js'
@@ -225,10 +228,11 @@ import { errorText, listSourceOf } from './components/share.js'
 import TemplateGrid from './components/TemplateGrid.vue'
 import { useTheme } from './components/theme.js'
 import { current, onRouteChange, push, replace } from './router.js'
-import { HttpError } from './sync/http.js'
+import { HttpError, isUnanswered } from './sync/http.js'
 import { isViewOnlyDevice } from './util/device.js'
 import { FEATURES } from './util/features.js'
 import { t } from './util/l10n.js'
+import { hardReload } from './util/reload.js'
 import { showError } from './util/toast.js'
 import { wellFormed } from './util/unicode.js'
 import BoardList from './views/BoardList.vue'
@@ -244,6 +248,10 @@ const shownState = computed(() => (route.value.name === 'board' && historyState.
 const boards = ref([])
 const loading = ref(false)
 const listError = ref('')
+/** Job 774 (F2): the list failed because the session ended ("Sign in again" instead of "Try again"). */
+const signedOut = ref(false)
+/** Job 774 (F4): the list loaded at least once, so `boards` tells old from new. */
+let listed = false
 const dialog = ref(null)
 /** Job 232: the tile picked in "New board" ('blank', a template key, 'own:<id>'). */
 const pick = ref('blank')
@@ -281,24 +289,32 @@ const passwordError = ref('')
 const passwordCode = ref('')
 const passwordKey = ref(0)
 const joinBusy = ref(false)
+/** Job 774 (F1): the list never falls back behind a change made while it loads. */
+const listSync = createListSync()
 /** Job 219: the star of a row, at once in the list, then on the server. */
 const { busy: favoriteBusy, toggle: toggleFavorite } = useFavorites(boards, {
+	save: (id, favorite) => listSync.track(() => boardsApi.setFavorite(id, favorite)),
 	onError: () => showError(t('knorke', 'Could not change the favorite. Please try again.')),
 })
 
 let unsubscribe = null
 
 onMounted(() => {
-	unsubscribe = onRouteChange((r) => {
-		historyState.value = null
-		route.value = r
-	})
+	unsubscribe = onRouteChange(onRoute)
 	enter(route.value)
 })
 
 onBeforeUnmount(() => {
 	unsubscribe?.()
 })
+
+/** @param {object} r new route; what was open on the old page goes with it (job 774, F5: the dialogs too) */
+function onRoute(r) {
+	historyState.value = null
+	dialog.value = null
+	target.value = null
+	route.value = r
+}
 
 watch(route, (r) => enter(r))
 
@@ -329,13 +345,27 @@ async function loadBoards() {
 	loading.value = true
 	listError.value = ''
 	try {
-		boards.value = await boardsApi.listBoards()
+		const list = await listSync.load(boardsApi.listBoards)
+		if (list === null) {
+			return // a newer load goes on
+		}
+		boards.value = list
+		listed = true
 	} catch (e) {
-		listError.value = e instanceof HttpError && e.status === 401
+		signedOut.value = e instanceof HttpError && e.status === 401
+		listError.value = signedOut.value
 			? t('knorke', 'Your session has ended. Please sign in again.')
 			: t('knorke', 'Please try again in a moment.')
-	} finally {
-		loading.value = false
+	}
+	loading.value = false
+}
+
+/** Job 774 (F2): the button of a failed list; without a session the reload leads to Nextcloud's login. */
+function retryList() {
+	if (signedOut.value) {
+		hardReload(window)
+	} else {
+		loadBoards()
 	}
 }
 
@@ -346,6 +376,10 @@ async function loadBoards() {
 function pickFilter(e, id) {
 	e?.preventDefault?.()
 	filter.value = id
+	// (job 774, F6) below this width (NcAppNavigation) the navigation lies over the list
+	if (document.documentElement.clientWidth < 1024) {
+		emitBus('toggle-navigation', { open: false })
+	}
 }
 
 /**
@@ -438,6 +472,22 @@ function closeDialog() {
 	}
 }
 
+/*
+ * Job 774 (F8): "Rename" and "Delete" close their menu, so their dialog has no
+ * entry to give the focus back to: the card's "…" takes it (on a phone its
+ * link), after the dialog's own focus trap, which returns it in a timeout.
+ */
+watch(target, (now, old) => {
+	if (now === null && old) {
+		setTimeout(() => {
+			if (typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body)) {
+				const card = document.querySelector(`[data-knorke-board="${old.id}"]`)
+				;(card?.querySelector('.knorke-list__actions button') ?? card?.querySelector('a'))?.focus()
+			}
+		}, 0)
+	}
+}, { flush: 'post' })
+
 /**
  * @param {unknown} e error
  * @param {string} fallback generic message
@@ -453,11 +503,28 @@ function messageOf(e, fallback) {
 	return fallback
 }
 
+/**
+ * Job 774 (F4): no answer to "Create": the list, loaded again, tells whether
+ * the board exists all the same.
+ *
+ * @param {string} title title of the new board
+ * @param {Set<number>|null} before ids of the boards before, null: the list was never loaded
+ * @return {Promise<{board: object|null, sure: boolean}>} the new board; sure: the list could tell
+ */
+async function findCreated(title, before) {
+	await loadBoards()
+	if (listError.value !== '' || before === null) {
+		return { board: null, sure: false }
+	}
+	return { board: boards.value.find((b) => b.role === 'owner' && b.title === title && !before.has(b.id)) ?? null, sure: true }
+}
+
 async function create() {
 	const title = wellFormed(draft.value.trim())
 	if (title === '' || busy.value) {
 		return
 	}
+	const before = listed ? new Set(boards.value.map((b) => b.id)) : null
 	busy.value = true
 	try {
 		const b = await boardsApi.createBoard(title)
@@ -466,10 +533,38 @@ async function create() {
 		dialog.value = null
 		push({ name: 'board', id: b.id })
 	} catch (e) {
+		if (isUnanswered(e)) {
+			const found = await findCreated(title, before)
+			if (found.board) {
+				startWith(found.board.id, startPick(pick.value))
+				dialog.value = null
+				push({ name: 'board', id: found.board.id })
+				return
+			}
+			if (!found.sure) {
+				showError(t('knorke', 'No answer from the server. Check the list before you try again.'))
+				return
+			}
+		}
 		showError(messageOf(e, t('knorke', 'The board could not be created.')))
 	} finally {
 		busy.value = false
 	}
+}
+
+/**
+ * @param {unknown} e error of a board request
+ * @return {boolean} the board does not exist any more
+ */
+function isGone(e) {
+	return e instanceof HttpError && e.status === 404
+}
+
+/** @param {number} id a board that is gone: its row and the dialog about it go too */
+function forget(id) {
+	boards.value = boards.value.filter((x) => x.id !== id)
+	dialog.value = null
+	target.value = null
 }
 
 async function rename() {
@@ -478,12 +573,18 @@ async function rename() {
 		return
 	}
 	busy.value = true
+	const id = target.value.id
 	try {
-		const b = await boardsApi.renameBoard(target.value.id, title)
+		const b = await listSync.track(() => boardsApi.renameBoard(id, title))
 		boards.value = boards.value.map((x) => (x.id === b.id ? { ...x, ...b } : x))
 		dialog.value = null
 		target.value = null
 	} catch (e) {
+		if (isGone(e)) {
+			forget(id)
+			showError(t('knorke', 'This board no longer exists.'))
+			return
+		}
 		showError(messageOf(e, t('knorke', 'The board could not be renamed.')))
 	} finally {
 		busy.value = false
@@ -497,11 +598,13 @@ async function remove() {
 	busy.value = true
 	const id = target.value.id
 	try {
-		await boardsApi.deleteBoard(id)
-		boards.value = boards.value.filter((x) => x.id !== id)
-		dialog.value = null
-		target.value = null
+		await listSync.track(() => boardsApi.deleteBoard(id))
+		forget(id)
 	} catch (e) {
+		if (isGone(e)) {
+			forget(id) // deleted in another tab: what was wanted
+			return
+		}
 		showError(t('knorke', 'The board could not be deleted.'))
 	} finally {
 		busy.value = false

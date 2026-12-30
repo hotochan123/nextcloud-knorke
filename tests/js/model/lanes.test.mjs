@@ -202,6 +202,22 @@ describe('job 199 AK3: the op builders', () => {
 		assert.deepEqual(applied(applied(items, above.ops), above.inverse), items)
 	})
 
+	test('F31 a second lane beside one without a name: the frame grows by the head column and its content moves out from under it; deleting it takes both back', () => {
+		const items = [frame({ w: 600, data: { title: '', lanes: { [L1]: { o: 'i0', h: 544 } }, cols: { c00000001: { o: 'i0', w: 300, t: 'A' }, c00000002: { o: 'i1', w: 300, t: 'B' } } } }), note(1, 20, 100), note(2, 320, 100)]
+		const m = model(items)
+		assert.equal(laneHeadW(m.get(F)), 0)
+		const r = addLane(m, F, {}, () => 0.5)
+		const after = applied(items, r.ops)
+		const f = after.find((x) => x.id === F)
+		assert.equal(f.w, 600 + LANE_HEAD_W)
+		assert.deepEqual(colBands(f).map((c) => [c.x, c.w]), [[LANE_HEAD_W, 300], [LANE_HEAD_W + 300, 300]])
+		assert.deepEqual(after.slice(1).map((n) => n.x), [20 + LANE_HEAD_W, 320 + LANE_HEAD_W])
+		assert.deepEqual(applied(after, r.inverse), items, 'one undo step')
+		const back = applied(after, deleteLane(model(after), F, r.key).ops)
+		assert.deepEqual([back[0].w, back[1].x, back[2].x], [600, 20, 320])
+		assert.equal(addLane(model([{ ...items[0], w: FRAME_MAX }, ...items.slice(1)]), F, {}, () => 0.5).error, 'wide')
+	})
+
 	test('addLane: 30 lanes give max; a frame that would get too tall gives tall', () => {
 		const lanes = {}
 		for (let i = 0; i < 30; i++) lanes['l' + String(i).padStart(8, '0')] = { o: 'i' + '0123456789abcdefghijklmnopqrstuvwxyz'[i], h: 100 }

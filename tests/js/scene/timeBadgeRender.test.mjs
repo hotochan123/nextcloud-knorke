@@ -157,6 +157,45 @@ test('(job 539) the badge stays inside the free width of the view: right edge, l
 	close(p.x, TIME_BADGE_EDGE_PX)
 })
 
+test('(job 657) a badge that would lie under the bars at the top goes below its object; further down it stays above', () => {
+	mount([])
+	const text = 'Source: Bundesarchiv, Bild 183-1989-1110-018'
+	scene.renderer.setTimeBadgeInsets({ left: 0, right: 0, top: 100 })
+	// the object's top 30 px below the bars: above it the badge would reach into them
+	scene.renderer.setTimeBadge({ text, x: 500, top: 130, bottom: 300 })
+	frames()
+	let [g] = nodes('knorke-time-badge')
+	close(g.y(), 300 + TIME_BADGE_OFFSET_PX, 'below the object')
+	// lower down: above as before
+	scene.renderer.setTimeBadge({ text, x: 500, top: 400, bottom: 500 })
+	frames()
+	;[g] = nodes('knorke-time-badge')
+	close(g.y(), 400 - TIME_BADGE_OFFSET_PX - TIME_BADGE_H_PX, 'above the object')
+	// at 50 % the bars cover 200 world units
+	scene.setCamera({ x: 0, y: 0, scale: 0.5 })
+	scene.renderer.setTimeBadge({ text, x: 500, top: 230, bottom: 300 })
+	frames()
+	;[g] = nodes('knorke-time-badge')
+	close(g.y(), 300 + TIME_BADGE_OFFSET_PX / 0.5, 'at 50 %: below too')
+	// a source badge (stay) at the top: just below the bars, on its card, not below it
+	scene.renderer.setTimeBadge({ text, x: 500, top: 230, bottom: 600, stay: true })
+	frames()
+	;[g] = nodes('knorke-time-badge')
+	close(g.y(), (100 + TIME_BADGE_EDGE_PX) / 0.5, 'at 50 %: 8 px below the bars')
+	// its card ends above the room the badge needs: below it as any other
+	scene.renderer.setTimeBadge({ text, x: 500, top: 150, bottom: 220, stay: true })
+	frames()
+	;[g] = nodes('knorke-time-badge')
+	close(g.y(), 220 + TIME_BADGE_OFFSET_PX / 0.5, 'a card mostly under the bars: below it')
+	// without bars at the top only the edge of the view counts (as before)
+	scene.setCamera({ x: 0, y: 0, scale: 1 })
+	scene.renderer.setTimeBadgeInsets({ left: 0, right: 0 })
+	scene.renderer.setTimeBadge({ text, x: 500, top: 130, bottom: 300 })
+	frames()
+	;[g] = nodes('knorke-time-badge')
+	close(g.y(), 130 - TIME_BADGE_OFFSET_PX - TIME_BADGE_H_PX, 'above with no bar')
+})
+
 test('a timeline at 50 %: no axis labels, the title stays; at 100 % they are back', () => {
 	const F = '01JA00000000000000000000F1'
 	const now = new Date()

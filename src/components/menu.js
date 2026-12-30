@@ -164,3 +164,28 @@ export function menuKey(e, index, count) {
 		return { handled: false }
 	}
 }
+
+/**
+ * (Job 639) Where an open menu goes when its content changes in place (the
+ * context menu's submenu "Export ▸"): it keeps the edge it is anchored with
+ * at the point (its bottom when placeMenu mirrored it above the point, else
+ * its top) and its left, and moves only as far as it must to stay in the
+ * bounds with `margin` (the top wins when it is larger). No mirroring: the
+ * list never jumps to the other side of the finger.
+ *
+ * @param {object} o arguments
+ * @param {{x: number, y: number, height: number}} o.prev the menu's client box before (top left, outer height)
+ * @param {{width: number, height: number}} o.size its outer size now
+ * @param {number} o.anchorY client y of the point the menu was opened at
+ * @param {{left: number, top: number, right: number, bottom: number}} o.bounds board rect ∩ viewport
+ * @param {number} [o.margin] distance from the bounds
+ * @return {{x: number, y: number}} the new top left corner (client px)
+ */
+export function keepMenuPlace({ prev, size, anchorY, bounds, margin = MENU_MARGIN }) {
+	const above = prev.y < anchorY && prev.y + prev.height <= anchorY + 1
+	const clamp = (p, s, lo, hi) => Math.max(lo, Math.min(p, hi - s))
+	return {
+		x: clamp(prev.x, size.width, bounds.left + margin, bounds.right - margin),
+		y: clamp(above ? prev.y + prev.height - size.height : prev.y, size.height, bounds.top + margin, bounds.bottom - margin),
+	}
+}

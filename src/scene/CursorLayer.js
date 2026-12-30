@@ -4,7 +4,7 @@
  */
 /*
  * Presence overlay in the DOM (SPEC-M0 §6.3, §6.8): cursors of the other
- * participants with a name tag, and the "X is editing…" chip on items whose
+ * participants with a name tag, and the "X is editing …" chip on items whose
  * text someone edits (text lease, §4.11), optionally with the "Take over"
  * action. DOM instead of a third canvas: no extra GPU buffer.
  *
@@ -261,7 +261,7 @@ export class CursorLayer {
 			this.#chips.set(key, c)
 		}
 		const name = typeof s.name === 'string' ? s.name : ''
-		const text = t('knorke', '{name} is editing…', { name })
+		const text = t('knorke', '{name} is editing …', { name })
 		const bg = bgOf(s.color)
 		const sig = text + '|' + bg
 		if (sig !== c.sig) {

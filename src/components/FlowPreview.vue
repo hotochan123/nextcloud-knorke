@@ -90,13 +90,14 @@
 				:stroke="b.stroke"
 				stroke-width="2" />
 			<text v-if="b.label"
-				:x="b.x + b.w / 2"
-				:y="b.ty ?? b.y + b.h / 2"
 				text-anchor="middle"
 				dominant-baseline="central"
 				:font-size="b.root ? 18 : 15"
 				:font-weight="b.root ? 'bold' : 'normal'"
-				fill="#191b1d">{{ b.label }}</text>
+				fill="#191b1d"><tspan v-for="(ln, i) in rows(b)"
+					:key="i"
+					:x="b.x + b.w / 2"
+					:y="ln.y">{{ ln.text }}</tspan></text>
 		</g>
 	</svg>
 </template>
@@ -108,8 +109,12 @@
  * boxes, lines, labels and pool as a light SVG, texts as text, never markup.
  */
 import { n } from '../util/l10n.js'
+import { labelRows } from './aiPreview.js'
 
-defineProps({
+const props = defineProps({
 	preview: { type: Object, required: true },
 })
+
+/** (job 774) A flow's boxes have their size on the board: their texts wrap; a mind map's fit their text already. */
+const rows = (b) => (props.preview.arrows ? labelRows(b) : [{ text: b.label, y: b.ty ?? b.y + b.h / 2 }])
 </script>

@@ -15,6 +15,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { assertFast } from '../timeLimit.mjs'
 import { BoardSession } from '../../../src/board/BoardSession.js'
 import { NOTE_GRID, noteTexts } from '../../../src/board/actions.js'
 import { CSV_FILE_MAX_BYTES } from '../../../src/board/boardFile.js'
@@ -105,13 +106,12 @@ test('AK5: noteTexts and splitGrid with sep: quoted fields keep the separator an
 test('risk: a CSV of 16 MiB is cut after 1000 notes without splitting the rest', () => {
 	const row = Array.from({ length: 10 }, (_, i) => 'c' + i).join(';') + '\r\n'
 	const big = row.repeat(Math.ceil((16 * 1024 * 1024) / row.length))
-	const t0 = performance.now()
-	const r = readCsvFile(enc(big))
-	const notes = noteTexts(r.text, { sep: r.sep, max: 1001 })
-	const ms = performance.now() - t0
+	const { r, notes } = assertFast(3000, () => {
+		const r = readCsvFile(enc(big))
+		return { r, notes: noteTexts(r.text, { sep: r.sep, max: 1001 }) }
+	}, { label: 'CSV of 16 MiB' }).result
 	assert.equal(r.sep, ';')
 	assert.equal(notes.length, 1001)
-	assert.ok(ms < 3000, `took ${ms} ms`)
 })
 
 // ---- the session -------------------------------------------------------------

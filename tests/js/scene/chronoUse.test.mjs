@@ -15,6 +15,7 @@
  */
 import { test, describe, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { FRAME_TITLE_BAND } from '../../../src/model/tokens.js'
 import { callsOf, setupScene } from './sceneHarness.mjs'
 
 const F = '01JA00000000000000000000F1'
@@ -100,7 +101,7 @@ describe('job 530 AK1: the zone of the line', () => {
 		h.pointer('pointermove', yx(2021), LINE)
 		h.pointer('pointermove', yx(2018), LINE)
 		h.frame()
-		assert.deepEqual(ui().ghost, { x: yx(2018), y: LINE - 14, w: 320, h: 28 })
+		assert.deepEqual(ui().ghost, { x: yx(2018), y: LINE + 60, w: 320 })
 		assert.equal(ui().badges[0].text, '2018 – 2022 · 4 years')
 		h.pointer('pointerup', yx(2018), LINE)
 		h.frame()
@@ -160,7 +161,7 @@ describe('job 530 AK4: the ends', () => {
 })
 
 describe('job 530 AK5: the keys', () => {
-	test('E and R on a selected chronology or child; ← → on an event; Tab walks the children by date', () => {
+	test('E and R on a selected chronology ((job 648) on an event they write into it); ← → on an event; Tab walks the children by date', () => {
 		setup([chrono(), event(A, '2024'), { ...event(P, '2018'), x: 160, y: 170, w: 160, h: 20, data: { kind: 'chPeriod', from: '2018', to: '2020', text: '' } }])
 		select([F])
 		h.focusCanvas()
@@ -174,12 +175,15 @@ describe('job 530 AK5: the keys', () => {
 		h.key('Tab')
 		h.frame()
 		assert.deepEqual(h.scene.getSelection(), [A])
-		h.key('e')
-		assert.deepEqual(h.intents('chAdd').at(-1), { type: 'chAdd', id: F, kind: 'chEvent', hint: A })
 		h.key('ArrowRight')
 		h.key('ArrowLeft', { shiftKey: true })
 		assert.deepEqual(h.intents('chStep'), [{ type: 'chStep', id: A, dir: 1, shift: false }, { type: 'chStep', id: A, dir: -1, shift: true }])
 		assert.equal(h.intents('nudge').length, 0, 'no nudge')
+		// (job 648) E on a selected event writes into it: no new event
+		assert.equal(h.key('e').defaultPrevented, true)
+		assert.deepEqual(h.intents('chAdd'), [])
+		const ta = h.container.descendants().find((el) => el.tagName === 'TEXTAREA' && el.hasAttribute('data-knorke-editor'))
+		assert.ok(ta?.value.endsWith('e'), 'the letter is in its editor')
 	})
 })
 
@@ -258,7 +262,7 @@ describe('job 530 AK3, AK9: more', () => {
 	})
 })
 
-describe('job 530 round 2: a finger on the ends, the bar keeps the picture field free', () => {
+describe('job 530 round 2: a finger on the ends; (job 645) the bar keeps no picture field free', () => {
 	test('a finger tap on "‹ earlier" asks for one step; (job 533) a finger drag on "later ›" pans, it changes nothing', () => {
 		setup([chrono()])
 		select([F])
@@ -279,14 +283,24 @@ describe('job 530 round 2: a finger on the ends, the bar keeps the picture field
 		assert.notDeepEqual(h.scene.getCamera(), { x: 0, y: 0, scale: 1 }, 'it panned')
 	})
 
-	test('the selection box of an event without a picture reaches over its picture field', () => {
+	test('(job 645) an event without a picture: no picture field without a drag, the selection box keeps no room for one (a card under the line)', () => {
 		const boxes = []
-		h = setupScene([chrono(), event(A, '2020')], { on: { onSelectionBox: (b) => boxes.push(b) } })
+		h = setupScene([chrono(), event(A, '2020', { y: 240, data: { kind: 'chEvent', at: '2020', side: 'below', text: 'x' } })], { on: { onSelectionBox: (b) => boxes.push(b) } })
 		h.frame()
 		select([A])
-		const f = ui().field
-		assert.ok(f, 'the field shows')
+		assert.equal(ui()?.field ?? null, null, 'no field')
 		const b = boxes.at(-1).box
-		assert.ok(b.y <= Math.floor(f.y) && b.y + b.h >= Math.floor(f.y + f.h) - 1, JSON.stringify({ b, f }))
+		const ab = h.model.abs(A)
+		// the box ends at the event (its gap frame), not 80 above or below it
+		assert.ok(b.y >= ab.y - 20 && b.y + b.h <= ab.y + ab.h + 20, JSON.stringify({ b, ab }))
+	})
+
+	test('(job 645) an event near the top of its chronology: the bar keeps the chronology\'s tab free', () => {
+		const boxes = []
+		h = setupScene([chrono(), event(A, '2020', { y: 10 })], { on: { onSelectionBox: (b) => boxes.push(b) } })
+		h.frame()
+		select([A])
+		const b = boxes.at(-1).box
+		assert.ok(b.y <= 100 - FRAME_TITLE_BAND, 'the box reaches over the tab: ' + JSON.stringify(b))
 	})
 })
